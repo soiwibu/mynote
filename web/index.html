@@ -175,6 +175,32 @@ svg{display:block}
 .qc{width:30px;height:30px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18);flex:none;touch-action:manipulation}
 .qc[aria-pressed="true"]{outline:2.5px solid var(--accent);outline-offset:2px}
 .act-btn{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--muted);background:var(--surface-2);border:1px solid var(--line);flex:none}
+/* toolbar positions: bottom (default), top, left, right, or floating anywhere */
+.ed-body{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
+.ed-body>.stage{flex:1;min-width:0;min-height:0}
+.ed-body[data-dock="top"]{flex-direction:column-reverse}
+.ed-body[data-dock="left"]{flex-direction:row-reverse}
+.ed-body[data-dock="right"]{flex-direction:row}
+.tray-grip{width:22px;height:40px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--muted);cursor:grab;touch-action:none;flex:none}
+.tray-grip:hover{background:var(--surface-2)}
+.ed-body[data-dock="top"] .tray{border-top:0;border-bottom:1px solid var(--line);padding-bottom:8px}
+.tray.vert{flex-direction:column;flex-wrap:nowrap;justify-content:flex-start;overflow-y:auto;overscroll-behavior:contain;padding:8px 6px;gap:6px}
+.tray.vert .tools{flex-direction:column}
+.tray.vert .quick{flex-direction:column;padding:2px 0}
+.tray.vert .opt-btn{flex-direction:column;height:auto;padding:8px 0;min-height:44px;width:44px;justify-content:center}
+.tray.vert .tray-grip{width:40px;height:22px}
+.tray.vert .tray-grip svg{transform:rotate(90deg)}
+.ed-body[data-dock="left"] .tray{border-top:0;border-right:1px solid var(--line);padding-left:max(6px,env(safe-area-inset-left,0px));padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+.ed-body[data-dock="right"] .tray{border-top:0;border-left:1px solid var(--line);padding-right:max(6px,env(safe-area-inset-right,0px));padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+.ed-body[data-dock="float"] .tray{position:absolute;z-index:6;border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:6px;max-width:calc(100% - 16px);max-height:calc(100% - 16px);box-sizing:border-box}
+.ed-body[data-dock="float"] .tray:not(.vert){flex-wrap:wrap}
+.tray.dragging{opacity:.92;box-shadow:0 14px 40px rgba(0,0,0,.28);transition:none}
+.dock-hint{position:absolute;z-index:5;background:rgba(43,84,217,.16);border:2px dashed var(--accent);border-radius:12px;pointer-events:none}
+.pos-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pos-opt{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);font-size:13px;font-weight:600}
+.pos-opt[aria-pressed="true"]{outline:2.5px solid var(--accent);outline-offset:1px;background:var(--accent-soft)}
+.pos-opt i{position:relative;width:46px;height:34px;border-radius:5px;border:1.5px solid var(--muted);display:block}
+.pos-opt i b{position:absolute;background:var(--accent);border-radius:2px}
 /* lasso */
 .lasso-sel{position:absolute;border:1.5px dashed var(--accent);background:rgba(43,84,217,.06);border-radius:4px;pointer-events:none;z-index:3}
 .lasso-sel .h{position:absolute;right:-13px;bottom:-13px;width:26px;height:26px;border-radius:50%;background:var(--accent);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.3);pointer-events:auto;cursor:nwse-resize;touch-action:none}
@@ -245,6 +271,7 @@ svg{display:block}
       </div>
       <button class="icon-btn" id="moreBtn" type="button" aria-label="Thêm tuỳ chọn"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
     </div>
+    <div class="ed-body" id="edBody" data-dock="bottom">
     <div class="stage" id="stage">
       <div class="page" id="page">
         <div class="paper" id="paper"></div>
@@ -256,7 +283,8 @@ svg{display:block}
       <div class="eraser-ring" id="ring"></div>
       <div class="zoom-badge" id="zoomBadge">100%</div>
     </div>
-    <div class="tray">
+    <div class="tray" id="tray">
+      <button class="tray-grip" id="trayGrip" type="button" aria-label="Dời thanh công cụ (kéo đi, hoặc bấm để chọn vị trí)"><svg width="14" height="20" viewBox="0 0 14 20" fill="currentColor"><circle cx="4" cy="4" r="1.7"/><circle cx="10" cy="4" r="1.7"/><circle cx="4" cy="10" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="4" cy="16" r="1.7"/><circle cx="10" cy="16" r="1.7"/></svg></button>
       <div class="tools" role="group" aria-label="Dụng cụ">
         <button class="tool" data-tool="pen" type="button" aria-label="Bút"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M4 20l1.2-4.6L16.5 4.1a2 2 0 012.8 0l.6.6a2 2 0 010 2.8L8.6 18.8z"/><path d="M14.5 6l3.5 3.5"/></svg><i class="tip"></i></button>
         <button class="tool" data-tool="hl" type="button" aria-label="Bút dạ quang"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M9 15l-3 3v2h4l2-2"/><path d="M9 15l7.5-11 3.5 3.5L9 15z"/><path d="M9 15l3 3"/></svg><i class="tip"></i></button>
@@ -269,6 +297,8 @@ svg{display:block}
       <div class="quick" id="quick" role="group" aria-label="Màu nhanh"></div>
       <button class="opt-btn" id="optBtn" type="button" aria-label="Màu và cỡ nét"><span class="swatch" id="optSwatch"></span><span class="size-dot" id="optSize"></span></button>
       <input type="file" id="imgInput" accept="image/*" hidden>
+    </div>
+    <div class="dock-hint" id="dockHint" hidden></div>
     </div>
   </section>
 </div>
@@ -574,7 +604,7 @@ async function openNotebook(id) {
   const nb = (await store.allNotebooks()).find(n => n.id === id); if (!nb) return;
   if (!nb.pageIds.length) { const pg = { id:uid(), nb:nb.id, paper:nb.paper, strokes:[], texts:[], upd:now() }; nb.pageIds.push(pg.id); await store.putPage(pg); await store.putNotebook(nb); }
   ed.nb = nb; ed.history.clear();
-  $('#libView').hidden = true; $('#edView').hidden = false;
+  $('#libView').hidden = true; $('#edView').hidden = false; applyFloat();
   $('#edTitle').textContent = nb.title;
   await goPage(Math.min(nb.lastIdx || 0, nb.pageIds.length - 1), true);
   setTool(ed.tool);
@@ -1387,11 +1417,88 @@ function showPop(pop, anchor) {
   document.body.append(pop); popEl = pop;
   const r = anchor.getBoundingClientRect(); const pw = pop.offsetWidth, ph = pop.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
   let left = r.left + r.width / 2 - pw / 2, top = r.top - ph - 10;
-  if (top < 12) top = r.bottom + 10;
+  if (anchor.closest && anchor.closest('.tray.vert')) { top = Math.max(12, Math.min(vh - ph - 12, r.top + r.height / 2 - ph / 2)); left = r.right + 10 + pw < vw - 12 ? r.right + 10 : r.left - pw - 10; }
+  else if (top < 12) top = r.bottom + 10;
   if (top + ph > vh - 12) { top = Math.max(12, Math.min(vh - ph - 12, r.top + r.height / 2 - ph / 2)); left = r.right + 10 + pw < vw - 12 ? r.right + 10 : r.left - pw - 10; }
   pop.style.left = Math.max(12, Math.min(vw - pw - 12, left)) + 'px'; pop.style.top = Math.max(12, top) + 'px';
   setTimeout(() => document.addEventListener('pointerdown', popOutside, true), 0);
 }
+
+
+/* ---------------- Toolbar position (dock to any edge, or float anywhere) ---------------- */
+const edBody = $('#edBody'), trayEl = $('#tray'), dockHint = $('#dockHint');
+const DOCKS = { bottom:'Dưới', top:'Trên', left:'Trái', right:'Phải', float:'Nổi ngang', floatv:'Nổi dọc' };
+function curDockKey() { const d = prefs.dock || 'bottom'; return d === 'float' && prefs.floatPos && prefs.floatPos.vert ? 'floatv' : d; }
+function applyFloat() {
+  if (edBody.dataset.dock !== 'float') { trayEl.style.left = trayEl.style.top = ''; return; }
+  const fp = prefs.floatPos || { fx:0.5, fy:0.92 };
+  const W = edBody.clientWidth, H = edBody.clientHeight, tw = trayEl.offsetWidth, th = trayEl.offsetHeight;
+  trayEl.style.left = Math.round(Math.max(8, Math.min(W - tw - 8, fp.fx * (W - tw)))) + 'px';
+  trayEl.style.top = Math.round(Math.max(8, Math.min(H - th - 8, fp.fy * (H - th)))) + 'px';
+}
+function setDock(key, floatPos, quiet) {
+  const before = stage.getBoundingClientRect();
+  const d = key === 'floatv' ? 'float' : key;
+  prefs.dock = d;
+  if (d === 'float') prefs.floatPos = Object.assign({ fx:0.5, fy:0.92 }, prefs.floatPos || {}, floatPos || {}, { vert: key === 'floatv' || (floatPos && floatPos.vert) || false });
+  if (key === 'float' && !(floatPos && floatPos.vert)) prefs.floatPos.vert = false;
+  edBody.dataset.dock = d;
+  trayEl.classList.toggle('vert', d === 'left' || d === 'right' || (d === 'float' && prefs.floatPos.vert));
+  applyFloat();
+  if (!quiet) savePrefs();
+  const after = stage.getBoundingClientRect();
+  if (ed.nb && (Math.abs(after.width - before.width) > 1 || Math.abs(after.height - before.height) > 1)) fitPage();
+}
+function openDockSheet() {
+  openSheet((s, close) => {
+    s.append(el('h2', { text:'Vị trí thanh công cụ' }), el('p', { text:'Chọn một chỗ, hoặc giữ nút chấm ⠿ ở đầu thanh công cụ rồi kéo nó tới bất kỳ đâu trên màn hình. Thả sát mép thì nó dính vào mép đó.' }));
+    const g = el('div', { class:'pos-grid' }); const cur = curDockKey();
+    const mini = { bottom:'left:3px;right:3px;bottom:3px;height:5px', top:'left:3px;right:3px;top:3px;height:5px', left:'top:3px;bottom:3px;left:3px;width:5px', right:'top:3px;bottom:3px;right:3px;width:5px', float:'left:12px;right:12px;bottom:8px;height:5px', floatv:'top:6px;bottom:6px;left:9px;width:5px' };
+    for (const k in DOCKS) g.append(el('button', { class:'pos-opt', type:'button', 'aria-pressed':String(k === cur), onclick:() => { close(); setDock(k, k === 'floatv' ? { vert:true, fx:0.04, fy:0.4 } : k === 'float' ? { vert:false } : null); } }, [ el('i', {}, el('b', { style:mini[k] })), el('span', { text:DOCKS[k] }) ]));
+    s.append(g, el('div', { class:'sheet-actions' }, el('button', { class:'btn btn-ghost', type:'button', text:'Xong', onclick:close })));
+  });
+}
+(() => {
+  const grip = $('#trayGrip'); let dr = null;
+  const edgeAt = (x, y) => { const r = edBody.getBoundingClientRect(), m = 56; const dl = x - r.left, drt = r.right - x, dt = y - r.top, db = r.bottom - y; const min = Math.min(dl, drt, dt, db); if (min > m) return null; return min === db ? 'bottom' : min === dt ? 'top' : min === dl ? 'left' : 'right'; };
+  const showHint = edge => {
+    if (!edge) { dockHint.hidden = true; return; }
+    const W = edBody.clientWidth, H = edBody.clientHeight, t = 62;
+    const box = { bottom:[6, H - t - 6, W - 12, t], top:[6, 6, W - 12, t], left:[6, 6, t, H - 12], right:[W - t - 6, 6, t, H - 12] }[edge];
+    Object.assign(dockHint.style, { left:box[0] + 'px', top:box[1] + 'px', width:box[2] + 'px', height:box[3] + 'px' }); dockHint.hidden = false;
+  };
+  grip.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button !== 0) return; e.preventDefault(); try { grip.setPointerCapture(e.pointerId); } catch {} closePop(); dr = { id:e.pointerId, x0:e.clientX, y0:e.clientY, on:false }; });
+  grip.addEventListener('pointermove', e => {
+    if (!dr || e.pointerId !== dr.id) return;
+    if (!dr.on) {
+      if (Math.hypot(e.clientX - dr.x0, e.clientY - dr.y0) < 7) return;
+      dr.on = true;
+      const tr = trayEl.getBoundingClientRect(), br = edBody.getBoundingClientRect();
+      const vert = trayEl.classList.contains('vert');
+      dr.vert = vert;
+      if (edBody.dataset.dock !== 'float') { setDock(vert ? 'floatv' : 'float', { vert }, true); }
+      // keep the grip under the finger
+      const nr = trayEl.getBoundingClientRect(), gr = grip.getBoundingClientRect();
+      dr.ox = gr.left - nr.left + gr.width / 2; dr.oy = gr.top - nr.top + gr.height / 2;
+      trayEl.classList.add('dragging');
+    }
+    const br = edBody.getBoundingClientRect();
+    const W = br.width, H = br.height, tw = trayEl.offsetWidth, th = trayEl.offsetHeight;
+    const l = Math.max(4, Math.min(W - tw - 4, e.clientX - br.left - dr.ox)), t = Math.max(4, Math.min(H - th - 4, e.clientY - br.top - dr.oy));
+    trayEl.style.left = l + 'px'; trayEl.style.top = t + 'px';
+    dr.fx = W > tw ? l / (W - tw) : 0; dr.fy = H > th ? t / (H - th) : 0;
+    dr.edge = edgeAt(e.clientX, e.clientY); showHint(dr.edge);
+  });
+  const end = e => {
+    if (!dr || e.pointerId !== dr.id) return; const d = dr; dr = null;
+    trayEl.classList.remove('dragging'); dockHint.hidden = true;
+    if (!d.on) { if (e.type === 'pointerup') openDockSheet(); return; }
+    if (d.edge) setDock(d.edge); else setDock(d.vert ? 'floatv' : 'float', { fx:d.fx, fy:d.fy, vert:d.vert });
+  };
+  grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
+  window.addEventListener('resize', () => applyFloat());
+  setDock(prefs.dock === 'float' && prefs.floatPos && prefs.floatPos.vert ? 'floatv' : (prefs.dock || 'bottom'), prefs.floatPos, true);
+})();
 
 /* ---------------- Tools UI ---------------- */
 function setTool(t) {
@@ -1515,6 +1622,7 @@ $('#moreBtn').onclick = () => openSheet((s, close) => {
     el('button', { class:'menu-item', type:'button', text:'Đổi tên và bìa sổ', onclick:() => { close(); openCreate(ed.nb); } }),
     el('button', { class:'menu-item', type:'button', onclick:() => { ed.shapeSnap = !ed.shapeSnap; snapSw.dataset.on = ed.shapeSnap ? '1' : '0'; savePrefs(); } }, [ el('span', { text:'Giữ bút để nắn hình (thẳng, tròn, vuông…)' }), snapSw ]),
     el('button', { class:'menu-item', type:'button', text:'Chèn hình ảnh', onclick:() => { close(); $('#imgInput').click(); } }),
+    el('button', { class:'menu-item', type:'button', text:'Vị trí thanh công cụ', onclick:() => { close(); openDockSheet(); } }),
     el('button', { class:'menu-item', type:'button', text:'Tuỳ chọn trang này (nhân bản, dời, đổi giấy…)', onclick:() => { close(); pageMenu(ed.idx); } }),
     el('button', { class:'menu-item danger', type:'button', text:'Xoá hết nét trên trang này', onclick:() => { close(); if (!ed.page.strokes.length && !ed.page.texts.length) return; const op = { type:'clear', strokes:ed.page.strokes.slice(), texts:ed.page.texts.map(t => ({ ...t })) }; applyOp(op, 1); pushOp(op); markDirty(); toast('Đã xoá trang. Bấm Hoàn tác nếu lỡ tay.'); } }),
   ]));
