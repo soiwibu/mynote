@@ -1933,6 +1933,7 @@ async function runAutoBackups() {
   if (autoBusy || !driveReady() || !gacc.list.length || navigator.onLine === false) return;
   autoBusy = true;
   try {
+    await syncFolderDrive(false).catch(e => console.warn('folder sync', e));
     const nbs = (await store.allNotebooks()).filter(n => !n.deleted && n.drive && n.drive.auto !== false && n.drive.folder && hasAccount(n.drive.email) && (n.upd || 0) > (dstate(n.id).lastBackup || 0));
     for (const nb of nbs) {
       if (gacc.needLogin.has(nb.drive.email)) continue;
@@ -1964,12 +1965,13 @@ async function applyBackup(data) {
   if (!data || (data.app !== 'mynote' && data.app !== 'so-muc') || !Array.isArray(data.notebooks)) throw { code:'bad_backup' };
   const pagesById = new Map((data.pages || []).map(p => [p.id, p]));
   const locals = new Map((await store.allNotebooks()).map(n => [n.id, n]));
+  const fids = new Set((await store.allFolders()).filter(f => !f.deleted).map(f => f.id));
   let nbN = 0, pgN = 0;
   for (const v of data.notebooks) {
     const loc = locals.get(v.id), ids = v.pageIds || [];
     if (loc && !loc.deleted) for (const pid of loc.pageIds) if (!ids.includes(pid)) { await store.delPage(pid); queueCloud('pg-' + pid, () => null); }
     for (const pid of ids) { const pv = pagesById.get(pid); if (!pv) continue; const p = pageFromCloud(pid, pv); p.upd = now(); await store.putPage(p); queueCloud('pg-' + pid, () => pageToCloud(p)); pgN++; }
-    const nb = { id:v.id, title:v.title, cover:v.cover, paper:v.paper, pc:v.pc, pageIds:ids.filter(id => pagesById.has(id)), created:v.created, upd:now(), deleted:false, drive:(loc && loc.drive) || v.drive || null };
+    const nb = { id:v.id, title:v.title, cover:v.cover, paper:v.paper, pc:v.pc, pageIds:ids.filter(id => pagesById.has(id)), created:v.created, upd:now(), deleted:false, drive:(loc && loc.drive) || v.drive || null, folder:(loc ? loc.folder : (v.folder && fids.has(v.folder) ? v.folder : null)) || null };
     if (!nb.pageIds.length) { const pg = { id:uid(), nb:nb.id, paper:nb.paper, strokes:[], texts:[], upd:now() }; await store.putPage(pg); nb.pageIds.push(pg.id); }
     await store.putNotebook(nb); queueCloud('nb-' + nb.id, () => nbToCloud(nb));
     dstate(nb.id).lastBackup = nb.upd; nbN++;
@@ -2088,6 +2090,88 @@ function openNbDriveSheet(nb) {
       el('button', { class:'menu-item', type:'button', text:'Xuất sổ này ra PDF vào thư mục đó', onclick:async () => { close(); if (ed.nb && ed.nb.id === nb.id) await flushSave(); exportPdfToDrive(nb); } }),
       el('button', { class:'menu-item danger', type:'button', text:'Thôi lưu sổ này lên Drive', onclick:async () => { close(); await setNbDrive(nb, null); toast('Sổ này chỉ còn lưu trên máy. Các bản đã có trên Drive vẫn còn nguyên.'); if (!ed.nb) renderLibrary(); } }),
     ]), status, el('div', { class:'sheet-actions' }, [ el('button', { class:'btn btn-ghost', type:'button', text:'Đóng', onclick:close }), backupBtn ]));
+  });
+}
+/* whole bookshelf folder → one matching folder on Drive. folder.drive = { email, parent, parentPath, id, name, auto }.
+   Every notebook in the folder gets nb.drive pointing at that Drive folder, marked viaFolder so the link follows moves. */
+async function syncFolderDrive(interactive) {
+  const fds = (await store.allFolders()).filter(f => !f.deleted && f.drive && f.drive.id);
+  const byId = new Map(fds.map(f => [f.id, f]));
+  for (const nb of (await store.allNotebooks()).filter(n => !n.deleted)) {
+    const fd = nb.folder ? byId.get(nb.folder) : null;
+    const via = nb.drive && nb.drive.viaFolder;
+    if (fd && (!nb.drive || (via && (via !== fd.id || nb.drive.folder !== fd.drive.id || nb.drive.email !== fd.drive.email)))) await setNbDrive(nb, folderLink(fd));
+    else if (via && !fd) await setNbDrive(nb, null);
+  }
+  // keep the Drive folder's name in step with the bookshelf folder's name
+  for (const f of fds) if (f.drive.name !== f.name && hasAccount(f.drive.email)) {
+    try { await gfetch(f.drive.email, GAPI + '/files/' + encodeURIComponent(f.drive.id) + '?supportsAllDrives=true&fields=id', { method:'PATCH', headers:{ 'Content-Type':'application/json; charset=UTF-8' }, body:JSON.stringify({ name:f.name }) }, interactive); f.drive.name = f.name; await store.putFolder(f); }
+    catch (e) { if (e && e.code === 'need_login') gacc.needLogin.add(f.drive.email); }
+  }
+}
+const folderLink = fd => ({ email:fd.drive.email, folder:fd.drive.id, path:[...(fd.drive.parentPath || []), fd.name], auto:fd.drive.auto !== false, viaFolder:fd.id });
+async function setFolderDrive(folder, drive) {
+  const fresh = (await store.allFolders()).find(f => f.id === folder.id) || folder;
+  folder.drive = fresh.drive = drive; fresh.upd = now(); await store.putFolder(fresh);
+}
+async function backupFolder(folder, interactive, say) {
+  const nbs = (await store.allNotebooks()).filter(n => !n.deleted && n.folder === folder.id);
+  let ok = 0; const bad = [];
+  for (const nb of nbs) {
+    if (!nb.drive || nb.drive.viaFolder !== folder.id) continue;
+    say && say(`Đang sao lưu “${nb.title}” (${ok + bad.length + 1}/${nbs.length})…`);
+    try { await backupNotebook(nb, interactive); ok++; } catch (e) { bad.push(nb.title + ': ' + gErrText(e)); }
+  }
+  return { ok, total:nbs.length, bad };
+}
+function chooseFolderLocation(folder, then) {
+  if (!driveReady()) { toast(gErrText({ code:'no_client' })); return; }
+  openFolderPicker(folder.drive ? { email:folder.drive.email } : null, async loc => {
+    toast('Đang tạo thư mục “' + folder.name + '” trên Drive…');
+    try {
+      // reuse the Drive folder made for this bookshelf folder before, if it is still there
+      const found = await gList(loc.email, `'${dq(loc.folder)}' in parents and mimeType = '${FOLDER_MIME}' and properties has { key='mynoteFolder' and value='${dq(folder.id)}' } and trashed = false`, {}, true, 5);
+      let d = found[0];
+      if (!d) d = await (await gfetch(loc.email, GAPI + '/files?supportsAllDrives=true&fields=id,name', { method:'POST', headers:{ 'Content-Type':'application/json; charset=UTF-8' }, body:JSON.stringify({ name:folder.name, mimeType:FOLDER_MIME, parents:[loc.folder], properties:{ mynoteFolder:folder.id } }) }, true)).json();
+      await setFolderDrive(folder, { email:loc.email, parent:loc.folder, parentPath:loc.path, id:d.id, name:folder.name, auto:folder.drive ? folder.drive.auto !== false : true });
+      // pushing the whole folder: every notebook inside follows it, even ones that had their own spot
+      for (const nb of (await store.allNotebooks()).filter(n => !n.deleted && n.folder === folder.id)) await setNbDrive(nb, folderLink(folder));
+      if (!ed.nb) renderLibrary();
+      then && then(true);
+    } catch (e) { toast(gErrText(e)); }
+  });
+}
+function openFolderDriveSheet(folder) {
+  openSheet(async (s, close) => {
+    s.append(el('h2', { text:'Thư mục “' + folder.name + '” trên Drive' }));
+    if (!driveReady()) { s.append(el('p', { class:'drive-status err', text:gErrText({ code:'no_client' }) })); return; }
+    const d = folder.drive;
+    const status = el('div', { class:'drive-status', role:'status', 'aria-live':'polite' });
+    const say = (t, err) => { status.textContent = t || ''; status.classList.toggle('err', !!err); };
+    const runAll = async btn => {
+      if (btn) btn.disabled = true;
+      try { await getToken(folder.drive.email, true); await flushSave(); const r = await backupFolder(folder, true, say); say(`Đã sao lưu ${r.ok}/${r.total} sổ vào thư mục “${folder.name}” trên Drive.` + (r.bad.length ? ' Chưa được: ' + r.bad.join(' · ') : ''), !!r.bad.length); if (!ed.nb) renderLibrary(); }
+      catch (e) { say(gErrText(e), true); }
+      if (btn) btn.disabled = false;
+    };
+    if (!d || !d.id) {
+      s.append(el('p', { text:'Chọn tài khoản Google và chỗ để đặt thư mục. MyNote sẽ tạo trên Drive một thư mục tên “' + folder.name + '” rồi sao lưu mọi sổ trong thư mục này vào đó. Sổ ông bỏ thêm vào sau cũng tự lên Drive luôn.' }), status,
+        el('div', { class:'sheet-actions' }, [ el('button', { class:'btn btn-ghost', type:'button', text:'Để sau', onclick:close }), el('button', { class:'btn btn-primary', type:'button', text:'Chọn chỗ lưu', onclick:() => { close(); chooseFolderLocation(folder, () => openFolderDriveSheet(folder)); } }) ]));
+      return;
+    }
+    const n = (await store.allNotebooks()).filter(x => !x.deleted && x.folder === folder.id).length;
+    const loc = { email:d.email, folder:d.id };
+    const box = el('div', { class:'loc' }, [ el('b', { text:[...(d.parentPath || []), folder.name].join(' › ') }), el('span', { text:d.email + ' · ' + n + ' sổ' + (hasAccount(d.email) ? '' : ' · chưa nối trên máy này') }), el('a', { class:'link', href:folderUrl(loc), target:'_blank', rel:'noopener', text:'Mở thư mục trên Drive' }) ]);
+    const sw = el('span', { class:'switch', 'data-on':d.auto !== false ? '1' : '0' });
+    const autoRow = el('button', { class:'menu-item', type:'button', onclick:async () => { const on = !(folder.drive.auto !== false); sw.dataset.on = on ? '1' : '0'; await setFolderDrive(folder, { ...folder.drive, auto:on }); for (const nb of (await store.allNotebooks()).filter(x => !x.deleted && x.drive && x.drive.viaFolder === folder.id)) await setNbDrive(nb, folderLink(folder)); } }, [ el('span', { text:'Tự động sao lưu khi có thay đổi' }), sw ]);
+    const nowBtn = el('button', { class:'btn btn-primary', type:'button', text:'Sao lưu cả thư mục ngay' });
+    nowBtn.onclick = () => runAll(nowBtn);
+    say('Mỗi sổ là một tệp trong thư mục này, mỗi ngày giữ một bản, tối đa ' + KEEP_BACKUPS + ' bản mỗi sổ.');
+    s.append(box, el('div', { class:'menu-list' }, [
+      autoRow,
+      el('button', { class:'menu-item', type:'button', text:'Đổi chỗ lưu', onclick:() => { close(); chooseFolderLocation(folder, () => openFolderDriveSheet(folder)); } }),
+      el('button', { class:'menu-item danger', type:'button', text:'Thôi lưu thư mục này lên Drive', onclick:async () => { close(); await setFolderDrive(folder, null); await syncFolderDrive(); toast('Thư mục này chỉ còn lưu trên máy. Những gì đã có trên Drive vẫn còn nguyên.'); if (!ed.nb) renderLibrary(); } }),
+    ]), status, el('div', { class:'sheet-actions' }, [ el('button', { class:'btn btn-ghost', type:'button', text:'Đóng', onclick:close }), nowBtn ]));
   });
 }
 function openRestoreSheet() {
