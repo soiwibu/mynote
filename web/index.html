@@ -1523,7 +1523,7 @@ $('#moreBtn').onclick = () => openSheet((s, close) => {
 
 /* ---------------- Google Drive (own Google sign-in, several accounts, a folder per notebook) ---------------- */
 // Web OAuth client ID from Google Cloud (APIs & Services › Credentials). The Android app signs in natively and does not use it.
-const GOOGLE_CLIENT_ID = '';
+const GOOGLE_CLIENT_ID = '1072874397817-og4p8u4fq2pp6jo1h7iapfhv318v0a5r.apps.googleusercontent.com';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
 const G_SCOPES = DRIVE_SCOPE + ' openid email profile';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
@@ -1547,7 +1547,7 @@ const driveReady = () => isApk() || !!GOOGLE_CLIENT_ID;
 
 function gErrText(e) {
   const c = e && e.code;
-  if (c === 'no_client') return 'MyNote chưa được cài mã đăng nhập Google, nên chưa dùng Drive được. Đợi bản cập nhật nha.';
+  if (c === 'no_client') return 'MyNote chưa được cài mã đăng nhập Google, nên chưa dùng Drive được.';
   if (c === 'popup_closed' || c === 'access_denied' || c === 'canceled') return 'Ông đã đóng cửa sổ đăng nhập Google, chưa làm gì cả.';
   if (c === 'popup_failed_to_open') return 'Trình duyệt chặn cửa sổ đăng nhập Google. Bấm lại nút một lần nữa nha.';
   if (c === 'no_drive_scope') return 'Lúc đăng nhập ông chưa cho phép Google Drive. Thử lại và nhớ tích ô Drive nha.';
