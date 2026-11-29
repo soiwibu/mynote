@@ -73,6 +73,22 @@ svg{display:block}
 .new-card .cover::before,.new-card .cover::after{display:none}
 .plus{width:46px;height:46px;border-radius:50%;background:var(--accent-soft);display:flex;align-items:center;justify-content:center}
 
+/* folders on the shelf */
+.crumb{display:flex;align-items:center;gap:4px;min-width:0}
+.crumb .section-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fcover{position:relative;aspect-ratio:3/4;width:100%;transition:transform .18s ease}
+.nb-open:hover .fcover{transform:translateY(-3px)}
+.nb-open:active .fcover{transform:scale(.97)}
+.fcover .fback{position:absolute;left:0;right:0;top:9%;bottom:0;border-radius:4px 12px 12px 12px;filter:brightness(.78)}
+.fcover .ftab{position:absolute;left:0;top:2%;width:44%;height:12%;border-radius:9px 9px 0 0;filter:brightness(.78)}
+.fcover .peek{position:absolute;top:16%;width:38%;aspect-ratio:3/4;border-radius:3px 6px 6px 3px;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.fcover .ffront{position:absolute;left:0;right:0;bottom:0;top:36%;border-radius:10px 10px 12px 12px;box-shadow:0 -1px 0 rgba(255,255,255,.25) inset,var(--shadow);display:flex;flex-direction:column;justify-content:flex-end;padding:10px 12px;color:#fff;gap:2px}
+.fcover .ffront b{font-family:var(--f-display);font-size:15px;line-height:1.15;word-break:break-word;text-shadow:0 1px 2px rgba(0,0,0,.25)}
+.fcover .ffront span{font-size:12px;opacity:.9}
+.color-row{display:flex;gap:10px;flex-wrap:wrap}
+.color-opt{width:38px;height:38px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+.color-opt[aria-pressed="true"]{outline:3px solid var(--accent);outline-offset:2px}
+.dot{width:14px;height:14px;border-radius:4px;flex:none}
 /* ---------- Sheets ---------- */
 .scrim{position:fixed;inset:0;background:rgba(10,12,18,.42);z-index:50;display:flex;align-items:flex-end;justify-content:center;animation:fade .15s ease}
 @media (min-width:700px){.scrim{align-items:center}}
@@ -248,11 +264,14 @@ svg{display:block}
         <div class="head-actions"><span class="chip" id="syncChip" data-s="off"><i></i><span>Lưu trên máy này</span></span><button class="btn btn-ghost drive-btn" id="driveBtn" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M8.5 3.5h7l6 10.5-3.5 6h-12L2.5 14z"/><path d="M8.5 3.5l6 10.5h7M15.5 3.5L9.5 14 6 20M2.5 14h12"/></svg>Google Drive</button></div>
       </header>
       <div class="toolbar-row">
-        <span class="section-label" id="shelfLabel">Kệ sách</span>
+        <div class="crumb"><button class="icon-btn" id="folderBack" type="button" aria-label="Về kệ sách" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button><span class="section-label" id="shelfLabel">Kệ sách</span></div>
+        <div class="head-actions">
+        <button class="btn btn-ghost" id="newFolderBtn" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7.5A1.5 1.5 0 014.5 6H9l2 2.2h8.5A1.5 1.5 0 0121 9.7v8.8a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 18.5z"/><path d="M12 11.5v5M9.5 14h5" stroke-linecap="round"/></svg>Thư mục mới</button>
         <button class="btn btn-primary" id="newBtn" type="button">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
           Sổ mới
         </button>
+        </div>
       </div>
       <div class="shelf" id="shelf"></div>
     </div>
@@ -355,13 +374,16 @@ function drawPaper(ctx, paper, pcKey, k) {
 }
 
 /* ---------------- Storage: IndexedDB (fast, offline) ---------------- */
-const mem = { notebooks:new Map(), pages:new Map() };
+const mem = { notebooks:new Map(), pages:new Map(), folders:new Map() };
 let idb = null;
 function openIDB() {
   return new Promise((res) => {
     try {
-      const rq = indexedDB.open('somuc', 1);
-      rq.onupgradeneeded = () => { const d = rq.result; d.createObjectStore('notebooks', { keyPath:'id' }); const ps = d.createObjectStore('pages', { keyPath:'id' }); ps.createIndex('nb','nb'); };
+      const rq = indexedDB.open('somuc', 2);
+      rq.onupgradeneeded = () => { const d = rq.result, names = d.objectStoreNames;
+        if (!names.contains('notebooks')) d.createObjectStore('notebooks', { keyPath:'id' });
+        if (!names.contains('pages')) { const ps = d.createObjectStore('pages', { keyPath:'id' }); ps.createIndex('nb','nb'); }
+        if (!names.contains('folders')) d.createObjectStore('folders', { keyPath:'id' }); };
       rq.onsuccess = () => res(rq.result); rq.onerror = () => res(null); rq.onblocked = () => res(null);
     } catch (e) { res(null); }
   });
@@ -380,6 +402,10 @@ const store = {
   async getPage(id) { if (mem.pages.has(id)) return mem.pages.get(id); try { const p = await idbReq('pages','readonly', s => s.get(id)); if (p) { mem.pages.set(id, p); if (p.images && p.images.length) setTimeout(() => preloadImages(p), 0); } return p || null; } catch { return null; } },
   async putPage(p) { mem.pages.set(p.id, p); try { await idbReq('pages','readwrite', s => s.put(p)); } catch (e) { console.warn(e); } },
   async delPage(id) { mem.pages.delete(id); try { await idbReq('pages','readwrite', s => s.delete(id)); } catch {} },
+  /* bookshelf folders: { id, name, color (a COVERS key), created, upd }. A notebook points to its folder with nb.folder (folder id, or null = on the shelf). */
+  async allFolders() { if (!idb) return [...mem.folders.values()]; try { return await idbReq('folders','readonly', s => s.getAll()) || []; } catch { return [...mem.folders.values()]; } },
+  async putFolder(f) { mem.folders.set(f.id, f); try { await idbReq('folders','readwrite', s => s.put(f)); } catch (e) { console.warn(e); } },
+  async delFolder(id) { mem.folders.delete(id); try { await idbReq('folders','readwrite', s => s.delete(id)); } catch {} },
 };
 
 /* ---------------- Cloud backup (claude db, private per person) ---------------- */
@@ -401,7 +427,7 @@ function decodePts(b) {
 }
 function pageToCloud(p) { return { kind:'page', nb:p.nb, paper:p.paper, upd:p.upd, texts:p.texts, images:p.images || [], strokes:p.strokes.map(s => ({ t:s.t, c:s.c, w:s.w, d:encodePts(s.p) })) }; }
 function pageFromCloud(id, d) { const strokes = (d.strokes || []).map(s => { const p = decodePts(s.d); return { t:s.t, c:s.c, w:s.w, p, bb:bbox(p, s.w) }; }); return { id, nb:d.nb, paper:d.paper, upd:d.upd, texts:Array.isArray(d.texts) ? d.texts : [], images:Array.isArray(d.images) ? d.images : [], strokes }; }
-function nbToCloud(nb) { return { kind:'nb', title:nb.title, cover:nb.cover, paper:nb.paper, pc:nb.pc, pageIds:nb.pageIds, created:nb.created, upd:nb.upd, deleted:!!nb.deleted, drive:nb.drive || null }; }
+function nbToCloud(nb) { return { kind:'nb', title:nb.title, cover:nb.cover, paper:nb.paper, pc:nb.pc, pageIds:nb.pageIds, created:nb.created, upd:nb.upd, deleted:!!nb.deleted, drive:nb.drive || null, folder:nb.folder || null }; }
 
 function queueCloud(docId, makeData) {
   if (!cloud.col) return;
@@ -505,29 +531,105 @@ function confirmSheet(title, body, okLabel, onOk) {
 /* ---------------- Library ---------------- */
 let notebooks = [];
 async function loadNotebooks() { notebooks = (await store.allNotebooks()).filter(n => !n.deleted).sort((a, b) => (b.upd || 0) - (a.upd || 0)); }
-async function renderLibrary() {
-  await loadNotebooks();
-  const shelf = $('#shelf'); shelf.textContent = '';
-  const newCard = el('div', { class:'nb new-card' }, [ el('button', { class:'nb-open', type:'button', onclick:() => openCreate(), 'aria-label':'Tạo sổ mới' }, el('div', { class:'cover' }, [ (() => { const d = el('div', { class:'plus' }); d.innerHTML = ICON_PLUS; return d; })(), el('span', { text:'Tạo sổ mới' }) ])), el('div', { class:'nb-meta' }, el('div', {}, [ el('b', { text:' ' }) ])) ]);
-  shelf.append(newCard);
-  for (const nb of notebooks) {
-    const cover = el('div', { class:'cover', style:coverStyle(nb.cover) }, [ el('div', { class:'elastic' }), el('div', { class:'plate', text:nb.title }) ]);
-    const more = el('button', { class:'icon-btn sm', type:'button', 'aria-label':'Tuỳ chọn sổ ' + nb.title, onclick:() => notebookMenu(nb) });
-    more.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
-    const card = el('div', { class:'nb' }, [
-      el('button', { class:'nb-open', type:'button', onclick:() => openNotebook(nb.id), 'aria-label':'Mở sổ ' + nb.title }, cover),
-      el('div', { class:'nb-meta' }, [ el('div', {}, [ el('b', { text:nb.title }), el('span', { text:`${nb.pageIds.length} trang · ${fmtDate(nb.upd)}` + (nb.drive && nb.drive.folder ? (dstate(nb.id).err ? ' · Drive lỗi' : ' · Drive') : '') }) ]), more ]),
-    ]);
-    shelf.append(card);
-  }
-  $('#shelfLabel').textContent = notebooks.length ? `Kệ sách · ${notebooks.length} cuốn` : 'Kệ sách';
+const lib = { folder:null }; // the folder open on the shelf (id), or null for the top shelf
+let folders = [];
+const ICON_MORE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
+async function loadFolders() { folders = (await store.allFolders()).filter(f => !f.deleted).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'vi')); }
+function folderColor(f) { return (COVERS[f.color] || COVERS.cobalt).bg; }
+function nbCard(nb) {
+  const cover = el('div', { class:'cover', style:coverStyle(nb.cover) }, [ el('div', { class:'elastic' }), el('div', { class:'plate', text:nb.title }) ]);
+  const more = el('button', { class:'icon-btn sm', type:'button', 'aria-label':'Tuỳ chọn sổ ' + nb.title, onclick:() => notebookMenu(nb) }); more.innerHTML = ICON_MORE;
+  return el('div', { class:'nb' }, [
+    el('button', { class:'nb-open', type:'button', onclick:() => openNotebook(nb.id), 'aria-label':'Mở sổ ' + nb.title }, cover),
+    el('div', { class:'nb-meta' }, [ el('div', {}, [ el('b', { text:nb.title }), el('span', { text:`${nb.pageIds.length} trang · ${fmtDate(nb.upd)}` + (nb.drive && nb.drive.folder ? (dstate(nb.id).err ? ' · Drive lỗi' : ' · Drive') : '') }) ]), more ]),
+  ]);
 }
+function folderCard(f) {
+  const inside = notebooks.filter(n => n.folder === f.id), c = folderColor(f);
+  const fc = el('div', { class:'fcover' }, [ el('div', { class:'ftab', style:'background:' + c }), el('div', { class:'fback', style:'background:' + c }) ]);
+  inside.slice(0, 3).forEach((nb, i) => fc.append(el('div', { class:'peek', style:`${coverStyle(nb.cover)};left:${10 + i * 22}%;transform:rotate(${(i - 1) * 5}deg)` })));
+  fc.append(el('div', { class:'ffront', style:'background:' + c }, [ el('b', { text:f.name }), el('span', { text: inside.length ? inside.length + ' cuốn' : 'Trống' }) ]));
+  const more = el('button', { class:'icon-btn sm', type:'button', 'aria-label':'Tuỳ chọn thư mục ' + f.name, onclick:() => folderMenu(f) }); more.innerHTML = ICON_MORE;
+  return el('div', { class:'nb' }, [
+    el('button', { class:'nb-open', type:'button', onclick:() => openFolder(f.id), 'aria-label':'Mở thư mục ' + f.name }, fc),
+    el('div', { class:'nb-meta' }, [ el('div', {}, [ el('b', { text:f.name }), el('span', { text:'Thư mục · ' + inside.length + ' cuốn' }) ]), more ]),
+  ]);
+}
+async function renderLibrary() {
+  await loadNotebooks(); await loadFolders();
+  if (lib.folder && !folders.some(f => f.id === lib.folder)) lib.folder = null;
+  const cur = lib.folder ? folders.find(f => f.id === lib.folder) : null;
+  const shelf = $('#shelf'); shelf.textContent = '';
+  const newCard = el('div', { class:'nb new-card' }, [ el('button', { class:'nb-open', type:'button', onclick:() => openCreate(), 'aria-label':'Tạo sổ mới' }, el('div', { class:'cover' }, [ (() => { const d = el('div', { class:'plus' }); d.innerHTML = ICON_PLUS; return d; })(), el('span', { text: cur ? 'Sổ mới trong thư mục' : 'Tạo sổ mới' }) ])), el('div', { class:'nb-meta' }, el('div', {}, [ el('b', { text:' ' }) ])) ]);
+  shelf.append(newCard);
+  if (!cur) for (const f of folders) shelf.append(folderCard(f));
+  const list = notebooks.filter(n => (n.folder || null) === (cur ? cur.id : null) || (!cur && n.folder && !folders.some(f => f.id === n.folder)));
+  for (const nb of list) shelf.append(nbCard(nb));
+  $('#folderBack').hidden = !cur; $('#newFolderBtn').hidden = !!cur;
+  $('#shelfLabel').textContent = cur ? `${cur.name} · ${list.length} cuốn` : (notebooks.length || folders.length ? `Kệ sách · ${notebooks.length} cuốn` + (folders.length ? `, ${folders.length} thư mục` : '') : 'Kệ sách');
+}
+function openFolder(id) { lib.folder = id; renderLibrary(); $('#libView').scrollTop = 0; }
+function folderSheet(existing, then) {
+  const pick = { name: existing ? existing.name : '', color: existing ? existing.color : Object.keys(COVERS)[(folders.length + 3) % 8] };
+  openSheet((s, close) => {
+    s.append(el('h2', { text: existing ? 'Sửa thư mục' : 'Thư mục mới' }));
+    const input = el('input', { class:'input', id:'fdName', type:'text', maxlength:'60', placeholder:'Ví dụ: Học kỳ 1', value:pick.name, autocomplete:'off' });
+    s.append(el('div', { class:'field' }, [ el('label', { for:'fdName', text:'Tên thư mục' }), input ]));
+    const row = el('div', { class:'color-row', role:'radiogroup', 'aria-label':'Màu thư mục' });
+    for (const k in COVERS) row.append(el('button', { class:'color-opt', type:'button', style:'background:' + COVERS[k].bg, 'aria-label':COVERS[k].name, 'aria-pressed':String(k === pick.color), onclick:e => { pick.color = k; [...row.children].forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } }));
+    s.append(el('div', { class:'field' }, [ el('span', { class:'lbl', text:'Màu' }), row ]));
+    const go = async () => {
+      const name = input.value.trim() || 'Thư mục chưa đặt tên';
+      let f = existing;
+      if (f) Object.assign(f, { name, color:pick.color, upd:now() }); else f = { id:uid(), name, color:pick.color, created:now(), upd:now() };
+      await store.putFolder(f); close(); await renderLibrary(); then && then(f);
+    };
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    s.append(el('div', { class:'sheet-actions' }, [ el('button', { class:'btn btn-ghost', type:'button', text:'Huỷ', onclick:close }), el('button', { class:'btn btn-primary', type:'button', text: existing ? 'Lưu' : 'Tạo thư mục', onclick:go }) ]));
+    setTimeout(() => { if (!existing) input.focus(); }, 60);
+  });
+}
+function folderMenu(f) {
+  const count = notebooks.filter(n => n.folder === f.id).length;
+  openSheet((s, close) => {
+    s.append(el('h2', { text:f.name }));
+    s.append(el('div', { class:'menu-list' }, [
+      el('button', { class:'menu-item', type:'button', text:'Mở thư mục', onclick:() => { close(); openFolder(f.id); } }),
+      el('button', { class:'menu-item', type:'button', text:'Đổi tên và màu', onclick:() => { close(); folderSheet(f); } }),
+      el('button', { class:'menu-item', type:'button', text:'Lưu cả thư mục lên Google Drive', onclick:() => { close(); if (typeof openFolderDriveSheet === 'function') openFolderDriveSheet(f); else toast('Phần lưu cả thư mục lên Drive đang được làm, sắp có nha.'); } }),
+      el('button', { class:'menu-item danger', type:'button', text:'Xoá thư mục', onclick:() => { close(); confirmSheet('Xoá thư mục “' + f.name + '”?', count ? `${count} cuốn sổ bên trong sẽ được đưa ra kệ sách, không mất gì hết.` : 'Thư mục đang trống.', 'Xoá thư mục', () => deleteFolder(f)); } }),
+    ]));
+  });
+}
+async function deleteFolder(f) {
+  for (const nb of notebooks.filter(n => n.folder === f.id)) { nb.folder = null; nb.upd = now(); await store.putNotebook(nb); queueCloud('nb-' + nb.id, () => nbToCloud(nb)); }
+  await store.delFolder(f.id); if (lib.folder === f.id) lib.folder = null;
+  renderLibrary(); toast('Đã xoá thư mục');
+}
+async function moveNotebookTo(nb, folderId) {
+  nb.folder = folderId || null; nb.upd = now(); await store.putNotebook(nb); queueCloud('nb-' + nb.id, () => nbToCloud(nb));
+  if (ed.nb && ed.nb.id === nb.id) ed.nb.folder = nb.folder;
+  renderLibrary();
+  const f = folders.find(x => x.id === folderId); toast(f ? 'Đã chuyển vào “' + f.name + '”' : 'Đã đưa ra kệ sách');
+}
+function moveToFolderSheet(nb) {
+  openSheet((s, close) => {
+    s.append(el('h2', { text:'Chuyển “' + nb.title + '” vào…' }));
+    const item = (label, color, id) => el('button', { class:'menu-item', type:'button', 'aria-current':String((nb.folder || null) === id), onclick:() => { close(); if ((nb.folder || null) !== id) moveNotebookTo(nb, id); } }, [ color ? el('span', { class:'dot', style:'background:' + color }) : el('span', { class:'dot', style:'background:var(--line)' }), el('span', { text:label + ((nb.folder || null) === id ? ' (đang ở đây)' : '') }) ]);
+    const items = [ item('Kệ sách (ngoài thư mục)', null, null), ...folders.map(f => item(f.name, folderColor(f), f.id)) ];
+    items.push(el('button', { class:'menu-item', type:'button', onclick:() => { close(); folderSheet(null, f => moveNotebookTo(nb, f.id)); } }, [ (() => { const d = el('span', { class:'dot', style:'display:flex;align-items:center;justify-content:center;color:var(--accent)' }); d.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>'; return d; })(), el('span', { text:'Tạo thư mục mới rồi chuyển vào' }) ]));
+    s.append(el('div', { class:'menu-list' }, items));
+  });
+}
+$('#newFolderBtn').onclick = () => folderSheet(null);
+$('#folderBack').onclick = () => { lib.folder = null; renderLibrary(); };
 function notebookMenu(nb) {
   openSheet((s, close) => {
     s.append(el('h2', { text:nb.title }));
     const list = el('div', { class:'menu-list' }, [
       el('button', { class:'menu-item', type:'button', text:'Mở sổ', onclick:() => { close(); openNotebook(nb.id); } }),
       el('button', { class:'menu-item', type:'button', text:'Đổi tên và bìa', onclick:() => { close(); openCreate(nb); } }),
+      el('button', { class:'menu-item', type:'button', text:'Chuyển vào thư mục…', onclick:() => { close(); moveToFolderSheet(nb); } }),
       el('button', { class:'menu-item', type:'button', text:'Lưu lên Google Drive' + (nb.drive && nb.drive.folder ? ' · ' + nb.drive.email : ''), onclick:() => { close(); openNbDriveSheet(nb); } }),
       el('button', { class:'menu-item', type:'button', text:'Xuất PDF lên Google Drive', onclick:() => { close(); exportPdfToDrive(nb); } }),
       el('button', { class:'menu-item danger', type:'button', text:'Xoá sổ này', onclick:() => { close(); confirmSheet('Xoá sổ “' + nb.title + '”?', `Cả ${nb.pageIds.length} trang trong sổ sẽ bị xoá và không lấy lại được.`, 'Xoá sổ', () => deleteNotebook(nb)); } }),
@@ -578,7 +680,7 @@ function miniPaper(k, pc) {
   return `background:${p.c}`;
 }
 async function createNotebook(title, cover, paper, pc) {
-  const nb = { id:uid(), title, cover, paper, pc, pageIds:[], created:now(), upd:now() };
+  const nb = { id:uid(), title, cover, paper, pc, pageIds:[], created:now(), upd:now(), folder:lib.folder || null };
   const pg = { id:uid(), nb:nb.id, paper, strokes:[], texts:[], upd:now() };
   nb.pageIds.push(pg.id);
   await store.putPage(pg); await store.putNotebook(nb);
@@ -2104,6 +2206,7 @@ window.__mynoteBack = () => {
   const sc = document.querySelector('.scrim'); if (sc) { sc.remove(); return true; }
   const ov = document.querySelector('.ov'); if (ov) { ov.remove(); return true; }
   if (ed.nb) { closeNotebook(); return true; }
+  if (lib.folder) { lib.folder = null; renderLibrary(); return true; }
   return false;
 };
 window.__mynoteFlush = () => { flushSave().then(() => runAutoBackups()); };
