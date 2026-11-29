@@ -7,6 +7,8 @@ import android.os.Bundle;
 import android.view.View;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -21,6 +23,8 @@ public class MainActivity extends Activity {
       + "<p><a href='" + HOME + "' style='display:inline-block;background:#2B54D9;color:#fff;padding:12px 22px;border-radius:12px;text-decoration:none;font-weight:bold'>Thử lại</a></p></div></body></html>";
 
     private WebView web;
+    static final int REQ_FILE = 51;
+    private ValueCallback<Uri[]> fileCb;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -36,6 +40,20 @@ public class MainActivity extends Activity {
         s.setDisplayZoomControls(false);
         s.setTextZoom(100);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        /* lets the page's "insert image" button open the phone's photo picker */
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (fileCb != null) fileCb.onReceiveValue(null);
+                fileCb = cb;
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("image/*");
+                try { startActivityForResult(Intent.createChooser(i, "Chọn hình"), REQ_FILE); }
+                catch (Exception e) { fileCb = null; cb.onReceiveValue(null); return false; }
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -73,5 +91,15 @@ public class MainActivity extends Activity {
         web.evaluateJavascript("(window.__mynoteBack && window.__mynoteBack()) ? '1' : '0'", value -> {
             if (!"\"1\"".equals(value)) finish();
         });
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_FILE) {
+            ValueCallback<Uri[]> cb = fileCb; fileCb = null;
+            if (cb != null) cb.onReceiveValue(res == RESULT_OK && data != null && data.getData() != null ? new Uri[]{ data.getData() } : null);
+        }
     }
 }
