@@ -90,6 +90,7 @@ public class MainActivity extends Activity {
         setContentView(web);
         if (state != null) web.restoreState(state);
         else web.loadUrl(HOME);
+        UpdateChecker.check(this);
     }
 
     /* Google sign-in for Drive. Google blocks its sign-in page inside a WebView, so the page asks
