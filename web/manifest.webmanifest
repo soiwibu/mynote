@@ -1,0 +1,2 @@
+{ "name": "MyNote", "short_name": "MyNote", "start_url": "./", "display": "standalone", "background_color": "#ECEEF2", "theme_color": "#ECEEF2", "lang": "vi",
+  "icons": [ { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" } ] }

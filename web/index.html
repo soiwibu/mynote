@@ -1,0 +1,1176 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ECEEF2">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>[hidden]{display:none!important}html,body{margin:0}img{max-width:100%}</style>
+</head>
+<body>
+<title>MyNote</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&display=swap">
+<style>
+/* Layout: a desk-grey library of physical-looking notebooks; inside, one paper page floats on the desk with a pen tray at the bottom. */
+:root{
+  --bg:#ECEEF2; --surface:#FFFFFF; --surface-2:#F5F6F9; --ink:#1A1D23; --muted:#646B78; --line:#D9DCE3;
+  --accent:#2B54D9; --accent-ink:#FFFFFF; --accent-soft:#E3E9FC; --desk:#DFE2E8; --danger:#C93A3A; --shadow:0 1px 2px rgba(20,24,35,.08),0 8px 24px rgba(20,24,35,.10);
+  --f-display:"Bricolage Grotesque","Be Vietnam Pro",system-ui,sans-serif;
+  --f-body:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111317; --surface:#1B1E24; --surface-2:#22262D; --ink:#ECEEF2; --muted:#9AA1AD; --line:#2D323B;
+  --accent:#7D9BFF; --accent-ink:#0E1222; --accent-soft:#232C47; --desk:#0B0C0F; --danger:#FF7B7B; --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.45); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111317; --surface:#1B1E24; --surface-2:#22262D; --ink:#ECEEF2; --muted:#9AA1AD; --line:#2D323B;
+  --accent:#7D9BFF; --accent-ink:#0E1222; --accent-soft:#232C47; --desk:#0B0C0F; --danger:#FF7B7B; --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.45); color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;-webkit-tap-highlight-color:transparent;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg{display:block}
+.app{height:100%;display:flex;flex-direction:column}
+.view{flex:1;min-height:0;display:flex;flex-direction:column}
+
+/* ---------- Library ---------- */
+.lib{overflow-y:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px}
+.lib-inner{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+.lib-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;flex-direction:column;gap:4px}
+.brand h1{font-family:var(--f-display);font-size:34px;line-height:1;margin:0;letter-spacing:-.02em;text-wrap:balance}
+.brand p{margin:0;color:var(--muted);font-size:13.5px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px 10px}
+.chip i{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.chip[data-s="ok"] i{background:#2E9E62}.chip[data-s="busy"] i{background:#D99A1E}.chip[data-s="err"] i{background:var(--danger)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 18px;border-radius:12px;font-weight:600}
+.btn-primary{background:var(--accent);color:var(--accent-ink)}
+.btn-ghost{background:var(--surface-2);border:1px solid var(--line)}
+.btn-danger{background:var(--danger);color:#fff}
+.toolbar-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.section-label{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:26px 20px}
+.nb{display:flex;flex-direction:column;gap:10px;min-width:0;text-align:left;position:relative}
+.nb-open{display:block;width:100%;text-align:left}
+.cover{position:relative;aspect-ratio:3/4;max-width:100%;border-radius:6px 12px 12px 6px;box-shadow:var(--shadow);overflow:hidden;transition:transform .18s ease}
+.nb-open:hover .cover{transform:translateY(-3px) rotate(-.4deg)}
+.nb-open:active .cover{transform:scale(.97)}
+.cover::before{content:"";position:absolute;inset:0 auto 0 0;width:9%;background:linear-gradient(90deg,rgba(0,0,0,.28),rgba(0,0,0,.08) 70%,rgba(255,255,255,.12));}
+.cover::after{content:"";position:absolute;inset:0;background:linear-gradient(120deg,rgba(255,255,255,.18),transparent 40%);pointer-events:none}
+.plate{position:absolute;left:18%;right:10%;top:16%;background:rgba(255,255,255,.92);color:#1A1D23;border-radius:4px;padding:8px 9px;font-family:var(--f-display);font-weight:700;font-size:13px;line-height:1.2;word-break:break-word;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.elastic{position:absolute;top:0;bottom:0;right:14%;width:5px;background:rgba(0,0,0,.28)}
+.nb-meta{display:flex;align-items:flex-start;justify-content:space-between;gap:6px}
+.nb-meta b{display:block;font-weight:600;font-size:14px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nb-meta span{font-size:12px;color:var(--muted)}
+.nb-meta>div{min-width:0}
+.icon-btn{width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;color:var(--ink);flex:none}
+.icon-btn:hover{background:var(--surface-2)}
+.icon-btn[disabled]{opacity:.35;pointer-events:none}
+.icon-btn.sm{width:30px;height:30px}
+.new-card .cover{background:transparent;box-shadow:none;border:2px dashed var(--line);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:var(--accent);font-weight:600;font-size:14px;border-radius:12px}
+.new-card .cover::before,.new-card .cover::after{display:none}
+.plus{width:46px;height:46px;border-radius:50%;background:var(--accent-soft);display:flex;align-items:center;justify-content:center}
+
+/* ---------- Sheets ---------- */
+.scrim{position:fixed;inset:0;background:rgba(10,12,18,.42);z-index:50;display:flex;align-items:flex-end;justify-content:center;animation:fade .15s ease}
+@media (min-width:700px){.scrim{align-items:center}}
+.sheet{background:var(--surface);width:100%;max-width:560px;max-height:92%;overflow-y:auto;border-radius:20px 20px 0 0;padding:20px max(20px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:18px;animation:up .2s cubic-bezier(.2,.8,.2,1)}
+@media (min-width:700px){.sheet{border-radius:20px;padding-bottom:20px}}
+.sheet h2{margin:0;font-family:var(--f-display);font-size:22px;letter-spacing:-.01em}
+.sheet p{margin:0;color:var(--muted);line-height:1.5}
+.field{display:flex;flex-direction:column;gap:8px}
+.field>label,.field>.lbl{font-size:13px;font-weight:600;color:var(--muted)}
+.input{height:46px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);padding:0 14px;font:inherit;font-size:16px;width:100%;box-sizing:border-box}
+.pick-row{display:flex;gap:10px;flex-wrap:wrap}
+.cover-opt{width:52px;border-radius:4px 8px 8px 4px;aspect-ratio:3/4;position:relative;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.cover-opt::before{content:"";position:absolute;inset:0 auto 0 0;width:12%;background:rgba(0,0,0,.22)}
+.cover-opt[aria-pressed="true"]{outline:3px solid var(--accent);outline-offset:2px}
+.paper-opt{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+.paper-opt .pv{width:60px;height:78px;border-radius:6px;border:1px solid var(--line);box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.paper-opt[aria-pressed="true"] .pv{outline:3px solid var(--accent);outline-offset:2px}
+.paper-opt[aria-pressed="true"]{color:var(--ink);font-weight:600}
+.pc-opt{width:34px;height:34px;border-radius:50%;border:1px solid var(--line)}
+.pc-opt[aria-pressed="true"]{outline:3px solid var(--accent);outline-offset:2px}
+.sheet-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.menu-list{display:flex;flex-direction:column;gap:2px}
+.menu-item{display:flex;align-items:center;gap:12px;padding:12px 10px;border-radius:12px;text-align:left;font-weight:500}
+.menu-item:hover{background:var(--surface-2)}
+.menu-item.danger{color:var(--danger)}
+.switch{margin-left:auto;width:42px;height:24px;border-radius:12px;background:var(--line);position:relative;flex:none;transition:background .15s}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}
+.switch[data-on="1"]{background:var(--accent)}.switch[data-on="1"]::after{transform:translateX(18px)}
+.head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.drive-btn{height:36px;padding:0 12px;font-size:13.5px}
+.drive-status{font-size:13px;color:var(--muted);line-height:1.5}
+.drive-status.err{color:var(--danger)}
+.bk-list{display:flex;flex-direction:column;gap:6px;max-height:280px;overflow-y:auto}
+.bk-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;text-align:left;background:var(--surface-2)}
+.bk-item b{font-weight:600;font-size:14px}
+.bk-item span{font-size:12px;color:var(--muted)}
+.link{color:var(--accent);font-weight:600;text-decoration:none}
+@keyframes up{from{transform:translateY(24px);opacity:0}}
+@keyframes fade{from{opacity:0}}
+
+/* ---------- Editor ---------- */
+.ed-top{display:flex;align-items:center;gap:4px;padding-block:6px;padding-left:max(8px,env(safe-area-inset-left,0px));padding-right:max(8px,env(safe-area-inset-right,0px));background:var(--surface);border-bottom:1px solid var(--line);z-index:5}
+.ed-title{flex:1;min-width:0;font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 4px;text-align:left}
+.pager{display:flex;align-items:center;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;height:38px;flex:none}
+.pager .icon-btn{width:34px;height:36px}
+.pager-num{font-size:13px;font-weight:600;min-width:44px;text-align:center;font-variant-numeric:tabular-nums;height:36px}
+.stage{flex:1;min-height:0;position:relative;overflow:hidden;background:var(--desk);touch-action:none;user-select:none;-webkit-user-select:none}
+.page{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 2px 6px rgba(0,0,0,.12),0 18px 50px rgba(0,0,0,.16);border-radius:2px;overflow:hidden}
+.paper{position:absolute;inset:0}
+.page canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+.page canvas.ink{mix-blend-mode:multiply}
+.texts{position:absolute;inset:0;pointer-events:none}
+.tb{position:absolute;min-width:24px;max-width:calc(100% - 20px);outline:none;white-space:pre-wrap;word-break:break-word;line-height:1.35;font-family:var(--f-body);padding:4px 6px;border-radius:4px;cursor:text;pointer-events:none}
+.text-mode .tb{pointer-events:auto;box-shadow:0 0 0 1.5px rgba(43,84,217,.25)}
+.text-mode .tb:focus-within{box-shadow:0 0 0 2px rgba(43,84,217,.8);background:rgba(255,255,255,.6)}
+.tb-grip,.tb-del{position:absolute;top:-30px;width:26px;height:26px;border-radius:8px;display:none;align-items:center;justify-content:center;background:#2B54D9;color:#fff;font-size:14px;pointer-events:auto;touch-action:none}
+.tb-grip{left:-2px;cursor:move}.tb-del{left:28px;background:#C93A3A}
+.text-mode .tb.sel .tb-grip,.text-mode .tb.sel .tb-del{display:flex}
+.tray{display:flex;align-items:center;justify-content:center;gap:6px;padding-block:8px calc(8px + env(safe-area-inset-bottom,0px));padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px));background:var(--surface);border-top:1px solid var(--line);z-index:5;flex-wrap:wrap}
+.tools{display:flex;gap:2px;background:var(--surface-2);border-radius:14px;padding:3px;border:1px solid var(--line)}
+.tool{width:44px;height:44px;border-radius:11px;display:flex;align-items:center;justify-content:center;color:var(--muted);position:relative}
+.tool[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.tool .tip{position:absolute;bottom:5px;left:50%;width:14px;height:3px;border-radius:2px;transform:translateX(-50%)}
+.opt-btn{height:44px;min-width:44px;padding:0 10px;border-radius:12px;display:flex;align-items:center;gap:8px;background:var(--surface-2);border:1px solid var(--line)}
+.swatch{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+.size-dot{border-radius:50%;background:var(--ink)}
+.pop{position:fixed;z-index:40;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:14px;display:flex;flex-direction:column;gap:12px;width:min(320px,calc(100vw - 24px));animation:up .15s ease}
+.pop .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pop .sw{width:34px;height:34px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+.pop .sw[aria-pressed="true"]{outline:3px solid var(--accent);outline-offset:2px}
+.pop .sz{width:44px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:var(--surface-2)}
+.pop .sz[aria-pressed="true"]{background:var(--accent-soft);outline:2px solid var(--accent)}
+.custom-color{position:relative;width:34px;height:34px;border-radius:50%;background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);overflow:hidden}
+.custom-color input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.eraser-ring{position:absolute;border:1.5px solid rgba(30,30,30,.6);background:rgba(255,255,255,.35);border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);display:none}
+.zoom-badge{position:absolute;right:max(12px,env(safe-area-inset-right,0px));top:10px;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;opacity:0;transition:opacity .25s;pointer-events:none}
+.zoom-badge.on{opacity:1}
+
+/* overview */
+.ov{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;animation:fade .15s}
+.ov-head{display:flex;align-items:center;gap:8px;padding-block:8px;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px));border-bottom:1px solid var(--line);background:var(--surface)}
+.ov-head h2{flex:1;margin:0;font-family:var(--f-display);font-size:19px}
+.ov-grid{flex:1;overflow-y:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px calc(30px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:20px 16px;align-content:start}
+.thumb{display:flex;flex-direction:column;align-items:center;gap:6px;position:relative}
+.thumb canvas{width:100%;height:auto;aspect-ratio:1000/1414;border-radius:3px;box-shadow:0 1px 3px rgba(0,0,0,.15);background:#fff}
+.thumb.cur canvas{outline:3px solid var(--accent);outline-offset:3px}
+.thumb span{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.thumb .x{position:absolute;top:-8px;right:-8px;width:28px;height:28px;border-radius:50%;background:var(--surface);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.add-thumb{aspect-ratio:1000/1414;width:100%;border:2px dashed var(--line);border-radius:6px;display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;color:var(--accent);font-weight:600;font-size:13px}
+
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#1A1D23;color:#fff;padding:10px 16px;border-radius:12px;font-size:13.5px;z-index:60;max-width:calc(100vw - 32px);box-shadow:0 8px 24px rgba(0,0,0,.25);animation:up .2s}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (max-width:420px){.tool{width:40px;height:42px}.opt-btn{height:42px;padding:0 8px}.brand h1{font-size:30px}.shelf{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 16px}}
+</style>
+
+<div class="app" id="app">
+  <section class="view lib" id="libView" aria-label="Thư viện sổ tay">
+    <div class="lib-inner">
+      <header class="lib-head">
+        <div class="brand">
+          <h1>MyNote</h1>
+          <p id="libSub">Sổ tay viết tay của ông</p>
+        </div>
+        <div class="head-actions"><span class="chip" id="syncChip" data-s="off"><i></i><span>Lưu trên máy này</span></span><button class="btn btn-ghost drive-btn" id="driveBtn" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M8.5 3.5h7l6 10.5-3.5 6h-12L2.5 14z"/><path d="M8.5 3.5l6 10.5h7M15.5 3.5L9.5 14 6 20M2.5 14h12"/></svg>Google Drive</button></div>
+      </header>
+      <div class="toolbar-row">
+        <span class="section-label" id="shelfLabel">Kệ sách</span>
+        <button class="btn btn-primary" id="newBtn" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          Sổ mới
+        </button>
+      </div>
+      <div class="shelf" id="shelf"></div>
+    </div>
+  </section>
+
+  <section class="view" id="edView" hidden aria-label="Trang viết">
+    <div class="ed-top">
+      <button class="icon-btn" id="backBtn" type="button" aria-label="Về kệ sách"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <button class="ed-title" id="edTitle" type="button">Sổ</button>
+      <button class="icon-btn" id="undoBtn" type="button" aria-label="Hoàn tác"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg></button>
+      <button class="icon-btn" id="redoBtn" type="button" aria-label="Làm lại"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 000 11H13"/></svg></button>
+      <div class="pager">
+        <button class="icon-btn" id="prevBtn" type="button" aria-label="Trang trước"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <button class="pager-num" id="pageNum" type="button" aria-label="Xem tất cả trang">1/1</button>
+        <button class="icon-btn" id="nextBtn" type="button" aria-label="Trang sau"></button>
+      </div>
+      <button class="icon-btn" id="moreBtn" type="button" aria-label="Thêm tuỳ chọn"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+    </div>
+    <div class="stage" id="stage">
+      <div class="page" id="page">
+        <div class="paper" id="paper"></div>
+        <div class="texts" id="texts"></div>
+        <canvas class="ink" id="ink"></canvas>
+        <canvas class="live" id="live"></canvas>
+      </div>
+      <div class="eraser-ring" id="ring"></div>
+      <div class="zoom-badge" id="zoomBadge">100%</div>
+    </div>
+    <div class="tray">
+      <div class="tools" role="group" aria-label="Dụng cụ">
+        <button class="tool" data-tool="pen" type="button" aria-label="Bút"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M4 20l1.2-4.6L16.5 4.1a2 2 0 012.8 0l.6.6a2 2 0 010 2.8L8.6 18.8z"/><path d="M14.5 6l3.5 3.5"/></svg><i class="tip"></i></button>
+        <button class="tool" data-tool="hl" type="button" aria-label="Bút dạ quang"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M9 15l-3 3v2h4l2-2"/><path d="M9 15l7.5-11 3.5 3.5L9 15z"/><path d="M9 15l3 3"/></svg><i class="tip"></i></button>
+        <button class="tool" data-tool="eraser" type="button" aria-label="Tẩy"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M8.5 19.5L3.8 14.8a1.8 1.8 0 010-2.6l8.4-8.4a1.8 1.8 0 012.6 0l5.4 5.4a1.8 1.8 0 010 2.6L12 19.5z"/><path d="M8 8l8 8M12 19.5h8"/></svg></button>
+        <button class="tool" data-tool="text" type="button" aria-label="Gõ chữ"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 6V4.5h14V6M12 4.5v15M9 19.5h6"/></svg></button>
+        <button class="tool" data-tool="hand" type="button" aria-label="Kéo trang"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V5.5a1.5 1.5 0 013 0V12M11 11V4a1.5 1.5 0 013 0v7M14 11V5.5a1.5 1.5 0 013 0V13M17 9.5a1.5 1.5 0 013 0V15a6 6 0 01-6 6h-1.5a6 6 0 01-4.7-2.3L4.4 14a1.6 1.6 0 012.4-2.1L8 13"/></svg></button>
+      </div>
+      <button class="opt-btn" id="optBtn" type="button" aria-label="Màu và cỡ nét"><span class="swatch" id="optSwatch"></span><span class="size-dot" id="optSize"></span></button>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+'use strict';
+const PAGE_W = 1000, PAGE_H = 1414, MAX_BACKING = 2400;
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, attrs = {}, kids = []) => { const n = document.createElement(tag); for (const k in attrs) { if (k === 'class') n.className = attrs[k]; else if (k === 'text') n.textContent = attrs[k]; else if (k === 'style') n.style.cssText = attrs[k]; else if (k.startsWith('on')) n.addEventListener(k.slice(2), attrs[k]); else n.setAttribute(k, attrs[k]); } for (const c of [].concat(kids)) if (c != null) n.append(c); return n; };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const now = () => Date.now();
+const ICON_PLUS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+const ICON_NEXT = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>';
+
+/* ---------------- Design data ---------------- */
+const COVERS = {
+  cobalt:   { name:'Xanh mực', bg:'#2D4FC0', pat:'linear-gradient(0deg,rgba(255,255,255,.05) 50%,transparent 50%) 0 0/100% 6px' },
+  forest:   { name:'Rừng thông', bg:'#2E6A50', pat:'radial-gradient(rgba(255,255,255,.12) 1.2px,transparent 1.5px) 0 0/10px 10px' },
+  brick:    { name:'Gạch nung', bg:'#B4533D', pat:'linear-gradient(45deg,rgba(0,0,0,.07) 25%,transparent 25%,transparent 75%,rgba(0,0,0,.07) 75%) 0 0/14px 14px' },
+  mustard:  { name:'Mù tạt', bg:'#D9A43B', pat:'repeating-linear-gradient(-45deg,rgba(255,255,255,.14) 0 6px,transparent 6px 14px)' },
+  plum:     { name:'Mận chín', bg:'#69407A', pat:'radial-gradient(circle at 30% 30%,rgba(255,255,255,.12),transparent 60%)' },
+  graphite: { name:'Than chì', bg:'#383D45', pat:'repeating-linear-gradient(90deg,rgba(255,255,255,.04) 0 2px,transparent 2px 5px)' },
+  sky:      { name:'Trời trong', bg:'#7DB2D6', pat:'radial-gradient(rgba(255,255,255,.35) 1.5px,transparent 2px) 0 0/14px 14px' },
+  blush:    { name:'Hồng đào', bg:'#E3A49B', pat:'repeating-linear-gradient(0deg,rgba(255,255,255,.18) 0 2px,transparent 2px 12px)' },
+};
+const PAPERS = { blank:'Trơn', lined:'Kẻ dòng', grid:'Ô vuông', dots:'Chấm' };
+const PAPER_COLORS = { white:{name:'Trắng', c:'#FFFFFF', line:'rgba(60,90,160,.22)', dot:'rgba(40,50,70,.32)'}, cream:{name:'Kem', c:'#FBF6E9', line:'rgba(150,120,70,.25)', dot:'rgba(110,90,60,.35)'}, mint:{name:'Xanh bạc hà', c:'#EEF6F1', line:'rgba(50,120,90,.22)', dot:'rgba(40,90,70,.32)'} };
+const TOOLS = {
+  pen:    { colors:['#1C1F26','#2453D6','#D23C3C','#1F8A5B','#7A3FC4','#E07B1A'], sizes:[2,3.5,6,10] },
+  hl:     { colors:['#FFE14D','#8EF0A6','#FF9ED1','#8FD3FF','#FFC078'], sizes:[14,22,34] },
+  eraser: { colors:[], sizes:[10,22,44] },
+  text:   { colors:['#1C1F26','#2453D6','#D23C3C','#1F8A5B','#7A3FC4'], sizes:[20,28,40] },
+};
+
+function coverStyle(key) { const c = COVERS[key] || COVERS.cobalt; return `background:${c.pat},${c.bg}`; }
+function paperCSS(paper, pcKey) {
+  const pc = PAPER_COLORS[pcKey] || PAPER_COLORS.white;
+  const L = pc.line;
+  if (paper === 'lined') return `background:linear-gradient(90deg,transparent 99px,rgba(210,80,80,.35) 99px 101px,transparent 101px),repeating-linear-gradient(180deg,transparent 0 43px,${L} 43px 45px) 0 110px/100% 100% no-repeat,${pc.c}`;
+  if (paper === 'grid') return `background:linear-gradient(${L} 1.5px,transparent 1.5px) 0 0/40px 40px,linear-gradient(90deg,${L} 1.5px,transparent 1.5px) 0 0/40px 40px,${pc.c}`;
+  if (paper === 'dots') return `background:radial-gradient(${pc.dot} 2.2px,transparent 2.6px) 20px 20px/40px 40px,${pc.c}`;
+  return `background:${pc.c}`;
+}
+function drawPaper(ctx, paper, pcKey, k) {
+  const pc = PAPER_COLORS[pcKey] || PAPER_COLORS.white;
+  ctx.save(); ctx.setTransform(k,0,0,k,0,0);
+  ctx.fillStyle = pc.c; ctx.fillRect(0,0,PAGE_W,PAGE_H);
+  ctx.strokeStyle = pc.line; ctx.lineWidth = 2;
+  if (paper === 'lined') { ctx.beginPath(); for (let y = 110 + 44; y < PAGE_H; y += 45) { ctx.moveTo(0,y); ctx.lineTo(PAGE_W,y); } ctx.stroke(); ctx.strokeStyle='rgba(210,80,80,.35)'; ctx.beginPath(); ctx.moveTo(100,0); ctx.lineTo(100,PAGE_H); ctx.stroke(); }
+  else if (paper === 'grid') { ctx.beginPath(); for (let x = 0; x < PAGE_W; x += 40) { ctx.moveTo(x,0); ctx.lineTo(x,PAGE_H); } for (let y = 0; y < PAGE_H; y += 40) { ctx.moveTo(0,y); ctx.lineTo(PAGE_W,y); } ctx.stroke(); }
+  else if (paper === 'dots') { ctx.fillStyle = pc.dot; for (let x = 20; x < PAGE_W; x += 40) for (let y = 20; y < PAGE_H; y += 40) { ctx.fillRect(x-2.5,y-2.5,5,5); } }
+  ctx.restore();
+}
+
+/* ---------------- Storage: IndexedDB (fast, offline) ---------------- */
+const mem = { notebooks:new Map(), pages:new Map() };
+let idb = null;
+function openIDB() {
+  return new Promise((res) => {
+    try {
+      const rq = indexedDB.open('somuc', 1);
+      rq.onupgradeneeded = () => { const d = rq.result; d.createObjectStore('notebooks', { keyPath:'id' }); const ps = d.createObjectStore('pages', { keyPath:'id' }); ps.createIndex('nb','nb'); };
+      rq.onsuccess = () => res(rq.result); rq.onerror = () => res(null); rq.onblocked = () => res(null);
+    } catch (e) { res(null); }
+  });
+}
+function idbReq(store, mode, fn) {
+  return new Promise((res, rej) => {
+    if (!idb) return res(null);
+    try { const tx = idb.transaction(store, mode); const r = fn(tx.objectStore(store)); tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error); }
+    catch (e) { rej(e); }
+  });
+}
+const store = {
+  async allNotebooks() { if (!idb) return [...mem.notebooks.values()]; try { return await idbReq('notebooks','readonly', s => s.getAll()) || []; } catch { return [...mem.notebooks.values()]; } },
+  async putNotebook(nb) { mem.notebooks.set(nb.id, nb); try { await idbReq('notebooks','readwrite', s => s.put(nb)); } catch (e) { console.warn(e); } },
+  async delNotebook(id) { mem.notebooks.delete(id); try { await idbReq('notebooks','readwrite', s => s.delete(id)); } catch {} },
+  async getPage(id) { if (mem.pages.has(id)) return mem.pages.get(id); try { const p = await idbReq('pages','readonly', s => s.get(id)); if (p) mem.pages.set(id, p); return p || null; } catch { return null; } },
+  async putPage(p) { mem.pages.set(p.id, p); try { await idbReq('pages','readwrite', s => s.put(p)); } catch (e) { console.warn(e); } },
+  async delPage(id) { mem.pages.delete(id); try { await idbReq('pages','readwrite', s => s.delete(id)); } catch {} },
+};
+
+/* ---------------- Cloud backup (claude db, private per person) ---------------- */
+const cloud = { col:null, queue:new Map(), busy:false, timer:null, state:'off', warned:false };
+function setSync(state, text) {
+  cloud.state = state; const chip = $('#syncChip'); chip.dataset.s = state; chip.lastElementChild.textContent = text;
+}
+function b64FromBytes(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+function bytesFromB64(b) { const s = atob(b); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+function encodePts(p) {
+  const n = p.length / 3, out = new Int16Array(p.length); let px = 0, py = 0, pp = 0;
+  for (let i = 0; i < n; i++) { const x = Math.round(p[i*3]*8), y = Math.round(p[i*3+1]*8), q = Math.round(p[i*3+2]*1000); out[i*3] = x - px; out[i*3+1] = y - py; out[i*3+2] = q - pp; px = x; py = y; pp = q; }
+  return b64FromBytes(new Uint8Array(out.buffer));
+}
+function decodePts(b) {
+  const u = bytesFromB64(b); const d = new Int16Array(u.buffer, 0, u.length >> 1); const out = new Float32Array(d.length); let x = 0, y = 0, q = 0;
+  for (let i = 0; i < d.length; i += 3) { x += d[i]; y += d[i+1]; q += d[i+2]; out[i] = x/8; out[i+1] = y/8; out[i+2] = q/1000; }
+  return out;
+}
+function pageToCloud(p) { return { kind:'page', nb:p.nb, paper:p.paper, upd:p.upd, texts:p.texts, strokes:p.strokes.map(s => ({ t:s.t, c:s.c, w:s.w, d:encodePts(s.p) })) }; }
+function pageFromCloud(id, d) { const strokes = (d.strokes || []).map(s => { const p = decodePts(s.d); return { t:s.t, c:s.c, w:s.w, p, bb:bbox(p, s.w) }; }); return { id, nb:d.nb, paper:d.paper, upd:d.upd, texts:Array.isArray(d.texts) ? d.texts : [], strokes }; }
+function nbToCloud(nb) { return { kind:'nb', title:nb.title, cover:nb.cover, paper:nb.paper, pc:nb.pc, pageIds:nb.pageIds, created:nb.created, upd:nb.upd, deleted:!!nb.deleted }; }
+
+function queueCloud(docId, makeData) {
+  if (!cloud.col) return;
+  cloud.queue.set(docId, makeData);
+  clearTimeout(cloud.timer); cloud.timer = setTimeout(flushCloud, 2000);
+}
+async function flushCloud() {
+  if (!cloud.col || cloud.busy || !cloud.queue.size) return;
+  cloud.busy = true; setSync('busy', 'Đang sao lưu…');
+  let failed = false;
+  while (cloud.queue.size) {
+    const [id, make] = cloud.queue.entries().next().value; cloud.queue.delete(id);
+    try {
+      const data = make();
+      if (data === null) await cloud.col.doc(id).delete();
+      else {
+        if (JSON.stringify(data).length > 250000) { if (!cloud.warned) { cloud.warned = true; toast('Một trang quá dày để sao lưu lên mạng, nhưng vẫn lưu an toàn trên máy này.'); } continue; }
+        await cloud.col.doc(id).set(data);
+      }
+    } catch (e) {
+      failed = true; console.warn('cloud', e);
+      if (e && e.code === 'unavailable') { cloud.queue.set(id, make); await new Promise(r => setTimeout(r, 1500 + Math.random()*1500)); }
+      else if (e && (e.code === 'quota_exceeded')) { toast('Bộ nhớ sao lưu đã đầy. Ghi chú vẫn lưu trên máy này.'); }
+      if (e && (e.code === 'revoked' || e.code === 'not_granted')) { cloud.col = null; break; }
+    }
+  }
+  cloud.busy = false;
+  if (!cloud.col) setSync('off', 'Lưu trên máy này');
+  else setSync(failed ? 'err' : 'ok', failed ? 'Sao lưu chưa trọn' : 'Đã sao lưu');
+}
+async function initCloud() {
+  try {
+    if (!window.claude || !window.claude.use) return;
+    const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+    if (!db || !user) return;
+    const id = await user.id(); if (!id) return;
+    const col = db.collection('data/users/' + id);
+    setSync('busy', 'Đang đồng bộ…');
+    const remote = new Map();
+    let last = -1;
+    for (let guard = 0; guard < 30; guard++) {
+      const snap = await Promise.race([col.where('upd','>',last).orderBy('upd').limit(500).get(), new Promise((_, rj) => setTimeout(() => rj({ code:'timeout' }), 15000))]);
+      for (const d of snap.docs) { const v = d.data(); if (v) { remote.set(d.id, v); last = Math.max(last, v.upd || 0); } }
+      if (snap.size < 500) break;
+    }
+    cloud.col = col;
+    let changed = false;
+    const locals = new Map((await store.allNotebooks()).map(n => [n.id, n]));
+    for (const [docId, v] of remote) {
+      if (v.kind === 'nb') {
+        const nid = docId.slice(3); const loc = locals.get(nid);
+        if (!loc || (v.upd || 0) > (loc.upd || 0)) {
+          const nb = { id:nid, title:v.title, cover:v.cover, paper:v.paper, pc:v.pc, pageIds:v.pageIds || [], created:v.created, upd:v.upd, deleted:!!v.deleted };
+          await store.putNotebook(nb); locals.set(nid, nb); changed = true;
+        }
+      } else if (v.kind === 'page') {
+        const pid = docId.slice(3); const loc = await store.getPage(pid);
+        if (!loc || (v.upd || 0) > (loc.upd || 0)) { await store.putPage(pageFromCloud(pid, v)); changed = true; }
+      }
+    }
+    // push what the cloud does not have yet
+    for (const nb of locals.values()) {
+      const r = remote.get('nb-' + nb.id);
+      if (!r || (nb.upd || 0) > (r.upd || 0)) queueCloud('nb-' + nb.id, () => nbToCloud(nb));
+      if (nb.deleted) continue;
+      for (const pid of nb.pageIds) {
+        const p = await store.getPage(pid); if (!p) continue;
+        const rp = remote.get('pg-' + pid);
+        if (!rp || (p.upd || 0) > (rp.upd || 0)) { const snap = p; queueCloud('pg-' + pid, () => pageToCloud(snap)); }
+      }
+    }
+    setSync('ok', 'Đã sao lưu');
+    if (changed && !ed.nb) renderLibrary();
+    flushCloud();
+  } catch (e) { console.warn('cloud init', e); cloud.col = null; setSync('off', 'Lưu trên máy này'); }
+}
+
+/* ---------------- Helpers ---------------- */
+function bbox(p, w) { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (let i = 0; i < p.length; i += 3) { const x = p[i], y = p[i+1]; if (x < a) a = x; if (y < b) b = y; if (x > c) c = x; if (y > d) d = y; } const r = w; return [a - r, b - r, c + r, d + r]; }
+function toast(msg) { document.querySelectorAll('.toast').forEach(n => n.remove()); const t = el('div', { class:'toast', role:'status', text:msg }); document.body.append(t); setTimeout(() => t.remove(), Math.max(3200, msg.length * 55)); }
+function fmtDate(ts) { try { return new Date(ts).toLocaleDateString('vi-VN', { day:'numeric', month:'short' }); } catch { return ''; } }
+function openSheet(build) {
+  const scrim = el('div', { class:'scrim' });
+  const sheet = el('div', { class:'sheet', role:'dialog', 'aria-modal':'true' });
+  const close = () => { scrim.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  scrim.addEventListener('pointerdown', e => { if (e.target === scrim) close(); });
+  document.addEventListener('keydown', onKey);
+  build(sheet, close); scrim.append(sheet); document.body.append(scrim);
+  return close;
+}
+function confirmSheet(title, body, okLabel, onOk) {
+  openSheet((s, close) => {
+    s.append(el('h2', { text:title }), el('p', { text:body }), el('div', { class:'sheet-actions' }, [
+      el('button', { class:'btn btn-ghost', type:'button', text:'Huỷ', onclick:close }),
+      el('button', { class:'btn btn-danger', type:'button', text:okLabel, onclick:() => { close(); onOk(); } }),
+    ]));
+  });
+}
+
+/* ---------------- Library ---------------- */
+let notebooks = [];
+async function loadNotebooks() { notebooks = (await store.allNotebooks()).filter(n => !n.deleted).sort((a, b) => (b.upd || 0) - (a.upd || 0)); }
+async function renderLibrary() {
+  await loadNotebooks();
+  const shelf = $('#shelf'); shelf.textContent = '';
+  const newCard = el('div', { class:'nb new-card' }, [ el('button', { class:'nb-open', type:'button', onclick:() => openCreate(), 'aria-label':'Tạo sổ mới' }, el('div', { class:'cover' }, [ (() => { const d = el('div', { class:'plus' }); d.innerHTML = ICON_PLUS; return d; })(), el('span', { text:'Tạo sổ mới' }) ])), el('div', { class:'nb-meta' }, el('div', {}, [ el('b', { text:' ' }) ])) ]);
+  shelf.append(newCard);
+  for (const nb of notebooks) {
+    const cover = el('div', { class:'cover', style:coverStyle(nb.cover) }, [ el('div', { class:'elastic' }), el('div', { class:'plate', text:nb.title }) ]);
+    const more = el('button', { class:'icon-btn sm', type:'button', 'aria-label':'Tuỳ chọn sổ ' + nb.title, onclick:() => notebookMenu(nb) });
+    more.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
+    const card = el('div', { class:'nb' }, [
+      el('button', { class:'nb-open', type:'button', onclick:() => openNotebook(nb.id), 'aria-label':'Mở sổ ' + nb.title }, cover),
+      el('div', { class:'nb-meta' }, [ el('div', {}, [ el('b', { text:nb.title }), el('span', { text:`${nb.pageIds.length} trang · ${fmtDate(nb.upd)}` }) ]), more ]),
+    ]);
+    shelf.append(card);
+  }
+  $('#shelfLabel').textContent = notebooks.length ? `Kệ sách · ${notebooks.length} cuốn` : 'Kệ sách';
+}
+function notebookMenu(nb) {
+  openSheet((s, close) => {
+    s.append(el('h2', { text:nb.title }));
+    const list = el('div', { class:'menu-list' }, [
+      el('button', { class:'menu-item', type:'button', text:'Mở sổ', onclick:() => { close(); openNotebook(nb.id); } }),
+      el('button', { class:'menu-item', type:'button', text:'Đổi tên và bìa', onclick:() => { close(); openCreate(nb); } }),
+      el('button', { class:'menu-item', type:'button', text:'Xuất PDF lên Google Drive', onclick:() => { close(); exportPdfToDrive(nb); } }),
+      el('button', { class:'menu-item danger', type:'button', text:'Xoá sổ này', onclick:() => { close(); confirmSheet('Xoá sổ “' + nb.title + '”?', `Cả ${nb.pageIds.length} trang trong sổ sẽ bị xoá và không lấy lại được.`, 'Xoá sổ', () => deleteNotebook(nb)); } }),
+    ]);
+    s.append(list);
+  });
+}
+async function deleteNotebook(nb) {
+  for (const pid of nb.pageIds) { await store.delPage(pid); queueCloud('pg-' + pid, () => null); }
+  nb.deleted = true; nb.upd = now(); nb.pageIds = [];
+  await store.putNotebook(nb); queueCloud('nb-' + nb.id, () => nbToCloud(nb));
+  renderLibrary(); toast('Đã xoá sổ');
+}
+function openCreate(existing) {
+  const editing = existing && existing.id;
+  const pick = { title: editing ? existing.title : '', cover: editing ? existing.cover : Object.keys(COVERS)[notebooks.length % 8], paper: editing ? existing.paper : 'lined', pc: editing ? existing.pc : 'white' };
+  openSheet((s, close) => {
+    s.append(el('h2', { text: editing ? 'Sửa sổ' : 'Sổ mới' }));
+    const input = el('input', { class:'input', id:'nbName', type:'text', maxlength:'60', placeholder:'Ví dụ: Ghi chú Toán', value:pick.title, autocomplete:'off' });
+    s.append(el('div', { class:'field' }, [ el('label', { for:'nbName', text:'Tên sổ' }), input ]));
+    const covRow = el('div', { class:'pick-row', role:'radiogroup', 'aria-label':'Bìa sổ' });
+    for (const k in COVERS) covRow.append(el('button', { class:'cover-opt', type:'button', style:coverStyle(k), 'aria-label':COVERS[k].name, 'aria-pressed':String(k === pick.cover), onclick:e => { pick.cover = k; [...covRow.children].forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } }));
+    s.append(el('div', { class:'field' }, [ el('span', { class:'lbl', text:'Bìa' }), covRow ]));
+    const paperRow = el('div', { class:'pick-row' });
+    const pcRow = el('div', { class:'pick-row' });
+    const refreshPapers = () => { [...paperRow.children].forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.k === pick.paper)); b.firstChild.style.cssText = miniPaper(b.dataset.k, pick.pc); }); [...pcRow.children].forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === pick.pc))); };
+    for (const k in PAPERS) { const b = el('button', { class:'paper-opt', type:'button', 'data-k':k, onclick:() => { pick.paper = k; refreshPapers(); } }, [ el('span', { class:'pv' }), el('span', { text:PAPERS[k] }) ]); paperRow.append(b); }
+    for (const k in PAPER_COLORS) pcRow.append(el('button', { class:'pc-opt', type:'button', 'data-k':k, 'aria-label':'Giấy ' + PAPER_COLORS[k].name, style:'background:' + PAPER_COLORS[k].c, onclick:() => { pick.pc = k; refreshPapers(); } }));
+    s.append(el('div', { class:'field' }, [ el('span', { class:'lbl', text: editing ? 'Loại giấy cho trang mới' : 'Loại giấy' }), paperRow ]));
+    s.append(el('div', { class:'field' }, [ el('span', { class:'lbl', text:'Màu giấy' }), pcRow ]));
+    refreshPapers();
+    const go = async () => {
+      const title = input.value.trim() || 'Sổ chưa đặt tên';
+      if (editing) { Object.assign(existing, { title, cover:pick.cover, paper:pick.paper, pc:pick.pc, upd:now() }); await store.putNotebook(existing); queueCloud('nb-' + existing.id, () => nbToCloud(existing)); close(); renderLibrary(); return; }
+      const nb = await createNotebook(title, pick.cover, pick.paper, pick.pc);
+      close(); openNotebook(nb.id);
+    };
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    s.append(el('div', { class:'sheet-actions' }, [ el('button', { class:'btn btn-ghost', type:'button', text:'Huỷ', onclick:close }), el('button', { class:'btn btn-primary', type:'button', text: editing ? 'Lưu' : 'Tạo sổ', onclick:go }) ]));
+    setTimeout(() => { if (!editing && matchMedia('(pointer:fine)').matches) input.focus(); }, 60);
+  });
+}
+function miniPaper(k, pc) {
+  const p = PAPER_COLORS[pc] || PAPER_COLORS.white, L = p.line;
+  if (k === 'lined') return `background:repeating-linear-gradient(180deg,transparent 0 8px,${L} 8px 9px),${p.c}`;
+  if (k === 'grid') return `background:linear-gradient(${L} 1px,transparent 1px) 0 0/8px 8px,linear-gradient(90deg,${L} 1px,transparent 1px) 0 0/8px 8px,${p.c}`;
+  if (k === 'dots') return `background:radial-gradient(${p.dot} 1px,transparent 1.3px) 4px 4px/8px 8px,${p.c}`;
+  return `background:${p.c}`;
+}
+async function createNotebook(title, cover, paper, pc) {
+  const nb = { id:uid(), title, cover, paper, pc, pageIds:[], created:now(), upd:now() };
+  const pg = { id:uid(), nb:nb.id, paper, strokes:[], texts:[], upd:now() };
+  nb.pageIds.push(pg.id);
+  await store.putPage(pg); await store.putNotebook(nb);
+  queueCloud('pg-' + pg.id, () => pageToCloud(pg)); queueCloud('nb-' + nb.id, () => nbToCloud(nb));
+  return nb;
+}
+
+/* ---------------- Editor state ---------------- */
+const stage = $('#stage'), pageEl = $('#page'), paperEl = $('#paper'), textsEl = $('#texts'), inkC = $('#ink'), liveC = $('#live'), ring = $('#ring');
+const inkX = inkC.getContext('2d');
+let liveX = liveC.getContext('2d');
+const prefs = (() => { try { return JSON.parse(localStorage.getItem('somuc.prefs')) || {}; } catch { return {}; } })();
+const tset = Object.assign({ pen:{ c:'#1C1F26', s:1 }, hl:{ c:'#FFE14D', s:1 }, eraser:{ s:1 }, text:{ c:'#1C1F26', s:1 } }, prefs.tset || {});
+const ed = { nb:null, idx:0, page:null, tool:prefs.tool || 'pen', fingerDraw: prefs.fingerDraw !== undefined ? prefs.fingerDraw : true, penSeen:false, s:1, tx:0, ty:0, k:1, history:new Map() };
+function savePrefs() { try { localStorage.setItem('somuc.prefs', JSON.stringify({ tset, tool:ed.tool, fingerDraw:ed.fingerDraw })); } catch {} }
+function hist() { const id = ed.page.id; if (!ed.history.has(id)) ed.history.set(id, { undo:[], redo:[] }); return ed.history.get(id); }
+
+async function openNotebook(id) {
+  const nb = (await store.allNotebooks()).find(n => n.id === id); if (!nb) return;
+  if (!nb.pageIds.length) { const pg = { id:uid(), nb:nb.id, paper:nb.paper, strokes:[], texts:[], upd:now() }; nb.pageIds.push(pg.id); await store.putPage(pg); await store.putNotebook(nb); }
+  ed.nb = nb; ed.history.clear();
+  $('#libView').hidden = true; $('#edView').hidden = false;
+  $('#edTitle').textContent = nb.title;
+  await goPage(Math.min(nb.lastIdx || 0, nb.pageIds.length - 1), true);
+  setTool(ed.tool);
+}
+async function closeNotebook() {
+  await flushSave();
+  ed.nb = null; ed.page = null;
+  $('#edView').hidden = true; $('#libView').hidden = false;
+  renderLibrary();
+}
+async function goPage(i, fit) {
+  await flushSave();
+  if (i < 0 || i >= ed.nb.pageIds.length) return;
+  ed.idx = i;
+  let pg = await store.getPage(ed.nb.pageIds[i]);
+  if (!pg) { pg = { id:ed.nb.pageIds[i], nb:ed.nb.id, paper:ed.nb.paper, strokes:[], texts:[], upd:now() }; await store.putPage(pg); }
+  for (const s of pg.strokes) if (!s.bb) s.bb = bbox(s.p, s.w);
+  ed.page = pg;
+  if (ed.nb.lastIdx !== i) { ed.nb.lastIdx = i; store.putNotebook(ed.nb); }
+  paperEl.style.cssText = paperCSS(pg.paper || ed.nb.paper, ed.nb.pc);
+  renderTexts();
+  if (fit !== false) fitPage(); else { resizeCanvases(); }
+  redrawInk(); updateChrome();
+}
+function updateChrome() {
+  const n = ed.nb.pageIds.length, i = ed.idx;
+  $('#pageNum').textContent = `${i + 1}/${n}`;
+  $('#prevBtn').disabled = i === 0;
+  const nx = $('#nextBtn'); const last = i === n - 1;
+  nx.innerHTML = last ? ICON_PLUS : ICON_NEXT; nx.setAttribute('aria-label', last ? 'Thêm trang mới' : 'Trang sau');
+  const h = ed.page ? hist() : { undo:[], redo:[] };
+  $('#undoBtn').disabled = !h.undo.length; $('#redoBtn').disabled = !h.redo.length;
+}
+
+/* ---------------- Saving ---------------- */
+let saveTimer = null, dirty = false;
+function markDirty() { dirty = true; ed.page.upd = now(); clearTimeout(saveTimer); saveTimer = setTimeout(flushSave, 600); updateChrome(); }
+async function flushSave() {
+  clearTimeout(saveTimer);
+  if (!dirty || !ed.page) return; dirty = false;
+  const pg = ed.page, nb = ed.nb;
+  await store.putPage(pg);
+  nb.upd = now(); await store.putNotebook(nb);
+  queueCloud('pg-' + pg.id, () => pageToCloud(pg)); queueCloud('nb-' + nb.id, () => nbToCloud(nb));
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { flushSave(); flushCloud(); } });
+window.addEventListener('pagehide', () => { flushSave(); });
+
+/* ---------------- View transform ---------------- */
+function stageSize() { const r = stage.getBoundingClientRect(); return { w:r.width, h:r.height, l:r.left, t:r.top }; }
+function fitPage() {
+  const { w, h } = stageSize();
+  const s = Math.min((w - 24) / PAGE_W, w > 700 ? (h - 32) / PAGE_H * 1.25 : 9, 1.6);
+  ed.s = s; ed.tx = (w - PAGE_W * s) / 2; ed.ty = 12;
+  if (w > 700 && PAGE_H * s < h - 24) ed.ty = (h - PAGE_H * s) / 2;
+  ed.fitS = s; lastW = w;
+  applyTransform(); resizeCanvases();
+}
+function clampView() {
+  const { w, h } = stageSize(); const pw = PAGE_W * ed.s, ph = PAGE_H * ed.s, m = 60;
+  if (pw <= w) ed.tx = Math.min(Math.max(ed.tx, Math.min(12, (w - pw)/2)), Math.max(w - pw - 12, (w - pw)/2)); else ed.tx = Math.min(m, Math.max(w - pw - m, ed.tx));
+  if (ph <= h) ed.ty = Math.min(Math.max(ed.ty, 0), h - ph); else ed.ty = Math.min(m, Math.max(h - ph - m, ed.ty));
+}
+function applyTransform() { pageEl.style.width = PAGE_W + 'px'; pageEl.style.height = PAGE_H + 'px'; pageEl.style.transform = `translate(${ed.tx}px,${ed.ty}px) scale(${ed.s})`; }
+let zoomBadgeT = null;
+function showZoom() { const b = $('#zoomBadge'); b.textContent = Math.round(ed.s / (ed.fitS || ed.s) * 100) + '%'; b.classList.add('on'); clearTimeout(zoomBadgeT); zoomBadgeT = setTimeout(() => b.classList.remove('on'), 900); }
+function resizeCanvases() {
+  const dpr = window.devicePixelRatio || 1;
+  const k = Math.min(ed.s * dpr, MAX_BACKING / PAGE_W);
+  const W = Math.round(PAGE_W * k), H = Math.round(PAGE_H * k);
+  if (inkC.width === W && inkC.height === H) return false;
+  ed.k = W / PAGE_W;
+  inkC.width = W; inkC.height = H; liveC.width = W; liveC.height = H;
+  redrawInk();
+  return true;
+}
+let rezT = null;
+function scheduleRez() { clearTimeout(rezT); rezT = setTimeout(() => { if (!gesture.drawing) resizeCanvases(); }, 220); }
+let lastW = 0;
+window.addEventListener('resize', () => { if (!ed.nb) return; const w = stage.getBoundingClientRect().width; if (Math.abs(w - lastW) < 2) return; lastW = w; fitPage(); });
+
+/* ---------------- Ink rendering ---------------- */
+function penWidth(w, pr) { return w * (0.45 + pr * 0.95); }
+function strokePen(ctx, s, from) {
+  const p = s.p, n = p.length / 3, w = s.w;
+  ctx.strokeStyle = s.c; ctx.fillStyle = s.c; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (n === 1) { ctx.beginPath(); ctx.arc(p[0], p[1], penWidth(w, p[2]) / 2, 0, Math.PI*2); ctx.fill(); return; }
+  const start = Math.max(1, from || 1);
+  for (let i = start; i < n; i++) {
+    const x0 = p[(i-1)*3], y0 = p[(i-1)*3+1], x1 = p[i*3], y1 = p[i*3+1];
+    const ax = i === 1 ? x0 : (p[(i-2)*3] + x0) / 2, ay = i === 1 ? y0 : (p[(i-2)*3+1] + y0) / 2;
+    const bx = (x0 + x1) / 2, by = (y0 + y1) / 2;
+    ctx.lineWidth = penWidth(w, p[(i-1)*3+2]);
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.quadraticCurveTo(x0, y0, bx, by); ctx.stroke();
+  }
+}
+function penTail(ctx, s) { const p = s.p, n = p.length / 3; if (n < 2) return; const i = n - 1; const x0 = p[(i-1)*3], y0 = p[(i-1)*3+1]; ctx.lineWidth = penWidth(s.w, p[i*3+2]); ctx.strokeStyle = s.c; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo((x0 + p[i*3]) / 2, (y0 + p[i*3+1]) / 2); ctx.lineTo(p[i*3], p[i*3+1]); ctx.stroke(); }
+function hlPath(ctx, p) {
+  const n = p.length / 3; ctx.beginPath(); ctx.moveTo(p[0], p[1]);
+  if (n === 1) { ctx.lineTo(p[0] + 0.1, p[1]); return; }
+  for (let i = 1; i < n - 1; i++) { const x = p[i*3], y = p[i*3+1]; ctx.quadraticCurveTo(x, y, (x + p[(i+1)*3]) / 2, (y + p[(i+1)*3+1]) / 2); }
+  ctx.lineTo(p[(n-1)*3], p[(n-1)*3+1]);
+}
+function strokeHL(ctx, s) { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = 0.55; ctx.strokeStyle = s.c; ctx.lineWidth = s.w; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; hlPath(ctx, s.p); ctx.stroke(); ctx.restore(); }
+function drawStroke(ctx, s) { if (s.t === 'hl') strokeHL(ctx, s); else strokePen(ctx, s); }
+function redrawInk() {
+  if (!ed.page) return;
+  inkX.setTransform(1,0,0,1,0,0); inkX.clearRect(0, 0, inkC.width, inkC.height);
+  inkX.setTransform(ed.k,0,0,ed.k,0,0);
+  for (const s of ed.page.strokes) drawStroke(inkX, s);
+}
+
+/* ---------------- Text boxes ---------------- */
+function renderTexts() {
+  textsEl.textContent = '';
+  for (const t of ed.page.texts) textsEl.append(makeTextBox(t));
+}
+function makeTextBox(t) {
+  const box = el('div', { class:'tb', 'data-id':t.id, style:`left:${t.x}px;top:${t.y}px;font-size:${t.s}px;color:${t.c};max-width:${PAGE_W - t.x - 16}px` });
+  const body = el('div', { class:'tb-body', text:t.txt });
+  try { body.contentEditable = 'plaintext-only'; if (body.contentEditable !== 'plaintext-only') body.contentEditable = 'true'; } catch { body.contentEditable = 'true'; }
+  body.style.outline = 'none';
+  const grip = el('span', { class:'tb-grip', 'aria-label':'Kéo để di chuyển' }); grip.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>';
+  const del = el('span', { class:'tb-del', role:'button', 'aria-label':'Xoá ô chữ' }); del.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  box.append(grip, del, body);
+  let before = null;
+  body.addEventListener('focus', () => { before = { ...t }; document.querySelectorAll('.tb.sel').forEach(b => b !== box && b.classList.remove('sel')); box.classList.add('sel'); });
+  body.addEventListener('blur', () => {
+    setTimeout(() => { if (!box.contains(document.activeElement)) box.classList.remove('sel'); }, 150);
+    const txt = body.innerText.replace(/\n$/, '');
+    if (!txt.trim()) { removeText(t, before && before.txt ? before : null); return; }
+    if (before && txt !== before.txt) { t.txt = txt; pushOp({ type:'text-edit', id:t.id, before:{ ...before }, after:{ ...t } }); markDirty(); }
+    else t.txt = txt;
+  });
+  body.addEventListener('input', () => { t.txt = body.innerText; ed.page.upd = now(); dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(flushSave, 1200); });
+  del.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); });
+  del.addEventListener('click', e => { e.stopPropagation(); const snapshot = { ...t, txt: body.innerText || t.txt }; removeText(t, snapshot, true); });
+  grip.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation(); grip.setPointerCapture(e.pointerId);
+    const start = { ...t }; const p0 = toPage(e);
+    const mv = ev => { const p = toPage(ev); t.x = Math.max(0, Math.min(PAGE_W - 40, start.x + p.x - p0.x)); t.y = Math.max(0, Math.min(PAGE_H - 30, start.y + p.y - p0.y)); box.style.left = t.x + 'px'; box.style.top = t.y + 'px'; box.style.maxWidth = (PAGE_W - t.x - 16) + 'px'; };
+    const up = () => { grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); if (t.x !== start.x || t.y !== start.y) { pushOp({ type:'text-edit', id:t.id, before:start, after:{ ...t } }); markDirty(); } };
+    grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+  });
+  box._body = body;
+  return box;
+}
+function removeText(t, snapshot, record) {
+  const i = ed.page.texts.findIndex(x => x.id === t.id); if (i < 0) return;
+  ed.page.texts.splice(i, 1);
+  const node = textsEl.querySelector(`[data-id="${t.id}"]`); if (node) node.remove();
+  if (snapshot && snapshot.txt) { pushOp({ type:'text-del', text:{ ...snapshot }, index:i }); }
+  markDirty();
+}
+function addTextAt(x, y) {
+  const st = tset.text; const size = TOOLS.text.sizes[st.s] || 28;
+  const t = { id:uid(), x:Math.max(0, Math.min(PAGE_W - 60, x - 6)), y:Math.max(0, Math.min(PAGE_H - 40, y - size * 0.7)), s:size, c:st.c, txt:'' };
+  ed.page.texts.push(t);
+  const box = makeTextBox(t); textsEl.append(box);
+  pendingNewText = t;
+  box._body.focus();
+}
+let pendingNewText = null;
+
+/* ---------------- Undo / redo ---------------- */
+function pushOp(op) {
+  if (op.type === 'text-edit' && pendingNewText && pendingNewText.id === op.id) { op = { type:'text-add', text:{ ...op.after } }; pendingNewText = null; }
+  const h = hist(); h.undo.push(op); if (h.undo.length > 200) h.undo.shift(); h.redo.length = 0; updateChrome();
+}
+function applyOp(op, dir) {
+  const pg = ed.page;
+  if (op.type === 'add') { if (dir < 0) { const i = pg.strokes.lastIndexOf(op.stroke); if (i >= 0) pg.strokes.splice(i, 1); } else pg.strokes.push(op.stroke); redrawInk(); }
+  else if (op.type === 'erase') { if (dir < 0) { for (const e of [...op.items].sort((a, b) => a.index - b.index)) pg.strokes.splice(e.index, 0, e.stroke); } else { for (const e of op.items) { const i = pg.strokes.indexOf(e.stroke); if (i >= 0) pg.strokes.splice(i, 1); } } redrawInk(); }
+  else if (op.type === 'clear') { if (dir < 0) { pg.strokes = op.strokes.slice(); pg.texts = op.texts.map(t => ({ ...t })); } else { pg.strokes = []; pg.texts = []; } redrawInk(); renderTexts(); }
+  else if (op.type === 'text-add' || op.type === 'text-del') {
+    const adding = (op.type === 'text-add') === (dir > 0);
+    if (adding) { pg.texts.splice(op.index ?? pg.texts.length, 0, { ...op.text }); } else { const i = pg.texts.findIndex(t => t.id === op.text.id); if (i >= 0) pg.texts.splice(i, 1); }
+    renderTexts();
+  }
+  else if (op.type === 'text-edit') { const t = pg.texts.find(x => x.id === op.id); if (t) Object.assign(t, dir < 0 ? op.before : op.after); renderTexts(); }
+}
+function undo() { if (!ed.page) return; if (document.activeElement && document.activeElement.isContentEditable) document.activeElement.blur(); const h = hist(); const op = h.undo.pop(); if (!op) return; applyOp(op, -1); h.redo.push(op); markDirty(); }
+function redo() { if (!ed.page) return; const h = hist(); const op = h.redo.pop(); if (!op) return; applyOp(op, 1); h.undo.push(op); markDirty(); }
+$('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
+document.addEventListener('keydown', e => {
+  if (!ed.nb || (document.activeElement && (document.activeElement.isContentEditable || document.activeElement.tagName === 'INPUT'))) return;
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+  else if (!mod) { const m = { p:'pen', h:'hl', e:'eraser', t:'text' }[e.key.toLowerCase()]; if (m) setTool(m); if (e.key === 'ArrowRight') nextPage(); if (e.key === 'ArrowLeft') goPage(ed.idx - 1); }
+});
+
+/* ---------------- Input: drawing, erasing, pan & pinch ---------------- */
+function toPage(e) { const r = stage.getBoundingClientRect(); return { x:(e.clientX - r.left - ed.tx) / ed.s, y:(e.clientY - r.top - ed.ty) / ed.s }; }
+const gesture = { drawing:null, touches:new Map(), mode:null, pinch:null, pan:null, erase:null, tap:null };
+function pressureOf(e) { if (e.pointerType === 'pen') return e.pressure > 0 ? e.pressure : 0.5; return 0.5; }
+
+function beginStroke(e) {
+  const t = ed.tool, st = tset[t];
+  const w = TOOLS[t].sizes[st.s] ?? TOOLS[t].sizes[1];
+  const pt = toPage(e), pr = pressureOf(e);
+  const s = { t: t === 'hl' ? 'hl' : 'pen', c: st.c, w, arr:[pt.x, pt.y, pr], sp:pr };
+  gesture.drawing = { id:e.pointerId, s, type:e.pointerType, startT:performance.now(), drawn:1 };
+  liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); liveX.setTransform(ed.k,0,0,ed.k,0,0);
+  if (s.t === 'pen') { liveX.fillStyle = s.c; liveX.beginPath(); liveX.arc(pt.x, pt.y, penWidth(w, pr)/2, 0, Math.PI*2); liveX.fill(); }
+  else renderLiveHL();
+}
+function extendStroke(e) {
+  const d = gesture.drawing, s = d.s, a = s.arr;
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+  const list = evs && evs.length ? evs : [e];
+  const minD = 0.6 / Math.max(ed.s, 0.2);
+  for (const ev of list) {
+    const pt = toPage(ev); const lx = a[a.length-3], ly = a[a.length-2];
+    const dx = pt.x - lx, dy = pt.y - ly; if (dx*dx + dy*dy < minD*minD) continue;
+    s.sp = s.sp * 0.65 + pressureOf(ev) * 0.35;
+    a.push(pt.x, pt.y, s.sp);
+  }
+  if (s.t === 'pen') {
+    const n = a.length / 3;
+    if (n > d.drawn) { const tmp = { p:a, w:s.w, c:s.c }; strokePen(liveX, tmp, d.drawn); d.drawn = n; }
+  } else { if (!d.raf) d.raf = requestAnimationFrame(() => { d.raf = 0; renderLiveHL(); }); }
+}
+function renderLiveHL() {
+  const s = gesture.drawing.s; liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); liveX.setTransform(ed.k,0,0,ed.k,0,0);
+  liveX.save(); liveX.globalAlpha = 0.55; liveX.strokeStyle = s.c; liveX.lineWidth = s.w; liveX.lineCap = 'round'; liveX.lineJoin = 'round'; hlPath(liveX, s.arr); liveX.stroke(); liveX.restore();
+}
+function endStroke(cancel) {
+  const d = gesture.drawing; if (!d) return; gesture.drawing = null; if (d.raf) cancelAnimationFrame(d.raf);
+  liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height);
+  if (cancel) return;
+  const s = d.s; const p = new Float32Array(s.arr);
+  const stroke = { t:s.t, c:s.c, w:s.w, p, bb:bbox(p, s.w) };
+  ed.page.strokes.push(stroke);
+  inkX.setTransform(ed.k,0,0,ed.k,0,0); drawStroke(inkX, stroke);
+  pushOp({ type:'add', stroke }); markDirty();
+}
+
+/* eraser: removes whole strokes it touches */
+function distSeg(px, py, ax, ay, bx, by) { const dx = bx - ax, dy = by - ay; const l = dx*dx + dy*dy; let t = l ? ((px - ax)*dx + (py - ay)*dy) / l : 0; t = Math.max(0, Math.min(1, t)); const x = ax + t*dx - px, y = ay + t*dy - py; return x*x + y*y; }
+function eraseAt(pt) {
+  const r = TOOLS.eraser.sizes[tset.eraser.s] ?? 22; const g = gesture.erase; const strokes = ed.page.strokes; let hit = false;
+  const segFrom = g.last || pt;
+  for (let i = strokes.length - 1; i >= 0; i--) {
+    const s = strokes[i], b = s.bb, rr = r + (s.t === 'hl' ? s.w / 2 : penWidth(s.w, 1) / 2);
+    if (Math.max(pt.x, segFrom.x) < b[0] - r || Math.min(pt.x, segFrom.x) > b[2] + r || Math.max(pt.y, segFrom.y) < b[1] - r || Math.min(pt.y, segFrom.y) > b[3] + r) continue;
+    const p = s.p, n = p.length / 3; let touched = false;
+    for (let j = 0; j < n && !touched; j++) {
+      const ax = p[j*3], ay = p[j*3+1], bx = j + 1 < n ? p[(j+1)*3] : ax, by = j + 1 < n ? p[(j+1)*3+1] : ay;
+      // sample the eraser's own motion so fast swipes don't skip strokes
+      for (let q = 0; q <= 2 && !touched; q++) { const ex = segFrom.x + (pt.x - segFrom.x) * q / 2, ey = segFrom.y + (pt.y - segFrom.y) * q / 2; if (distSeg(ex, ey, ax, ay, bx, by) <= rr*rr) touched = true; }
+    }
+    if (touched) { g.items.push({ stroke:s, index:i }); strokes.splice(i, 1); hit = true; }
+  }
+  g.last = pt;
+  if (hit && !g.raf) g.raf = requestAnimationFrame(() => { g.raf = 0; redrawInk(); });
+}
+function showRing(e, on) {
+  if (!on) { ring.style.display = 'none'; return; }
+  const r = (TOOLS.eraser.sizes[tset.eraser.s] ?? 22) * ed.s; const sr = stage.getBoundingClientRect();
+  ring.style.display = 'block'; ring.style.width = ring.style.height = (r * 2) + 'px'; ring.style.left = (e.clientX - sr.left) + 'px'; ring.style.top = (e.clientY - sr.top) + 'px';
+}
+function beginErase(e) { gesture.erase = { id:e.pointerId, items:[], last:null }; eraseAt(toPage(e)); showRing(e, true); }
+function endErase() { const g = gesture.erase; if (!g) return; gesture.erase = null; showRing(null, false); if (g.raf) cancelAnimationFrame(g.raf); if (g.items.length) { redrawInk(); pushOp({ type:'erase', items:g.items }); markDirty(); } }
+
+function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
+function startPinch() {
+  const [a, b] = [...gesture.touches.values()];
+  gesture.pinch = { d0:Math.hypot(b.x - a.x, b.y - a.y) || 1, s0:ed.s, mx:(a.x + b.x)/2, my:(a.y + b.y)/2, tx0:ed.tx, ty0:ed.ty, t:performance.now(), moved:0 };
+  gesture.mode = 'pinch';
+}
+stage.addEventListener('pointerdown', e => {
+  if (e.target.closest('.tb') && ed.tool === 'text') return;
+  if (e.pointerType === 'mouse' && e.button !== 0) { if (e.button === 1) { e.preventDefault(); gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; stage.setPointerCapture(e.pointerId); } return; }
+  const sr = stage.getBoundingClientRect();
+  if (e.pointerType === 'pen' && !ed.penSeen) { ed.penSeen = true; if (ed.fingerDraw) { ed.fingerDraw = false; savePrefs(); toast('Đã nhận bút cảm ứng. Giờ ngón tay dùng để cuộn và phóng to, bút để viết.'); } }
+  if (e.pointerType === 'touch') {
+    gesture.touches.set(e.pointerId, { x:e.clientX - sr.left, y:e.clientY - sr.top });
+    if (gesture.touches.size === 2) {
+      if (gesture.drawing && gesture.drawing.type === 'touch') endStroke(true);
+      if (gesture.erase) { const g = gesture.erase; for (const it of g.items.sort((a, b) => a.index - b.index)) ed.page.strokes.splice(it.index, 0, it.stroke); g.items = []; endErase(); redrawInk(); }
+      gesture.tap = null; startPinch(); return;
+    }
+    if (gesture.touches.size > 2) return;
+    if (gesture.drawing || gesture.erase) return; // pen is writing: ignore palm
+    if (fingerPans() || ed.tool === 'text') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY, sx:e.clientX, sy:e.clientY, t:performance.now() }; if (ed.tool === 'text') gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY }; return; }
+  }
+  if (ed.tool === 'hand') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; stage.setPointerCapture(e.pointerId); return; }
+  if (ed.tool === 'text') { gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY }; gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; return; }
+  if (gesture.drawing || gesture.erase) return;
+  if (document.activeElement && document.activeElement.isContentEditable) document.activeElement.blur();
+  try { stage.setPointerCapture(e.pointerId); } catch {}
+  if (ed.tool === 'eraser') beginErase(e); else beginStroke(e);
+  gesture.mode = 'draw';
+});
+stage.addEventListener('pointermove', e => {
+  const sr = stage.getBoundingClientRect();
+  if (e.pointerType === 'touch' && gesture.touches.has(e.pointerId)) gesture.touches.set(e.pointerId, { x:e.clientX - sr.left, y:e.clientY - sr.top });
+  if (gesture.mode === 'pinch' && gesture.touches.size >= 2) {
+    const [a, b] = [...gesture.touches.values()]; const g = gesture.pinch;
+    const d = Math.hypot(b.x - a.x, b.y - a.y); const mx = (a.x + b.x)/2, my = (a.y + b.y)/2;
+    const fit = ed.fitS || g.s0; const s = Math.min(fit * 6, Math.max(fit * 0.5, g.s0 * d / g.d0));
+    const px = (g.mx - g.tx0) / g.s0, py = (g.my - g.ty0) / g.s0;
+    ed.s = s; ed.tx = mx - px * s; ed.ty = my - py * s;
+    g.moved = Math.max(g.moved, Math.abs(d - g.d0), Math.hypot(mx - g.mx, my - g.my));
+    clampView(); applyTransform(); showZoom(); return;
+  }
+  if (gesture.drawing && gesture.drawing.id === e.pointerId) { extendStroke(e); return; }
+  if (gesture.erase && gesture.erase.id === e.pointerId) { const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; for (const ev of (evs.length ? evs : [e])) eraseAt(toPage(ev)); showRing(e, true); return; }
+  if (gesture.mode === 'pan' && gesture.pan && gesture.pan.id === e.pointerId) {
+    const dx = e.clientX - gesture.pan.x, dy = e.clientY - gesture.pan.y; gesture.pan.x = e.clientX; gesture.pan.y = e.clientY;
+    if (gesture.tap && Math.hypot(e.clientX - gesture.tap.x, e.clientY - gesture.tap.y) > 8) gesture.tap = null;
+    ed.tx += dx; ed.ty += dy; clampView(); applyTransform(); return;
+  }
+  if (ed.tool === 'eraser' && e.pointerType !== 'touch') showRing(e, true);
+});
+function pointerEnd(e) {
+  if (e.pointerType === 'touch') gesture.touches.delete(e.pointerId);
+  if (gesture.drawing && gesture.drawing.id === e.pointerId) { endStroke(e.type === 'pointercancel'); gesture.mode = null; return; }
+  if (gesture.erase && gesture.erase.id === e.pointerId) { endErase(); gesture.mode = null; return; }
+  if (gesture.mode === 'pinch') {
+    if (gesture.touches.size < 2) {
+      const g = gesture.pinch; gesture.mode = null; gesture.pinch = null;
+      if (g && performance.now() - g.t < 260 && g.moved < 12) { undo(); toast('Hoàn tác'); }
+      else scheduleRez();
+      if (gesture.touches.size === 1) { const [id, t] = [...gesture.touches.entries()][0]; const r = stage.getBoundingClientRect(); gesture.mode = 'pan'; gesture.pan = { id, x:t.x + r.left, y:t.y + r.top }; }
+    }
+    return;
+  }
+  if (gesture.mode === 'pan' && gesture.pan && gesture.pan.id === e.pointerId) {
+    gesture.mode = null; gesture.pan = null;
+    if (gesture.tap && gesture.tap.id === e.pointerId && e.type === 'pointerup' && ed.tool === 'text') {
+      const hadFocus = document.activeElement && document.activeElement.isContentEditable;
+      gesture.tap = null;
+      if (hadFocus) { document.activeElement.blur(); return; }
+      const pt = toPage(e); if (pt.x >= 0 && pt.y >= 0 && pt.x <= PAGE_W && pt.y <= PAGE_H) addTextAt(pt.x, pt.y);
+    }
+  }
+}
+stage.addEventListener('pointerup', pointerEnd);
+stage.addEventListener('pointercancel', pointerEnd);
+stage.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch' && !gesture.erase) showRing(null, false); });
+stage.addEventListener('wheel', e => {
+  e.preventDefault();
+  if (e.ctrlKey || e.metaKey) {
+    const r = stage.getBoundingClientRect(); const mx = e.clientX - r.left, my = e.clientY - r.top;
+    const fit = ed.fitS || ed.s; const s = Math.min(fit * 6, Math.max(fit * 0.5, ed.s * Math.exp(-e.deltaY * 0.01)));
+    const px = (mx - ed.tx) / ed.s, py = (my - ed.ty) / ed.s; ed.s = s; ed.tx = mx - px * s; ed.ty = my - py * s; showZoom(); scheduleRez();
+  } else { ed.tx -= e.shiftKey ? e.deltaY : e.deltaX; ed.ty -= e.shiftKey ? 0 : e.deltaY; }
+  clampView(); applyTransform();
+}, { passive:false });
+stage.addEventListener('dblclick', e => { if (ed.tool === 'hand') { fitPage(); } });
+['gesturestart','gesturechange'].forEach(n => document.addEventListener(n, e => e.preventDefault()));
+stage.addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------------- Tools UI ---------------- */
+function setTool(t) {
+  if (document.activeElement && document.activeElement.isContentEditable && t !== 'text') document.activeElement.blur();
+  ed.tool = t; savePrefs();
+  document.querySelectorAll('.tool').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.tool === t)); const tip = b.querySelector('.tip'); if (tip) tip.style.background = tset[b.dataset.tool].c; });
+  pageEl.classList.toggle('text-mode', t === 'text');
+  stage.style.cursor = t === 'hand' ? 'grab' : t === 'text' ? 'text' : t === 'eraser' ? 'none' : 'crosshair';
+  if (t !== 'eraser') showRing(null, false);
+  const sw = $('#optSwatch'), sz = $('#optSize'), opt = $('#optBtn');
+  const conf = TOOLS[t];
+  opt.hidden = t === 'hand';
+  sw.hidden = !conf || !conf.colors.length; if (conf && conf.colors.length) sw.style.background = tset[t].c;
+  if (conf) { const v = conf.sizes[tset[t].s] ?? conf.sizes[1]; const d = Math.max(5, Math.min(20, t === 'pen' ? v * 1.6 : t === 'text' ? v / 2.4 : v / 2.2)); sz.style.width = sz.style.height = d + 'px'; }
+}
+document.querySelectorAll('.tool').forEach(b => b.addEventListener('click', () => { const t = b.dataset.tool; if (ed.tool === t && TOOLS[t]) openOptions(b); else setTool(t); }));
+$('#optBtn').addEventListener('click', e => openOptions(e.currentTarget));
+let popEl = null;
+function closePop() { if (popEl) { popEl.remove(); popEl = null; document.removeEventListener('pointerdown', popOutside, true); } }
+function popOutside(e) { if (popEl && !popEl.contains(e.target) && !e.target.closest('#optBtn') && !e.target.closest('.tool[aria-pressed="true"]')) closePop(); }
+function openOptions(anchor) {
+  if (popEl) { closePop(); return; }
+  const t = ed.tool, conf = TOOLS[t]; if (!conf) return; const st = tset[t];
+  const pop = el('div', { class:'pop', role:'dialog', 'aria-label':'Màu và cỡ nét' });
+  if (conf.colors.length) {
+    const row = el('div', { class:'row' });
+    for (const c of conf.colors) row.append(el('button', { class:'sw', type:'button', style:'background:' + c, 'aria-label':'Màu ' + c, 'aria-pressed':String(c.toLowerCase() === st.c.toLowerCase()), onclick:() => { st.c = c; setTool(t); closePop(); } }));
+    const custom = el('label', { class:'custom-color', 'aria-label':'Chọn màu khác' }, el('input', { type:'color', id:'customColor', value:/^#[0-9a-f]{6}$/i.test(st.c) ? st.c : '#000000' }));
+    custom.firstChild.addEventListener('input', ev => { st.c = ev.target.value; setTool(t); });
+    row.append(custom);
+    pop.append(el('div', { class:'section-label', text:'Màu' }), row);
+  }
+  const sz = el('div', { class:'row' });
+  conf.sizes.forEach((v, i) => { const dot = Math.max(4, Math.min(26, t === 'pen' ? v * 1.8 : t === 'text' ? v / 1.8 : v / 1.8)); const b = el('button', { class:'sz', type:'button', 'aria-label':'Cỡ ' + (i + 1), 'aria-pressed':String(i === st.s), onclick:() => { st.s = i; setTool(t); closePop(); } }, el('span', { class:'size-dot', style:`width:${dot}px;height:${dot}px;${conf.colors.length ? 'background:' + st.c : ''}` })); sz.append(b); });
+  pop.append(el('div', { class:'section-label', text: t === 'eraser' ? 'Cỡ tẩy (tẩy cả nét chạm vào)' : t === 'text' ? 'Cỡ chữ' : 'Độ dày' }), sz);
+  document.body.append(pop); popEl = pop;
+  const r = anchor.getBoundingClientRect(); const pw = pop.offsetWidth, ph = pop.offsetHeight;
+  pop.style.left = Math.max(12, Math.min(window.innerWidth - pw - 12, r.left + r.width/2 - pw/2)) + 'px';
+  pop.style.top = Math.max(12, r.top - ph - 10) + 'px';
+  setTimeout(() => document.addEventListener('pointerdown', popOutside, true), 0);
+}
+
+/* ---------------- Pages ---------------- */
+async function addPage(afterIdx, paper) {
+  const pg = { id:uid(), nb:ed.nb.id, paper:paper || (ed.page && ed.page.paper) || ed.nb.paper, strokes:[], texts:[], upd:now() };
+  await flushSave();
+  ed.nb.pageIds.splice(afterIdx + 1, 0, pg.id); ed.nb.upd = now();
+  await store.putPage(pg); await store.putNotebook(ed.nb);
+  queueCloud('pg-' + pg.id, () => pageToCloud(pg)); queueCloud('nb-' + ed.nb.id, () => nbToCloud(ed.nb));
+  await goPage(afterIdx + 1);
+}
+function nextPage() { if (ed.idx === ed.nb.pageIds.length - 1) { addPage(ed.idx); toast('Đã thêm trang ' + (ed.idx + 2)); } else goPage(ed.idx + 1); }
+$('#prevBtn').onclick = () => goPage(ed.idx - 1);
+$('#nextBtn').onclick = nextPage;
+$('#backBtn').onclick = closeNotebook;
+$('#edTitle').onclick = () => openCreate(ed.nb);
+$('#pageNum').onclick = openOverview;
+
+function renderThumb(canvas, pg) {
+  const W = 240, k = W / PAGE_W; canvas.width = W; canvas.height = Math.round(PAGE_H * k);
+  const c = canvas.getContext('2d'); drawPaper(c, pg.paper || ed.nb.paper, ed.nb.pc, k);
+  c.setTransform(k,0,0,k,0,0); for (const s of pg.strokes) drawStroke(c, s);
+  for (const t of pg.texts) { c.fillStyle = t.c; c.font = `${t.s}px ${getComputedStyle(document.body).fontFamily}`; String(t.txt).split('\n').forEach((ln, i) => c.fillText(ln, t.x + 6, t.y + t.s * (1.05 + i * 1.35))); }
+}
+async function openOverview() {
+  await flushSave();
+  const ov = el('div', { class:'ov', role:'dialog', 'aria-label':'Tất cả trang' });
+  const close = () => ov.remove();
+  const closeBtn = el('button', { class:'icon-btn', type:'button', 'aria-label':'Đóng', onclick:close }); closeBtn.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  const grid = el('div', { class:'ov-grid' });
+  ov.append(el('div', { class:'ov-head' }, [ closeBtn, el('h2', { text:ed.nb.title }), el('span', { class:'chip', text:ed.nb.pageIds.length + ' trang' }) ]), grid);
+  document.body.append(ov);
+  const build = async () => {
+    grid.textContent = '';
+    for (let i = 0; i < ed.nb.pageIds.length; i++) {
+      const pg = await store.getPage(ed.nb.pageIds[i]); if (!pg) continue;
+      const cv = el('canvas'); renderThumb(cv, pg);
+      const item = el('div', { class:'thumb' + (i === ed.idx ? ' cur' : '') }, [ el('button', { type:'button', 'aria-label':'Mở trang ' + (i + 1), style:'width:100%', onclick:() => { close(); goPage(i); } }, cv), el('span', { text:'Trang ' + (i + 1) }) ]);
+      if (ed.nb.pageIds.length > 1) { const x = el('button', { class:'x', type:'button', 'aria-label':'Xoá trang ' + (i + 1), onclick:() => confirmSheet('Xoá trang ' + (i + 1) + '?', 'Mọi thứ viết trên trang này sẽ mất và không lấy lại được.', 'Xoá trang', async () => { await deletePage(i); build(); ov.querySelector('.ov-head .chip').textContent = ed.nb.pageIds.length + ' trang'; }) }); x.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'; item.append(x); }
+      grid.append(item);
+    }
+    const add = el('div', { class:'thumb' }, [ el('button', { class:'add-thumb', type:'button', onclick:() => choosePaperAndAdd(close) }, [ (() => { const d = el('div', { class:'plus' }); d.innerHTML = ICON_PLUS; return d; })(), el('span', { text:'Thêm trang' }) ]), el('span', { text:' ' }) ]);
+    grid.append(add);
+  };
+  build();
+}
+function choosePaperAndAdd(closeOv) {
+  openSheet((s, close) => {
+    s.append(el('h2', { text:'Thêm trang mới' }), el('p', { text:'Chọn loại giấy cho trang mới. Trang sẽ được thêm vào cuối sổ.' }));
+    const row = el('div', { class:'pick-row' });
+    for (const k in PAPERS) row.append(el('button', { class:'paper-opt', type:'button', onclick:async () => { close(); closeOv(); await addPage(ed.nb.pageIds.length - 1, k); } }, [ el('span', { class:'pv', style:miniPaper(k, ed.nb.pc) }), el('span', { text:PAPERS[k] }) ]));
+    s.append(row, el('div', { class:'sheet-actions' }, el('button', { class:'btn btn-ghost', type:'button', text:'Huỷ', onclick:close })));
+  });
+}
+async function deletePage(i) {
+  const id = ed.nb.pageIds[i]; ed.nb.pageIds.splice(i, 1); ed.nb.upd = now();
+  await store.delPage(id); await store.putNotebook(ed.nb); ed.history.delete(id);
+  queueCloud('pg-' + id, () => null); queueCloud('nb-' + ed.nb.id, () => nbToCloud(ed.nb));
+  dirty = false; ed.page = null;
+  await goPage(Math.min(ed.idx > i ? ed.idx - 1 : ed.idx, ed.nb.pageIds.length - 1));
+}
+
+/* more menu */
+$('#moreBtn').onclick = () => openSheet((s, close) => {
+  const sw = el('span', { class:'switch', 'data-on':ed.fingerDraw ? '1' : '0' });
+  s.append(el('h2', { text:'Tuỳ chọn' }));
+  s.append(el('div', { class:'menu-list' }, [
+    el('button', { class:'menu-item', type:'button', onclick:() => { ed.fingerDraw = !ed.fingerDraw; sw.dataset.on = ed.fingerDraw ? '1' : '0'; savePrefs(); } }, [ el('span', { text:'Viết bằng ngón tay' }), sw ]),
+    el('p', { style:'font-size:13px;padding:0 10px 8px', text:'Tắt khi dùng bút cảm ứng: ngón tay sẽ chỉ để cuộn và phóng to, tránh lòng bàn tay vẽ bậy. Hai ngón chạm nhẹ một cái để hoàn tác.' }),
+    el('button', { class:'menu-item', type:'button', text:'Vừa khung trang', onclick:() => { close(); fitPage(); } }),
+    el('button', { class:'menu-item', type:'button', text:'Xuất sổ này ra PDF lên Google Drive', onclick:async () => { close(); await flushSave(); exportPdfToDrive(ed.nb); } }),
+    el('button', { class:'menu-item', type:'button', text:'Đổi tên và bìa sổ', onclick:() => { close(); openCreate(ed.nb); } }),
+    el('button', { class:'menu-item danger', type:'button', text:'Xoá hết nét trên trang này', onclick:() => { close(); if (!ed.page.strokes.length && !ed.page.texts.length) return; const op = { type:'clear', strokes:ed.page.strokes.slice(), texts:ed.page.texts.map(t => ({ ...t })) }; applyOp(op, 1); pushOp(op); markDirty(); toast('Đã xoá trang. Bấm Hoàn tác nếu lỡ tay.'); } }),
+  ]));
+});
+
+
+/* ---------------- Google Drive (through the viewer's Claude connector) ---------------- */
+const DRIVE = 'Google Drive';
+const drive = { mcp:undefined, folderId:null };
+try { drive.folderId = localStorage.getItem('somuc.driveFolder') || null; } catch {}
+async function getMcp() {
+  if (drive.mcp !== undefined) return drive.mcp;
+  try { drive.mcp = (window.claude && window.claude.use) ? await window.claude.use('mcp') : null; } catch { drive.mcp = null; }
+  return drive.mcp;
+}
+function driveErrorText(e) {
+  const c = e && e.code;
+  if (c === 'server_not_connected') return 'Chưa kết nối Google Drive. Vào claude.ai › Cài đặt › Connectors, thêm Google Drive rồi mở lại sổ.';
+  if (c === 'needs_reauth') return 'Kết nối Google Drive đã hết hạn. Vào claude.ai › Cài đặt › Connectors, bấm kết nối lại Google Drive.';
+  if (c === 'not_in_manifest' || c === 'approval_required') return 'MyNote chưa được ông cho phép dùng Google Drive. Bấm lại nút và chọn Cho phép khi Claude hỏi.';
+  if (c === 'blocked_by_policy') return 'Tài khoản này không cho phép dùng Google Drive ở đây.';
+  if (c === 'server_unavailable' || c === 'upstream_error') return 'Google Drive đang không phản hồi. Thử lại sau ít phút. (Nếu đang lưu, kiểm tra Drive trước khi lưu lại để khỏi bị trùng.)';
+  if (c === 'tool_error') return 'Google Drive báo lỗi: ' + String(e.message || '').slice(0, 160);
+  return 'Không kết nối được Google Drive' + (c ? ' (' + c + ')' : '') + '.';
+}
+async function driveCall(tool, input) {
+  const m = await getMcp(); if (!m) throw { code:'no_mcp' };
+  return m.callTool(DRIVE, tool, input);
+}
+function payloadOf(r) { if (!r) return null; if (r.payload !== undefined) return r.payload; if (r.structuredContent) return r.structuredContent; const t = (r.content || []).find(c => c.type === 'text'); if (t) { try { return JSON.parse(t.text); } catch { return t.text; } } return null; }
+async function ensureFolder() {
+  if (drive.folderId) return drive.folderId;
+  const r = payloadOf(await driveCall('search_files', { query:"title = 'MyNote' and mimeType = 'application/vnd.google-apps.folder' and trashed = false", excludeContentSnippets:true, pageSize:5 }));
+  let f = r && r.files && r.files[0];
+  if (!f) f = payloadOf(await driveCall('create_file', { title:'MyNote', contentMimeType:'application/vnd.google-apps.folder' }));
+  if (!f || !f.id) throw { code:'tool_error', message:'không tạo được thư mục MyNote' };
+  drive.folderId = f.id; try { localStorage.setItem('somuc.driveFolder', f.id); } catch {}
+  return f.id;
+}
+async function withFolder(fn) {
+  try { return await fn(await ensureFolder()); }
+  catch (e) {
+    if (e && e.code === 'tool_error' && drive.folderId) { drive.folderId = null; try { localStorage.removeItem('somuc.driveFolder'); } catch {} return fn(await ensureFolder()); }
+    throw e;
+  }
+}
+function stamp(d = new Date()) { const z = n => String(n).padStart(2, '0'); return `${z(d.getDate())}-${z(d.getMonth() + 1)}-${d.getFullYear()} ${z(d.getHours())}.${z(d.getMinutes())}`; }
+async function buildBackup() {
+  const nbs = (await store.allNotebooks()).filter(n => !n.deleted);
+  const pages = [];
+  for (const nb of nbs) for (const pid of nb.pageIds) { const p = await store.getPage(pid); if (p) pages.push({ id:pid, ...pageToCloud(p) }); }
+  return { app:'so-muc', version:1, savedAt:now(), notebooks:nbs.map(nb => ({ id:nb.id, ...nbToCloud(nb) })), pages };
+}
+async function backupToDrive(statusEl) {
+  const say = (t, err) => { statusEl.textContent = t; statusEl.classList.toggle('err', !!err); };
+  say('Đang gom các sổ…');
+  const data = await buildBackup();
+  say('Đang gửi lên Google Drive…');
+  try {
+    const f = await withFolder(async folder => payloadOf(await driveCall('create_file', { title:`MyNote - sao lưu ${stamp()}.json`, parentId:folder, contentMimeType:'application/json', disableConversionToGoogleType:true, textContent:JSON.stringify(data) })));
+    try { localStorage.setItem('somuc.lastDrive', String(now())); } catch {}
+    statusEl.textContent = '';
+    statusEl.append(`Đã sao lưu ${data.notebooks.length} sổ, ${data.pages.length} trang vào thư mục “MyNote” trên Drive. `);
+    if (f && f.viewUrl && /^https:\/\//.test(f.viewUrl)) statusEl.append(el('a', { class:'link', href:'https://drive.google.com/drive/folders/' + encodeURIComponent(drive.folderId), target:'_blank', rel:'noopener', text:'Mở thư mục' }));
+    statusEl.classList.remove('err');
+  } catch (e) { say(e && e.code === 'no_mcp' ? 'Mở MyNote trong Claude (claude.ai hoặc app Claude) thì mới dùng được Google Drive.' : driveErrorText(e), true); }
+}
+function fileTextFromResult(r) {
+  const dec = b64 => new TextDecoder().decode(bytesFromB64(b64));
+  for (const c of (r && r.content) || []) {
+    const res = c.resource || c;
+    if (res && typeof res.blob === 'string') return dec(res.blob);
+    if (c.type === 'resource' && res && typeof res.text === 'string') return res.text;
+  }
+  const p = payloadOf(r);
+  if (p && typeof p === 'object') { if (p.app === 'so-muc') return JSON.stringify(p); if (typeof p.content === 'string' && p.content.length > 40) { try { return dec(p.content); } catch { return p.content; } } }
+  if (typeof p === 'string') return p;
+  return null;
+}
+async function listBackups() {
+  return withFolder(async folder => { const r = payloadOf(await driveCall('search_files', { query:`parentId = '${folder}' and title contains 'sao lưu' and trashed = false`, orderBy:'modifiedTime desc', excludeContentSnippets:true, pageSize:20 })); return (r && r.files) || []; });
+}
+async function restoreFromDrive(file, statusEl) {
+  const say = (t, err) => { statusEl.textContent = t; statusEl.classList.toggle('err', !!err); };
+  say('Đang tải bản sao lưu…');
+  try {
+    const r = await driveCall('download_file_content', { fileId:file.id });
+    const txt = fileTextFromResult(r); if (!txt) throw { code:'tool_error', message:'không đọc được nội dung tệp' };
+    const data = JSON.parse(txt); if (!data || data.app !== 'so-muc') throw { code:'tool_error', message:'tệp này không phải bản sao lưu của MyNote' };
+    let nbN = 0, pgN = 0;
+    for (const v of data.pages || []) { const loc = await store.getPage(v.id); if (!loc || (v.upd || 0) > (loc.upd || 0)) { const p = pageFromCloud(v.id, v); await store.putPage(p); queueCloud('pg-' + p.id, () => pageToCloud(p)); pgN++; } }
+    const locals = new Map((await store.allNotebooks()).map(n => [n.id, n]));
+    for (const v of data.notebooks || []) { const loc = locals.get(v.id); if (!loc || (v.upd || 0) > (loc.upd || 0)) { const nb = { id:v.id, title:v.title, cover:v.cover, paper:v.paper, pc:v.pc, pageIds:v.pageIds || [], created:v.created, upd:v.upd, deleted:!!v.deleted }; await store.putNotebook(nb); queueCloud('nb-' + nb.id, () => nbToCloud(nb)); nbN++; } }
+    say(nbN || pgN ? `Đã khôi phục: ${nbN} sổ, ${pgN} trang được cập nhật. Những gì mới hơn trên máy được giữ nguyên.` : 'Máy này đã có đủ nội dung của bản sao lưu đó rồi, không cần đổi gì.');
+    renderLibrary();
+  } catch (e) { say(e instanceof SyntaxError ? 'Tệp sao lưu bị hỏng, không đọc được.' : driveErrorText(e), true); }
+}
+function openDriveSheet() {
+  openSheet(async (s, close) => {
+    let last = null; try { last = Number(localStorage.getItem('somuc.lastDrive')) || null; } catch {}
+    const status = el('div', { class:'drive-status', role:'status', 'aria-live':'polite', text: last ? 'Lần sao lưu gần nhất: ' + new Date(last).toLocaleString('vi-VN') : 'Chưa sao lưu lên Drive lần nào trên máy này.' });
+    const list = el('div', { class:'bk-list' });
+    const backupBtn = el('button', { class:'btn btn-primary', type:'button', text:'Sao lưu tất cả sổ lên Drive' });
+    backupBtn.onclick = async () => { backupBtn.disabled = true; await flushSave(); await backupToDrive(status); backupBtn.disabled = false; };
+    const restoreBtn = el('button', { class:'btn btn-ghost', type:'button', text:'Khôi phục từ Drive' });
+    restoreBtn.onclick = async () => {
+      restoreBtn.disabled = true; list.textContent = ''; status.classList.remove('err'); status.textContent = 'Đang tìm các bản sao lưu…';
+      try {
+        const files = await listBackups();
+        status.textContent = files.length ? 'Chọn bản muốn khôi phục (mới nhất ở trên):' : 'Chưa có bản sao lưu nào trong thư mục “MyNote” trên Drive.';
+        for (const f of files) list.append(el('button', { class:'bk-item', type:'button', onclick:() => restoreFromDrive(f, status) }, [ el('div', {}, [ el('b', { text:String(f.title || '').replace(/^MyNote - /, '').replace(/\.json$/, '') }), el('br'), el('span', { text: f.fileSize ? Math.max(1, Math.round(f.fileSize / 1024)) + ' KB' : '' }) ]), el('span', { text:'Khôi phục' }) ]));
+      } catch (e) { status.textContent = e && e.code === 'no_mcp' ? 'Mở MyNote trong Claude (claude.ai hoặc app Claude) thì mới dùng được Google Drive.' : driveErrorText(e); status.classList.add('err'); }
+      restoreBtn.disabled = false;
+    };
+    s.append(el('h2', { text:'Google Drive' }), el('p', { text:'Sao lưu cất mọi sổ vào thư mục “MyNote” trong Drive của ông. Muốn xem sổ dạng PDF trên Drive thì bấm dấu ba chấm ở từng sổ, chọn “Xuất PDF lên Google Drive”.' }), status, list, el('div', { class:'sheet-actions' }, [ restoreBtn, backupBtn ]));
+    const m = await getMcp();
+    if (!m) { status.textContent = 'Mở MyNote trong Claude (claude.ai hoặc app Claude) thì mới dùng được Google Drive.'; status.classList.add('err'); backupBtn.disabled = restoreBtn.disabled = true; }
+  });
+}
+$('#driveBtn').onclick = openDriveSheet;
+
+function loadJsPDF() {
+  if (window.jspdf) return Promise.resolve(window.jspdf.jsPDF);
+  return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'; sc.onload = () => res(window.jspdf.jsPDF); sc.onerror = () => rej({ code:'pdf_lib' }); document.head.append(sc); });
+}
+function renderPageForExport(pg, nb, W) {
+  const k = W / PAGE_W, cv = document.createElement('canvas'); cv.width = W; cv.height = Math.round(PAGE_H * k);
+  const c = cv.getContext('2d'); drawPaper(c, pg.paper || nb.paper, nb.pc, k);
+  c.setTransform(k,0,0,k,0,0);
+  for (const t of pg.texts) { c.fillStyle = t.c; c.font = `${t.s}px ${getComputedStyle(document.body).fontFamily}`; String(t.txt).split('\n').forEach((ln, i) => c.fillText(ln, t.x + 6, t.y + 4 + t.s * (1.05 + i * 1.35))); }
+  for (const s of pg.strokes) drawStroke(c, s);
+  return cv;
+}
+async function exportPdfToDrive(nb) {
+  const done = msg => toast(msg);
+  if (!(await getMcp())) { done('Mở MyNote trong Claude thì mới gửi được lên Google Drive.'); return; }
+  toast('Đang tạo PDF cho “' + nb.title + '”…');
+  try {
+    const jsPDF = await loadJsPDF();
+    const doc = new jsPDF({ unit:'pt', format:'a4', compress:true });
+    const pw = doc.internal.pageSize.getWidth(), ph = doc.internal.pageSize.getHeight();
+    for (let i = 0; i < nb.pageIds.length; i++) {
+      const pg = await store.getPage(nb.pageIds[i]); if (!pg) continue;
+      if (i) doc.addPage();
+      doc.addImage(renderPageForExport(pg, nb, 1240).toDataURL('image/jpeg', 0.86), 'JPEG', 0, 0, pw, ph);
+    }
+    const b64 = doc.output('datauristring').split(',')[1];
+    toast('Đang gửi PDF lên Google Drive…');
+    await withFolder(async folder => driveCall('create_file', { title:`${nb.title} (${stamp()}).pdf`, parentId:folder, contentMimeType:'application/pdf', disableConversionToGoogleType:true, base64Content:b64 }));
+    done('Đã lưu PDF “' + nb.title + '” vào thư mục MyNote trên Drive.');
+  } catch (e) { done(e && e.code === 'pdf_lib' ? 'Không tải được bộ tạo PDF. Kiểm tra mạng rồi thử lại.' : driveErrorText(e)); }
+}
+
+$('#newBtn').onclick = () => openCreate();
+/* hooks for the Android app shell: back button and save-on-pause */
+window.__mynoteBack = () => {
+  if (popEl) { closePop(); return true; }
+  const sc = document.querySelector('.scrim'); if (sc) { sc.remove(); return true; }
+  const ov = document.querySelector('.ov'); if (ov) { ov.remove(); return true; }
+  if (ed.nb) { closeNotebook(); return true; }
+  return false;
+};
+window.__mynoteFlush = () => { flushSave(); };
+
+/* ---------------- Boot ---------------- */
+async function boot() {
+  idb = await openIDB();
+  let list = await store.allNotebooks();
+  let seeded = false; try { seeded = localStorage.getItem('somuc.seeded') === '1'; } catch {}
+  if (!list.length && !seeded) {
+    const nb = await createNotebook('Sổ đầu tiên', 'cobalt', 'lined', 'white');
+    const pg = await store.getPage(nb.pageIds[0]);
+    pg.texts.push({ id:uid(), x:120, y:128, s:34, c:'#2453D6', txt:'Chào ông! Đây là sổ mẫu.' });
+    pg.texts.push({ id:uid(), x:120, y:200, s:24, c:'#1C1F26', txt:'• Chọn Bút ở dưới để viết, Dạ quang để tô.\n• Bấm lại vào dụng cụ đang chọn để đổi màu, độ dày.\n• Hai ngón tay để phóng to, kéo trang.\n• Nút + ở góc trên để thêm trang.' });
+    await store.putPage(pg); queueCloud('pg-' + pg.id, () => pageToCloud(pg));
+    try { localStorage.setItem('somuc.seeded', '1'); } catch {}
+  }
+  await renderLibrary();
+  if (!idb) toast('Trình duyệt này không cho lưu lâu dài. Ghi chú sẽ được sao lưu lên mạng nếu có thể.');
+  initCloud();
+}
+boot();
+})();
+</script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});</script>
+</body>
+</html>
