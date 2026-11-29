@@ -110,6 +110,25 @@ svg{display:block}
 .bk-item b{font-weight:600;font-size:14px}
 .bk-item span{font-size:12px;color:var(--muted)}
 .link{color:var(--accent);font-weight:600;text-decoration:none}
+.acc-list{display:flex;flex-direction:column;gap:6px}
+.acc{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.acc img,.acc .av{width:32px;height:32px;border-radius:50%;flex:none;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:700}
+.acc>div{flex:1;min-width:0}.acc b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.acc>div span{display:block;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acc-pick{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.acc-pick button{flex:none;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);font-size:13px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acc-pick button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+.crumbs{display:flex;flex-wrap:wrap;gap:2px;align-items:center;font-size:13px;color:var(--muted)}
+.crumbs button{padding:4px 6px;border-radius:8px;font-weight:600;color:var(--accent);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crumbs button:last-child{color:var(--ink)}
+.fold-list{display:flex;flex-direction:column;gap:2px;min-height:120px;max-height:44vh;overflow-y:auto;border:1px solid var(--line);border-radius:12px;padding:4px}
+.fold{display:flex;align-items:center;gap:10px;padding:11px 10px;border-radius:10px;text-align:left;font-weight:500}
+.fold:hover{background:var(--surface-2)}
+.fold svg{flex:none;color:var(--muted)}
+.fold span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.new-folder{display:flex;gap:8px}.new-folder .input{flex:1}
+.loc{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);font-size:14px;line-height:1.45}
+.loc>span{font-size:12.5px;color:var(--muted)}
+.chip[data-s="err"]{color:var(--danger)}
 @keyframes up{from{transform:translateY(24px);opacity:0}}
 @keyframes fade{from{opacity:0}}
 
@@ -323,7 +342,7 @@ function decodePts(b) {
 }
 function pageToCloud(p) { return { kind:'page', nb:p.nb, paper:p.paper, upd:p.upd, texts:p.texts, strokes:p.strokes.map(s => ({ t:s.t, c:s.c, w:s.w, d:encodePts(s.p) })) }; }
 function pageFromCloud(id, d) { const strokes = (d.strokes || []).map(s => { const p = decodePts(s.d); return { t:s.t, c:s.c, w:s.w, p, bb:bbox(p, s.w) }; }); return { id, nb:d.nb, paper:d.paper, upd:d.upd, texts:Array.isArray(d.texts) ? d.texts : [], strokes }; }
-function nbToCloud(nb) { return { kind:'nb', title:nb.title, cover:nb.cover, paper:nb.paper, pc:nb.pc, pageIds:nb.pageIds, created:nb.created, upd:nb.upd, deleted:!!nb.deleted }; }
+function nbToCloud(nb) { return { kind:'nb', title:nb.title, cover:nb.cover, paper:nb.paper, pc:nb.pc, pageIds:nb.pageIds, created:nb.created, upd:nb.upd, deleted:!!nb.deleted, drive:nb.drive || null }; }
 
 function queueCloud(docId, makeData) {
   if (!cloud.col) return;
@@ -376,7 +395,7 @@ async function initCloud() {
       if (v.kind === 'nb') {
         const nid = docId.slice(3); const loc = locals.get(nid);
         if (!loc || (v.upd || 0) > (loc.upd || 0)) {
-          const nb = { id:nid, title:v.title, cover:v.cover, paper:v.paper, pc:v.pc, pageIds:v.pageIds || [], created:v.created, upd:v.upd, deleted:!!v.deleted };
+          const nb = { id:nid, title:v.title, cover:v.cover, paper:v.paper, pc:v.pc, pageIds:v.pageIds || [], created:v.created, upd:v.upd, deleted:!!v.deleted, drive:v.drive || null };
           await store.putNotebook(nb); locals.set(nid, nb); changed = true;
         }
       } else if (v.kind === 'page') {
@@ -438,7 +457,7 @@ async function renderLibrary() {
     more.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
     const card = el('div', { class:'nb' }, [
       el('button', { class:'nb-open', type:'button', onclick:() => openNotebook(nb.id), 'aria-label':'Mở sổ ' + nb.title }, cover),
-      el('div', { class:'nb-meta' }, [ el('div', {}, [ el('b', { text:nb.title }), el('span', { text:`${nb.pageIds.length} trang · ${fmtDate(nb.upd)}` }) ]), more ]),
+      el('div', { class:'nb-meta' }, [ el('div', {}, [ el('b', { text:nb.title }), el('span', { text:`${nb.pageIds.length} trang · ${fmtDate(nb.upd)}` + (nb.drive && nb.drive.folder ? (dstate(nb.id).err ? ' · Drive lỗi' : ' · Drive') : '') }) ]), more ]),
     ]);
     shelf.append(card);
   }
@@ -450,6 +469,7 @@ function notebookMenu(nb) {
     const list = el('div', { class:'menu-list' }, [
       el('button', { class:'menu-item', type:'button', text:'Mở sổ', onclick:() => { close(); openNotebook(nb.id); } }),
       el('button', { class:'menu-item', type:'button', text:'Đổi tên và bìa', onclick:() => { close(); openCreate(nb); } }),
+      el('button', { class:'menu-item', type:'button', text:'Lưu lên Google Drive' + (nb.drive && nb.drive.folder ? ' · ' + nb.drive.email : ''), onclick:() => { close(); openNbDriveSheet(nb); } }),
       el('button', { class:'menu-item', type:'button', text:'Xuất PDF lên Google Drive', onclick:() => { close(); exportPdfToDrive(nb); } }),
       el('button', { class:'menu-item danger', type:'button', text:'Xoá sổ này', onclick:() => { close(); confirmSheet('Xoá sổ “' + nb.title + '”?', `Cả ${nb.pageIds.length} trang trong sổ sẽ bị xoá và không lấy lại được.`, 'Xoá sổ', () => deleteNotebook(nb)); } }),
     ]);
@@ -530,7 +550,7 @@ async function closeNotebook() {
   await flushSave();
   ed.nb = null; ed.page = null;
   $('#edView').hidden = true; $('#libView').hidden = false;
-  renderLibrary();
+  renderLibrary(); runAutoBackups();
 }
 async function goPage(i, fit) {
   await flushSave();
@@ -567,7 +587,7 @@ async function flushSave() {
   nb.upd = now(); await store.putNotebook(nb);
   queueCloud('pg-' + pg.id, () => pageToCloud(pg)); queueCloud('nb-' + nb.id, () => nbToCloud(nb));
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { flushSave(); flushCloud(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { flushSave().then(() => runAutoBackups()); flushCloud(); } });
 window.addEventListener('pagehide', () => { flushSave(); });
 
 /* ---------------- View transform ---------------- */
@@ -986,6 +1006,7 @@ $('#moreBtn').onclick = () => openSheet((s, close) => {
     el('button', { class:'menu-item', type:'button', onclick:() => { ed.fingerDraw = !ed.fingerDraw; sw.dataset.on = ed.fingerDraw ? '1' : '0'; savePrefs(); } }, [ el('span', { text:'Viết bằng ngón tay' }), sw ]),
     el('p', { style:'font-size:13px;padding:0 10px 8px', text:'Tắt khi dùng bút cảm ứng: ngón tay sẽ chỉ để cuộn và phóng to, tránh lòng bàn tay vẽ bậy. Hai ngón chạm nhẹ một cái để hoàn tác.' }),
     el('button', { class:'menu-item', type:'button', text:'Vừa khung trang', onclick:() => { close(); fitPage(); } }),
+    el('button', { class:'menu-item', type:'button', text:'Lưu lên Google Drive', onclick:() => { close(); openNbDriveSheet(ed.nb); } }),
     el('button', { class:'menu-item', type:'button', text:'Xuất sổ này ra PDF lên Google Drive', onclick:async () => { close(); await flushSave(); exportPdfToDrive(ed.nb); } }),
     el('button', { class:'menu-item', type:'button', text:'Đổi tên và bìa sổ', onclick:() => { close(); openCreate(ed.nb); } }),
     el('button', { class:'menu-item danger', type:'button', text:'Xoá hết nét trên trang này', onclick:() => { close(); if (!ed.page.strokes.length && !ed.page.texts.length) return; const op = { type:'clear', strokes:ed.page.strokes.slice(), texts:ed.page.texts.map(t => ({ ...t })) }; applyOp(op, 1); pushOp(op); markDirty(); toast('Đã xoá trang. Bấm Hoàn tác nếu lỡ tay.'); } }),
@@ -993,117 +1014,427 @@ $('#moreBtn').onclick = () => openSheet((s, close) => {
 });
 
 
-/* ---------------- Google Drive (through the viewer's Claude connector) ---------------- */
-const DRIVE = 'Google Drive';
-const drive = { mcp:undefined, folderId:null };
-try { drive.folderId = localStorage.getItem('somuc.driveFolder') || null; } catch {}
-async function getMcp() {
-  if (drive.mcp !== undefined) return drive.mcp;
-  try { drive.mcp = (window.claude && window.claude.use) ? await window.claude.use('mcp') : null; } catch { drive.mcp = null; }
-  return drive.mcp;
-}
-function driveErrorText(e) {
+/* ---------------- Google Drive (own Google sign-in, several accounts, a folder per notebook) ---------------- */
+// Web OAuth client ID from Google Cloud (APIs & Services › Credentials). The Android app signs in natively and does not use it.
+const GOOGLE_CLIENT_ID = '';
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
+const G_SCOPES = DRIVE_SCOPE + ' openid email profile';
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
+const GAPI = 'https://www.googleapis.com/drive/v3';
+const GUP = 'https://www.googleapis.com/upload/drive/v3/files';
+const KEEP_BACKUPS = 10;
+const ICON_FOLDER = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6.5A1.5 1.5 0 014.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0121 8.7v9.8a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 18.5z"/></svg>';
+const ICON_DRIVE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M8.5 3.5h7l6 10.5-3.5 6h-12L2.5 14z"/><path d="M8.5 3.5l6 10.5h7M15.5 3.5L9.5 14 6 20M2.5 14h12"/></svg>';
+const isApk = () => !!window.MyNoteAndroid;
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const dq = s => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+const gacc = { list:lsGet('mynote.gaccounts', []), tokens:new Map(Object.entries(lsGet('mynote.gtokens', {}))), needLogin:new Set() };
+const dstateAll = lsGet('mynote.dstate', {});
+const dstate = id => dstateAll[id] || (dstateAll[id] = {});
+const saveDstate = () => lsSet('mynote.dstate', dstateAll);
+function saveAccounts() { lsSet('mynote.gaccounts', gacc.list); }
+function saveTokens() { const o = {}; for (const [k, v] of gacc.tokens) if (v.exp > now()) o[k] = v; lsSet('mynote.gtokens', o); }
+const hasAccount = email => gacc.list.some(a => a.email === email);
+const driveReady = () => isApk() || !!GOOGLE_CLIENT_ID;
+
+function gErrText(e) {
   const c = e && e.code;
-  if (c === 'server_not_connected') return 'Chưa kết nối Google Drive. Vào claude.ai › Cài đặt › Connectors, thêm Google Drive rồi mở lại sổ.';
-  if (c === 'needs_reauth') return 'Kết nối Google Drive đã hết hạn. Vào claude.ai › Cài đặt › Connectors, bấm kết nối lại Google Drive.';
-  if (c === 'not_in_manifest' || c === 'approval_required') return 'MyNote chưa được ông cho phép dùng Google Drive. Bấm lại nút và chọn Cho phép khi Claude hỏi.';
-  if (c === 'blocked_by_policy') return 'Tài khoản này không cho phép dùng Google Drive ở đây.';
-  if (c === 'server_unavailable' || c === 'upstream_error') return 'Google Drive đang không phản hồi. Thử lại sau ít phút. (Nếu đang lưu, kiểm tra Drive trước khi lưu lại để khỏi bị trùng.)';
-  if (c === 'tool_error') return 'Google Drive báo lỗi: ' + String(e.message || '').slice(0, 160);
-  return 'Không kết nối được Google Drive' + (c ? ' (' + c + ')' : '') + '.';
+  if (c === 'no_client') return 'MyNote chưa được cài mã đăng nhập Google, nên chưa dùng Drive được. Đợi bản cập nhật nha.';
+  if (c === 'popup_closed' || c === 'access_denied' || c === 'canceled') return 'Ông đã đóng cửa sổ đăng nhập Google, chưa làm gì cả.';
+  if (c === 'popup_failed_to_open') return 'Trình duyệt chặn cửa sổ đăng nhập Google. Bấm lại nút một lần nữa nha.';
+  if (c === 'no_drive_scope') return 'Lúc đăng nhập ông chưa cho phép Google Drive. Thử lại và nhớ tích ô Drive nha.';
+  if (c === 'need_login') return 'Cần đăng nhập lại Google' + (e.email ? ' (' + e.email + ')' : '') + '.';
+  if (c === 'offline') return 'Không có mạng, chưa gửi lên Drive được. Có mạng lại thì thử lại nha.';
+  if (c === 'no_location') return 'Sổ này chưa chọn chỗ lưu trên Drive.';
+  if (c === 'no_account') return 'Tài khoản Google của chỗ lưu này chưa được nối trên máy này. Bấm nút Google Drive để thêm tài khoản.';
+  if (c === 'http_404') return 'Không tìm thấy thư mục hoặc tệp trên Drive (có thể đã bị xoá). Chọn lại chỗ lưu nha.';
+  if (c === 'http_403') return 'Google Drive từ chối' + (e.message ? ': ' + String(e.message).slice(0, 160) : '.') + ' (Tài khoản trường đôi khi bị nhà trường chặn app ngoài.)';
+  if (c === 'gis_load') return 'Không tải được phần đăng nhập Google. Kiểm tra mạng rồi thử lại.';
+  if (c === 'pdf_lib') return 'Không tải được bộ tạo PDF. Kiểm tra mạng rồi thử lại.';
+  if (c === 'bad_backup') return 'Tệp này không phải bản sao lưu của MyNote, hoặc đã bị hỏng.';
+  if (c === 'auth_failed') return 'Đăng nhập Google không được' + (e.message ? ': ' + String(e.message).slice(0, 160) : '.');
+  if (c === 'busy') return 'Đang có một cửa sổ đăng nhập Google mở rồi.';
+  return 'Có lỗi với Google Drive' + (c ? ' (' + c + (e.message ? ': ' + String(e.message).slice(0, 120) : '') + ')' : '') + '.';
 }
-async function driveCall(tool, input) {
-  const m = await getMcp(); if (!m) throw { code:'no_mcp' };
-  return m.callTool(DRIVE, tool, input);
+
+/* sign-in: Android app → native Google account picker; browser → Google Identity Services popup */
+const nativeWaits = new Map();
+window.__mynoteAuth = (id, ok, a, b) => { const w = nativeWaits.get(id); if (!w) return; nativeWaits.delete(id); if (ok) w.res({ token:a, email:String(b || '').toLowerCase() }); else w.rej({ code:a || 'auth_failed', message:b || '' }); };
+function nativeAuth(email, interactive) {
+  return new Promise((res, rej) => {
+    const id = uid(); nativeWaits.set(id, { res, rej });
+    try { if (email) window.MyNoteAndroid.getToken(id, email, !!interactive); else window.MyNoteAndroid.addAccount(id); }
+    catch (e) { nativeWaits.delete(id); rej({ code:'auth_failed', message:String(e && e.message || e) }); }
+  });
 }
-function payloadOf(r) { if (!r) return null; if (r.payload !== undefined) return r.payload; if (r.structuredContent) return r.structuredContent; const t = (r.content || []).find(c => c.type === 'text'); if (t) { try { return JSON.parse(t.text); } catch { return t.text; } } return null; }
-async function ensureFolder() {
-  if (drive.folderId) return drive.folderId;
-  const r = payloadOf(await driveCall('search_files', { query:"title = 'MyNote' and mimeType = 'application/vnd.google-apps.folder' and trashed = false", excludeContentSnippets:true, pageSize:5 }));
-  let f = r && r.files && r.files[0];
-  if (!f) f = payloadOf(await driveCall('create_file', { title:'MyNote', contentMimeType:'application/vnd.google-apps.folder' }));
-  if (!f || !f.id) throw { code:'tool_error', message:'không tạo được thư mục MyNote' };
-  drive.folderId = f.id; try { localStorage.setItem('somuc.driveFolder', f.id); } catch {}
-  return f.id;
+let gisP = null;
+function loadGis() {
+  if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
+  if (!gisP) gisP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = () => res(); s.onerror = () => { gisP = null; rej({ code:'gis_load' }); }; document.head.append(s); });
+  return gisP;
 }
-async function withFolder(fn) {
-  try { return await fn(await ensureFolder()); }
-  catch (e) {
-    if (e && e.code === 'tool_error' && drive.folderId) { drive.folderId = null; try { localStorage.removeItem('somuc.driveFolder'); } catch {} return fn(await ensureFolder()); }
-    throw e;
+function webToken(email) {
+  if (!GOOGLE_CLIENT_ID) return Promise.reject({ code:'no_client' });
+  return loadGis().then(() => new Promise((res, rej) => {
+    const cfg = { client_id:GOOGLE_CLIENT_ID, scope:G_SCOPES, include_granted_scopes:true, prompt: email ? '' : 'select_account',
+      callback:r => { if (r.error) return rej({ code:r.error }); if (!google.accounts.oauth2.hasGrantedAllScopes(r, DRIVE_SCOPE)) return rej({ code:'no_drive_scope' }); res({ token:r.access_token, exp:now() + (Number(r.expires_in) || 3600) * 1000 }); },
+      error_callback:e => rej({ code:(e && e.type) || 'popup_closed' }) };
+    if (email) cfg.login_hint = email;
+    google.accounts.oauth2.initTokenClient(cfg).requestAccessToken();
+  }));
+}
+async function fetchProfile(token) {
+  let r; try { r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers:{ Authorization:'Bearer ' + token } }); } catch { throw { code:'offline' }; }
+  if (!r.ok) throw { code:'http_' + r.status };
+  return r.json();
+}
+async function addAccount() {
+  if (!driveReady()) throw { code:'no_client' };
+  let t;
+  if (isApk()) { const r = await nativeAuth(null, true); t = { token:r.token, exp:now() + 50 * 60e3 }; }
+  else t = await webToken(null);
+  const p = await fetchProfile(t.token);
+  const email = String(p.email || '').toLowerCase(); if (!email) throw { code:'auth_failed', message:'không đọc được email' };
+  gacc.tokens.set(email, t); saveTokens(); gacc.needLogin.delete(email);
+  const a = { email, name:p.name || email, pic:/^https:\/\//.test(p.picture || '') ? p.picture : '' };
+  const i = gacc.list.findIndex(x => x.email === email); if (i >= 0) gacc.list[i] = a; else gacc.list.push(a);
+  saveAccounts(); updateDriveChip();
+  return a;
+}
+function removeAccount(email) {
+  const t = gacc.tokens.get(email);
+  if (t && !isApk() && window.google && google.accounts && google.accounts.oauth2) { try { google.accounts.oauth2.revoke(t.token, () => {}); } catch {} }
+  gacc.tokens.delete(email); saveTokens(); gacc.needLogin.delete(email);
+  gacc.list = gacc.list.filter(a => a.email !== email); saveAccounts(); updateDriveChip();
+}
+async function getToken(email, interactive) {
+  if (!hasAccount(email)) throw { code:'no_account', email };
+  const t = gacc.tokens.get(email); if (t && t.exp - 60e3 > now()) return t.token;
+  let nt;
+  if (isApk()) { const r = await nativeAuth(email, interactive); nt = { token:r.token, exp:now() + 50 * 60e3 }; }
+  else { if (!interactive) throw { code:'need_login', email }; nt = await webToken(email); }
+  gacc.tokens.set(email, nt); saveTokens();
+  if (gacc.needLogin.delete(email)) updateDriveChip();
+  return nt.token;
+}
+
+/* Drive REST */
+async function gfetch(email, url, opts = {}, interactive) {
+  for (let attempt = 0; ; attempt++) {
+    const token = await getToken(email, interactive);
+    let r;
+    try { r = await fetch(url, { ...opts, headers:{ ...(opts.headers || {}), Authorization:'Bearer ' + token } }); }
+    catch { throw { code:'offline' }; }
+    if (r.status === 401 && attempt === 0) { gacc.tokens.delete(email); saveTokens(); continue; }
+    if (!r.ok) { let m = ''; try { const j = await r.json(); m = (j.error && j.error.message) || ''; } catch {} throw { code:'http_' + r.status, status:r.status, message:m }; }
+    return r;
   }
 }
-function stamp(d = new Date()) { const z = n => String(n).padStart(2, '0'); return `${z(d.getDate())}-${z(d.getMonth() + 1)}-${d.getFullYear()} ${z(d.getHours())}.${z(d.getMinutes())}`; }
-async function buildBackup() {
-  const nbs = (await store.allNotebooks()).filter(n => !n.deleted);
+const FILE_FIELDS = 'id,name,mimeType,modifiedTime,createdTime,size,properties';
+async function gList(email, q, extra = {}, interactive, cap = 1000) {
+  const out = []; let pageToken = '';
+  do {
+    const p = new URLSearchParams({ q, fields:'nextPageToken,files(' + FILE_FIELDS + ')', pageSize:'200', supportsAllDrives:'true', includeItemsFromAllDrives:'true', corpora:'allDrives', ...extra });
+    if (pageToken) p.set('pageToken', pageToken);
+    const j = await (await gfetch(email, GAPI + '/files?' + p, {}, interactive)).json();
+    out.push(...(j.files || [])); pageToken = j.nextPageToken || '';
+  } while (pageToken && out.length < cap);
+  return out;
+}
+async function gSharedDrives(email, interactive) {
+  const j = await (await gfetch(email, GAPI + '/drives?pageSize=100&fields=drives(id,name)', {}, interactive)).json();
+  return j.drives || [];
+}
+async function gCreateFolder(email, parent, name, interactive) {
+  const r = await gfetch(email, GAPI + '/files?supportsAllDrives=true&fields=id,name', { method:'POST', headers:{ 'Content-Type':'application/json; charset=UTF-8' }, body:JSON.stringify({ name, mimeType:FOLDER_MIME, parents:[parent] }) }, interactive);
+  return r.json();
+}
+async function gTrash(email, id) {
+  await gfetch(email, GAPI + '/files/' + encodeURIComponent(id) + '?supportsAllDrives=true&fields=id', { method:'PATCH', headers:{ 'Content-Type':'application/json; charset=UTF-8' }, body:JSON.stringify({ trashed:true }) });
+}
+async function gDownloadText(email, id, interactive) {
+  return (await gfetch(email, GAPI + '/files/' + encodeURIComponent(id) + '?alt=media&supportsAllDrives=true', {}, interactive)).text();
+}
+// Resumable upload: works for big notebooks and PDFs. With id it replaces that file's content (and name).
+async function gUpload(email, { id, name, mime, parent, props, body }, interactive) {
+  const meta = id ? { name } : { name, mimeType:mime, parents:[parent], properties:props };
+  const q = '?uploadType=resumable&supportsAllDrives=true&fields=id,name,createdTime,modifiedTime';
+  const init = await gfetch(email, GUP + (id ? '/' + encodeURIComponent(id) : '') + q, { method:id ? 'PATCH' : 'POST', headers:{ 'Content-Type':'application/json; charset=UTF-8', 'X-Upload-Content-Type':mime }, body:JSON.stringify(meta) }, interactive);
+  const loc = init.headers.get('Location');
+  const blob = body instanceof Blob ? body : new Blob([body], { type:mime });
+  if (loc) {
+    let r; try { r = await fetch(loc, { method:'PUT', headers:{ 'Content-Type':mime }, body:blob }); } catch { throw { code:'offline' }; }
+    if (!r.ok) throw { code:'http_' + r.status, status:r.status };
+    return r.json();
+  }
+  // fallback: multipart (fine up to 5 MB)
+  const b = 'mynote' + uid();
+  const mp = new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${mime}\r\n\r\n`, blob, `\r\n--${b}--`]);
+  const r = await gfetch(email, GUP + (id ? '/' + encodeURIComponent(id) : '') + '?uploadType=multipart&supportsAllDrives=true&fields=id,name,createdTime,modifiedTime', { method:id ? 'PATCH' : 'POST', headers:{ 'Content-Type':'multipart/related; boundary=' + b }, body:mp }, interactive);
+  return r.json();
+}
+function folderUrl(loc) {
+  const au = '?authuser=' + encodeURIComponent(loc.email);
+  return loc.folder === 'root' ? 'https://drive.google.com/drive/my-drive' + au : 'https://drive.google.com/drive/folders/' + encodeURIComponent(loc.folder) + au;
+}
+const locText = loc => (loc.path || []).join(' › ') || 'Drive';
+
+/* per-notebook location: nb.drive = { email, folder, path:[names], auto } */
+async function setNbDrive(nb, drive) {
+  const fresh = (await store.allNotebooks()).find(n => n.id === nb.id) || nb;
+  for (const o of new Set([nb, fresh, ed.nb && ed.nb.id === nb.id ? ed.nb : null])) if (o) { o.drive = drive; o.upd = now(); }
+  if (ed.nb && ed.nb.id === nb.id) await flushSave();
+  const target = ed.nb && ed.nb.id === nb.id ? ed.nb : fresh;
+  await store.putNotebook(target); queueCloud('nb-' + target.id, () => nbToCloud(target));
+  const st = dstate(nb.id); delete st.lastId; delete st.lastDay; delete st.pdfId; st.err = ''; saveDstate();
+}
+async function backupNotebook(nb, interactive) {
+  const d = nb.drive; if (!d || !d.email || !d.folder) throw { code:'no_location' };
   const pages = [];
-  for (const nb of nbs) for (const pid of nb.pageIds) { const p = await store.getPage(pid); if (p) pages.push({ id:pid, ...pageToCloud(p) }); }
-  return { app:'so-muc', version:1, savedAt:now(), notebooks:nbs.map(nb => ({ id:nb.id, ...nbToCloud(nb) })), pages };
+  for (const pid of nb.pageIds) { const p = await store.getPage(pid); if (p) pages.push({ id:pid, ...pageToCloud(p) }); }
+  const body = JSON.stringify({ app:'mynote', version:2, savedAt:now(), notebooks:[{ id:nb.id, ...nbToCloud(nb) }], pages });
+  const st = dstate(nb.id), today = new Date().toDateString();
+  const name = `${nb.title} - sao lưu ${stamp()}.json`;
+  let f = null;
+  // one backup file per day: later saves on the same day replace it, so the folder keeps a tidy daily history
+  if (st.lastId && st.lastDay === today) { try { f = await gUpload(d.email, { id:st.lastId, name, mime:'application/json', body }, interactive); } catch (e) { if (e.status !== 404) throw e; } }
+  if (!f) f = await gUpload(d.email, { name, mime:'application/json', parent:d.folder, props:{ mynote:'backup', mynoteNb:nb.id }, body }, interactive);
+  Object.assign(st, { lastId:f.id, lastDay:today, lastBackup:now(), err:'' }); saveDstate();
+  pruneBackups(nb).catch(e => console.warn('prune', e));
+  return f;
 }
-async function backupToDrive(statusEl) {
-  const say = (t, err) => { statusEl.textContent = t; statusEl.classList.toggle('err', !!err); };
-  say('Đang gom các sổ…');
-  const data = await buildBackup();
-  say('Đang gửi lên Google Drive…');
+async function pruneBackups(nb) {
+  const d = nb.drive;
+  const files = await gList(d.email, `'${dq(d.folder)}' in parents and properties has { key='mynoteNb' and value='${dq(nb.id)}' } and trashed = false`, { orderBy:'createdTime desc' });
+  for (const f of files.slice(KEEP_BACKUPS)) await gTrash(d.email, f.id).catch(() => {});
+}
+
+/* automatic backup: after closing a notebook, when the app goes to the background, and every few minutes */
+let autoBusy = false;
+async function runAutoBackups() {
+  if (autoBusy || !driveReady() || !gacc.list.length || navigator.onLine === false) return;
+  autoBusy = true;
   try {
-    const f = await withFolder(async folder => payloadOf(await driveCall('create_file', { title:`MyNote - sao lưu ${stamp()}.json`, parentId:folder, contentMimeType:'application/json', disableConversionToGoogleType:true, textContent:JSON.stringify(data) })));
-    try { localStorage.setItem('somuc.lastDrive', String(now())); } catch {}
-    statusEl.textContent = '';
-    statusEl.append(`Đã sao lưu ${data.notebooks.length} sổ, ${data.pages.length} trang vào thư mục “MyNote” trên Drive. `);
-    if (f && f.viewUrl && /^https:\/\//.test(f.viewUrl)) statusEl.append(el('a', { class:'link', href:'https://drive.google.com/drive/folders/' + encodeURIComponent(drive.folderId), target:'_blank', rel:'noopener', text:'Mở thư mục' }));
-    statusEl.classList.remove('err');
-  } catch (e) { say(e && e.code === 'no_mcp' ? 'Mở MyNote trong Claude (claude.ai hoặc app Claude) thì mới dùng được Google Drive.' : driveErrorText(e), true); }
+    const nbs = (await store.allNotebooks()).filter(n => !n.deleted && n.drive && n.drive.auto !== false && n.drive.folder && hasAccount(n.drive.email) && (n.upd || 0) > (dstate(n.id).lastBackup || 0));
+    for (const nb of nbs) {
+      if (gacc.needLogin.has(nb.drive.email)) continue;
+      try { await backupNotebook(nb, false); }
+      catch (e) {
+        if (e && e.code === 'need_login') gacc.needLogin.add(nb.drive.email);
+        else if (e && e.code !== 'offline') { dstate(nb.id).err = gErrText(e); saveDstate(); }
+        if (e && e.code === 'offline') break;
+      }
+    }
+  } finally { autoBusy = false; updateDriveChip(); }
 }
-function fileTextFromResult(r) {
-  const dec = b64 => new TextDecoder().decode(bytesFromB64(b64));
-  for (const c of (r && r.content) || []) {
-    const res = c.resource || c;
-    if (res && typeof res.blob === 'string') return dec(res.blob);
-    if (c.type === 'resource' && res && typeof res.text === 'string') return res.text;
+function updateDriveChip() {
+  let chip = $('#driveChip');
+  if (!chip) { chip = el('button', { class:'chip', id:'driveChip', type:'button', 'data-s':'err', hidden:'' }, [ el('i'), el('span') ]); chip.onclick = reloginAll; $('#driveBtn').before(chip); }
+  const n = gacc.needLogin.size;
+  chip.hidden = !n; chip.lastElementChild.textContent = 'Drive: bấm để đăng nhập lại';
+}
+async function reloginAll() {
+  for (const email of [...gacc.needLogin]) {
+    try { gacc.tokens.delete(email); await getToken(email, true); gacc.needLogin.delete(email); }
+    catch (e) { toast(gErrText(e)); break; }
   }
-  const p = payloadOf(r);
-  if (p && typeof p === 'object') { if (p.app === 'so-muc') return JSON.stringify(p); if (typeof p.content === 'string' && p.content.length > 40) { try { return dec(p.content); } catch { return p.content; } } }
-  if (typeof p === 'string') return p;
-  return null;
+  updateDriveChip(); runAutoBackups();
 }
-async function listBackups() {
-  return withFolder(async folder => { const r = payloadOf(await driveCall('search_files', { query:`parentId = '${folder}' and title contains 'sao lưu' and trashed = false`, orderBy:'modifiedTime desc', excludeContentSnippets:true, pageSize:20 })); return (r && r.files) || []; });
+
+/* restore */
+async function applyBackup(data) {
+  if (!data || (data.app !== 'mynote' && data.app !== 'so-muc') || !Array.isArray(data.notebooks)) throw { code:'bad_backup' };
+  const pagesById = new Map((data.pages || []).map(p => [p.id, p]));
+  const locals = new Map((await store.allNotebooks()).map(n => [n.id, n]));
+  let nbN = 0, pgN = 0;
+  for (const v of data.notebooks) {
+    const loc = locals.get(v.id), ids = v.pageIds || [];
+    if (loc && !loc.deleted) for (const pid of loc.pageIds) if (!ids.includes(pid)) { await store.delPage(pid); queueCloud('pg-' + pid, () => null); }
+    for (const pid of ids) { const pv = pagesById.get(pid); if (!pv) continue; const p = pageFromCloud(pid, pv); p.upd = now(); await store.putPage(p); queueCloud('pg-' + pid, () => pageToCloud(p)); pgN++; }
+    const nb = { id:v.id, title:v.title, cover:v.cover, paper:v.paper, pc:v.pc, pageIds:ids.filter(id => pagesById.has(id)), created:v.created, upd:now(), deleted:false, drive:(loc && loc.drive) || v.drive || null };
+    if (!nb.pageIds.length) { const pg = { id:uid(), nb:nb.id, paper:nb.paper, strokes:[], texts:[], upd:now() }; await store.putPage(pg); nb.pageIds.push(pg.id); }
+    await store.putNotebook(nb); queueCloud('nb-' + nb.id, () => nbToCloud(nb));
+    dstate(nb.id).lastBackup = nb.upd; nbN++;
+  }
+  saveDstate();
+  return { nbN, pgN };
 }
-async function restoreFromDrive(file, statusEl) {
-  const say = (t, err) => { statusEl.textContent = t; statusEl.classList.toggle('err', !!err); };
-  say('Đang tải bản sao lưu…');
-  try {
-    const r = await driveCall('download_file_content', { fileId:file.id });
-    const txt = fileTextFromResult(r); if (!txt) throw { code:'tool_error', message:'không đọc được nội dung tệp' };
-    const data = JSON.parse(txt); if (!data || data.app !== 'so-muc') throw { code:'tool_error', message:'tệp này không phải bản sao lưu của MyNote' };
-    let nbN = 0, pgN = 0;
-    for (const v of data.pages || []) { const loc = await store.getPage(v.id); if (!loc || (v.upd || 0) > (loc.upd || 0)) { const p = pageFromCloud(v.id, v); await store.putPage(p); queueCloud('pg-' + p.id, () => pageToCloud(p)); pgN++; } }
-    const locals = new Map((await store.allNotebooks()).map(n => [n.id, n]));
-    for (const v of data.notebooks || []) { const loc = locals.get(v.id); if (!loc || (v.upd || 0) > (loc.upd || 0)) { const nb = { id:v.id, title:v.title, cover:v.cover, paper:v.paper, pc:v.pc, pageIds:v.pageIds || [], created:v.created, upd:v.upd, deleted:!!v.deleted }; await store.putNotebook(nb); queueCloud('nb-' + nb.id, () => nbToCloud(nb)); nbN++; } }
-    say(nbN || pgN ? `Đã khôi phục: ${nbN} sổ, ${pgN} trang được cập nhật. Những gì mới hơn trên máy được giữ nguyên.` : 'Máy này đã có đủ nội dung của bản sao lưu đó rồi, không cần đổi gì.');
-    renderLibrary();
-  } catch (e) { say(e instanceof SyntaxError ? 'Tệp sao lưu bị hỏng, không đọc được.' : driveErrorText(e), true); }
+
+/* ---------- UI: account list, folder browser, notebook location, restore ---------- */
+function accRow(a, actions) {
+  const av = a.pic ? el('img', { src:a.pic, alt:'', referrerpolicy:'no-referrer' }) : el('span', { class:'av', text:(a.name || a.email).slice(0, 1).toUpperCase() });
+  return el('div', { class:'acc' }, [ av, el('div', {}, [ el('b', { text:a.name || a.email }), el('span', { text:a.email + (gacc.needLogin.has(a.email) ? ' · cần đăng nhập lại' : '') }) ]), ...[].concat(actions || []) ]);
+}
+function accountPicker(selected, onPick, onAdded) {
+  const row = el('div', { class:'acc-pick', role:'radiogroup', 'aria-label':'Tài khoản Google' });
+  const draw = () => {
+    row.textContent = '';
+    for (const a of gacc.list) row.append(el('button', { type:'button', 'aria-pressed':String(a.email === selected), text:a.email, onclick:() => { selected = a.email; draw(); onPick(a.email); } }));
+    row.append(el('button', { type:'button', text:'+ Thêm tài khoản', onclick:async () => { try { const a = await addAccount(); selected = a.email; draw(); (onAdded || onPick)(a.email); } catch (e) { toast(gErrText(e)); } } }));
+  };
+  draw(); return row;
+}
+// Lets the person walk into any folder of any connected account and pick it. onPick({ email, folder, path })
+function openFolderPicker(initial, onPick) {
+  openSheet((s, close) => {
+    const st = { email:(initial && hasAccount(initial.email) && initial.email) || (gacc.list[0] && gacc.list[0].email) || null, stack:[], seq:0 };
+    const status = el('div', { class:'drive-status', role:'status', 'aria-live':'polite' });
+    const crumbs = el('div', { class:'crumbs' });
+    const list = el('div', { class:'fold-list' });
+    const pickBtn = el('button', { class:'btn btn-primary', type:'button', text:'Lưu vào đây' });
+    const newBtn = el('button', { class:'btn btn-ghost', type:'button', text:'Thư mục mới' });
+    const cur = () => st.stack[st.stack.length - 1];
+    const fold = (name, icon, onclick) => { const b = el('button', { class:'fold', type:'button', onclick }); b.innerHTML = icon; b.append(el('span', { text:name })); return b; };
+    const say = (t, err) => { status.textContent = t || ''; status.classList.toggle('err', !!err); };
+    async function show() {
+      const my = ++st.seq; list.textContent = ''; crumbs.textContent = ''; say('');
+      const c = cur();
+      pickBtn.disabled = !c || c.virtual; newBtn.disabled = !c || c.virtual;
+      crumbs.append(el('button', { type:'button', text:'Google Drive', onclick:() => { st.stack = []; show(); } }));
+      st.stack.forEach((f, i) => { crumbs.append(el('span', { text:'›' }), el('button', { type:'button', text:f.name, onclick:() => { st.stack = st.stack.slice(0, i + 1); show(); } })); });
+      if (!st.email) { say('Thêm một tài khoản Google ở trên để chọn chỗ lưu.'); return; }
+      if (!c) {
+        list.append(fold('Drive của tôi', ICON_DRIVE, () => { st.stack.push({ id:'root', name:'Drive của tôi' }); show(); }));
+        list.append(fold('Được chia sẻ với tôi', ICON_FOLDER, () => { st.stack.push({ id:'shared', name:'Được chia sẻ với tôi', virtual:true }); show(); }));
+        try { const ds = await gSharedDrives(st.email, true); if (my !== st.seq) return; for (const d of ds) list.append(fold(d.name, ICON_DRIVE, () => { st.stack.push({ id:d.id, name:d.name }); show(); })); }
+        catch (e) { if (my === st.seq && e.code !== 'http_403') say(gErrText(e), true); }
+        return;
+      }
+      say('Đang mở thư mục…');
+      try {
+        const q = c.id === 'shared' ? `sharedWithMe = true and mimeType = '${FOLDER_MIME}' and trashed = false` : `'${dq(c.id)}' in parents and mimeType = '${FOLDER_MIME}' and trashed = false`;
+        const files = await gList(st.email, q, { orderBy:'name' }, true, 600);
+        if (my !== st.seq) return;
+        say(files.length ? '' : (c.virtual ? 'Không có thư mục nào được chia sẻ với tài khoản này.' : 'Thư mục này chưa có thư mục con. Bấm “Lưu vào đây” để lưu ngay tại đây.'));
+        for (const f of files) list.append(fold(f.name, ICON_FOLDER, () => { st.stack.push({ id:f.id, name:f.name }); show(); }));
+      } catch (e) { if (my === st.seq) say(gErrText(e), true); }
+    }
+    newBtn.onclick = () => {
+      const c = cur(); if (!c || c.virtual) return;
+      const input = el('input', { class:'input', type:'text', maxlength:'80', placeholder:'Tên thư mục mới', autocomplete:'off' });
+      const ok = el('button', { class:'btn btn-primary', type:'button', text:'Tạo' });
+      const box = el('div', { class:'new-folder' }, [ input, ok ]);
+      newBtn.parentNode.before(box); input.focus(); newBtn.disabled = true;
+      const go = async () => {
+        const name = input.value.trim(); if (!name) return; ok.disabled = true;
+        try { const f = await gCreateFolder(st.email, c.id, name, true); box.remove(); st.stack.push({ id:f.id, name:f.name }); show(); }
+        catch (e) { ok.disabled = false; say(gErrText(e), true); }
+      };
+      ok.onclick = go; input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    };
+    pickBtn.onclick = () => { const c = cur(); if (!c || c.virtual) return; close(); onPick({ email:st.email, folder:c.id, path:st.stack.map(f => f.name) }); };
+    s.append(el('h2', { text:'Chọn chỗ lưu trên Drive' }),
+      el('div', { class:'field' }, [ el('span', { class:'lbl', text:'Tài khoản Google' }), accountPicker(st.email, email => { st.email = email; st.stack = []; show(); }) ]),
+      crumbs, list, status,
+      el('div', { class:'sheet-actions' }, [ el('button', { class:'btn btn-ghost', type:'button', text:'Huỷ', onclick:close }), newBtn, pickBtn ]));
+    show();
+  });
+}
+function chooseLocation(nb, then) {
+  if (!driveReady()) { toast(gErrText({ code:'no_client' })); return; }
+  openFolderPicker(nb.drive, async loc => {
+    await setNbDrive(nb, { ...loc, auto:nb.drive ? nb.drive.auto !== false : true });
+    toast('Sổ “' + nb.title + '” sẽ lưu vào ' + locText(loc) + ' (' + loc.email + ').');
+    if (!ed.nb) renderLibrary();
+    if (then) then(); else runAutoBackups();
+  });
+}
+function openNbDriveSheet(nb) {
+  openSheet((s, close) => {
+    const d = nb.drive, st = dstate(nb.id);
+    s.append(el('h2', { text:'“' + nb.title + '” trên Drive' }));
+    if (!driveReady()) { s.append(el('p', { class:'drive-status err', text:gErrText({ code:'no_client' }) })); return; }
+    const status = el('div', { class:'drive-status', role:'status', 'aria-live':'polite' });
+    const say = (t, err) => { status.textContent = t || ''; status.classList.toggle('err', !!err); };
+    if (!d || !d.folder) {
+      s.append(el('p', { text:'Sổ này chưa có chỗ lưu. Chọn tài khoản Google và thư mục, MyNote sẽ cất sổ vào đó và tự sao lưu mỗi khi ông viết thêm.' }),
+        el('div', { class:'sheet-actions' }, [ el('button', { class:'btn btn-ghost', type:'button', text:'Để sau', onclick:close }), el('button', { class:'btn btn-primary', type:'button', text:'Chọn chỗ lưu', onclick:() => { close(); chooseLocation(nb, () => openNbDriveSheet(nb)); } }) ]));
+      return;
+    }
+    const locBox = el('div', { class:'loc' }, [ el('b', { text:locText(d) }), el('span', { text:d.email + (hasAccount(d.email) ? '' : ' · chưa nối trên máy này') }) ]);
+    locBox.append(el('a', { class:'link', href:folderUrl(d), target:'_blank', rel:'noopener', text:'Mở thư mục trên Drive' }));
+    const sw = el('span', { class:'switch', 'data-on':d.auto !== false ? '1' : '0' });
+    const autoRow = el('button', { class:'menu-item', type:'button', onclick:async () => { const on = !(nb.drive.auto !== false); sw.dataset.on = on ? '1' : '0'; await setNbDrive(nb, { ...nb.drive, auto:on }); } }, [ el('span', { text:'Tự động sao lưu khi có thay đổi' }), sw ]);
+    if (st.err) say('Lần tự sao lưu trước bị lỗi: ' + st.err, true);
+    else say(st.lastBackup ? 'Lần sao lưu gần nhất: ' + new Date(st.lastBackup).toLocaleString('vi-VN') : 'Chưa sao lưu lần nào từ máy này.');
+    const backupBtn = el('button', { class:'btn btn-primary', type:'button', text:'Sao lưu ngay' });
+    backupBtn.onclick = async () => {
+      backupBtn.disabled = true; say('Đang gửi lên Drive…');
+      try { if (ed.nb && ed.nb.id === nb.id) await flushSave(); const fresh = (await store.allNotebooks()).find(n => n.id === nb.id) || nb; await getToken(d.email, true); await backupNotebook(fresh, true); say('Đã sao lưu lúc ' + new Date().toLocaleTimeString('vi-VN') + '. MyNote giữ ' + KEEP_BACKUPS + ' bản gần nhất (mỗi ngày một bản).'); if (!ed.nb) renderLibrary(); }
+      catch (e) { say(gErrText(e), true); }
+      backupBtn.disabled = false;
+    };
+    s.append(locBox, el('div', { class:'menu-list' }, [
+      autoRow,
+      el('button', { class:'menu-item', type:'button', text:'Đổi chỗ lưu', onclick:() => { close(); chooseLocation(nb, () => openNbDriveSheet(nb)); } }),
+      el('button', { class:'menu-item', type:'button', text:'Xuất sổ này ra PDF vào thư mục đó', onclick:async () => { close(); if (ed.nb && ed.nb.id === nb.id) await flushSave(); exportPdfToDrive(nb); } }),
+      el('button', { class:'menu-item danger', type:'button', text:'Thôi lưu sổ này lên Drive', onclick:async () => { close(); await setNbDrive(nb, null); toast('Sổ này chỉ còn lưu trên máy. Các bản đã có trên Drive vẫn còn nguyên.'); if (!ed.nb) renderLibrary(); } }),
+    ]), status, el('div', { class:'sheet-actions' }, [ el('button', { class:'btn btn-ghost', type:'button', text:'Đóng', onclick:close }), backupBtn ]));
+  });
+}
+function openRestoreSheet() {
+  openSheet((s, close) => {
+    let email = gacc.list[0] && gacc.list[0].email, seq = 0;
+    const status = el('div', { class:'drive-status', role:'status', 'aria-live':'polite' });
+    const list = el('div', { class:'bk-list' });
+    const say = (t, err) => { status.textContent = t || ''; status.classList.toggle('err', !!err); };
+    async function load() {
+      const my = ++seq; list.textContent = '';
+      if (!email) { say('Thêm một tài khoản Google ở trên trước nha.'); return; }
+      say('Đang tìm các bản sao lưu…');
+      try {
+        const files = await gList(email, `(properties has { key='mynote' and value='backup' } or name contains 'sao lưu') and mimeType = 'application/json' and trashed = false`, { orderBy:'modifiedTime desc', pageSize:'100' }, true, 100);
+        if (my !== seq) return;
+        say(files.length ? 'Chọn bản muốn lấy về (mới nhất ở trên):' : 'Chưa thấy bản sao lưu MyNote nào trong Drive của tài khoản này.');
+        for (const f of files) list.append(el('button', { class:'bk-item', type:'button', onclick:() => restoreFile(f) }, [ el('div', {}, [ el('b', { text:String(f.name || '').replace(/^MyNote - /, '').replace(/\.json$/, '') }), el('br'), el('span', { text:[f.modifiedTime ? new Date(f.modifiedTime).toLocaleString('vi-VN') : '', f.size ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : ''].filter(Boolean).join(' · ') }) ]), el('span', { text:'Lấy về' }) ]));
+      } catch (e) { if (my === seq) say(gErrText(e), true); }
+    }
+    function restoreFile(f) {
+      confirmSheet('Lấy bản này về máy?', 'Sổ trong bản sao lưu này sẽ thay cho sổ cùng tên đang có trên máy (nếu có). Muốn chắc ăn thì sao lưu sổ hiện tại trước.', 'Lấy về', async () => {
+        say('Đang tải bản sao lưu…');
+        try { const r = await applyBackup(JSON.parse(await gDownloadText(email, f.id, true))); say(`Xong: đã lấy về ${r.nbN} sổ, ${r.pgN} trang.`); renderLibrary(); }
+        catch (e) { say(e instanceof SyntaxError ? gErrText({ code:'bad_backup' }) : gErrText(e), true); }
+      });
+    }
+    s.append(el('h2', { text:'Lấy sổ từ Drive về' }), el('div', { class:'field' }, [ el('span', { class:'lbl', text:'Tài khoản Google' }), accountPicker(email, e => { email = e; load(); }) ]), status, list, el('div', { class:'sheet-actions' }, el('button', { class:'btn btn-ghost', type:'button', text:'Đóng', onclick:close })));
+    load();
+  });
 }
 function openDriveSheet() {
-  openSheet(async (s, close) => {
-    let last = null; try { last = Number(localStorage.getItem('somuc.lastDrive')) || null; } catch {}
-    const status = el('div', { class:'drive-status', role:'status', 'aria-live':'polite', text: last ? 'Lần sao lưu gần nhất: ' + new Date(last).toLocaleString('vi-VN') : 'Chưa sao lưu lên Drive lần nào trên máy này.' });
-    const list = el('div', { class:'bk-list' });
-    const backupBtn = el('button', { class:'btn btn-primary', type:'button', text:'Sao lưu tất cả sổ lên Drive' });
-    backupBtn.onclick = async () => { backupBtn.disabled = true; await flushSave(); await backupToDrive(status); backupBtn.disabled = false; };
-    const restoreBtn = el('button', { class:'btn btn-ghost', type:'button', text:'Khôi phục từ Drive' });
-    restoreBtn.onclick = async () => {
-      restoreBtn.disabled = true; list.textContent = ''; status.classList.remove('err'); status.textContent = 'Đang tìm các bản sao lưu…';
-      try {
-        const files = await listBackups();
-        status.textContent = files.length ? 'Chọn bản muốn khôi phục (mới nhất ở trên):' : 'Chưa có bản sao lưu nào trong thư mục “MyNote” trên Drive.';
-        for (const f of files) list.append(el('button', { class:'bk-item', type:'button', onclick:() => restoreFromDrive(f, status) }, [ el('div', {}, [ el('b', { text:String(f.title || '').replace(/^MyNote - /, '').replace(/\.json$/, '') }), el('br'), el('span', { text: f.fileSize ? Math.max(1, Math.round(f.fileSize / 1024)) + ' KB' : '' }) ]), el('span', { text:'Khôi phục' }) ]));
-      } catch (e) { status.textContent = e && e.code === 'no_mcp' ? 'Mở MyNote trong Claude (claude.ai hoặc app Claude) thì mới dùng được Google Drive.' : driveErrorText(e); status.classList.add('err'); }
-      restoreBtn.disabled = false;
+  if (!isApk() && GOOGLE_CLIENT_ID) loadGis().catch(() => {});
+  openSheet((s, close) => {
+    s.append(el('h2', { text:'Google Drive' }));
+    if (!driveReady()) { s.append(el('p', { class:'drive-status err', text:gErrText({ code:'no_client' }) })); s.append(el('div', { class:'sheet-actions' }, el('button', { class:'btn btn-ghost', type:'button', text:'Đóng', onclick:close }))); return; }
+    const status = el('div', { class:'drive-status', role:'status', 'aria-live':'polite' });
+    const say = (t, err) => { status.textContent = t || ''; status.classList.toggle('err', !!err); };
+    const accs = el('div', { class:'acc-list' });
+    const drawAccs = () => {
+      accs.textContent = '';
+      if (!gacc.list.length) accs.append(el('p', { class:'drive-status', text:'Chưa nối tài khoản Google nào. Ông nối được nhiều tài khoản, vd Gmail trường cho sổ học, Gmail riêng cho việc cá nhân.' }));
+      for (const a of gacc.list) {
+        const acts = [];
+        if (gacc.needLogin.has(a.email)) acts.push(el('button', { class:'btn btn-ghost drive-btn', type:'button', text:'Đăng nhập lại', onclick:async () => { try { gacc.tokens.delete(a.email); await getToken(a.email, true); drawAccs(); runAutoBackups(); } catch (e) { say(gErrText(e), true); } } }));
+        acts.push(el('button', { class:'btn btn-ghost drive-btn', type:'button', text:'Gỡ', onclick:() => confirmSheet('Gỡ ' + a.email + '?', 'MyNote sẽ thôi dùng tài khoản này trên máy này. Sổ và các bản trên Drive vẫn còn nguyên. Những sổ đang lưu vào tài khoản này sẽ ngưng tự sao lưu cho tới khi ông nối lại.', 'Gỡ', () => { removeAccount(a.email); drawAccs(); }) }));
+        accs.append(accRow(a, acts));
+      }
     };
-    s.append(el('h2', { text:'Google Drive' }), el('p', { text:'Sao lưu cất mọi sổ vào thư mục “MyNote” trong Drive của ông. Muốn xem sổ dạng PDF trên Drive thì bấm dấu ba chấm ở từng sổ, chọn “Xuất PDF lên Google Drive”.' }), status, list, el('div', { class:'sheet-actions' }, [ restoreBtn, backupBtn ]));
-    const m = await getMcp();
-    if (!m) { status.textContent = 'Mở MyNote trong Claude (claude.ai hoặc app Claude) thì mới dùng được Google Drive.'; status.classList.add('err'); backupBtn.disabled = restoreBtn.disabled = true; }
+    drawAccs();
+    const addBtn = el('button', { class:'btn btn-ghost', type:'button', text:'+ Thêm tài khoản Google' });
+    addBtn.onclick = async () => { addBtn.disabled = true; say(''); try { const a = await addAccount(); drawAccs(); say('Đã nối ' + a.email + '.'); } catch (e) { say(gErrText(e), true); } addBtn.disabled = false; };
+    const allBtn = el('button', { class:'btn btn-primary', type:'button', text:'Sao lưu mọi sổ ngay' });
+    allBtn.onclick = async () => {
+      allBtn.disabled = true; await flushSave();
+      const nbs = (await store.allNotebooks()).filter(n => !n.deleted && n.drive && n.drive.folder);
+      if (!nbs.length) { say('Chưa sổ nào có chỗ lưu trên Drive. Bấm dấu ba chấm ở một sổ › “Lưu lên Google Drive” để chọn.', true); allBtn.disabled = false; return; }
+      let ok = 0; const bad = [];
+      for (const nb of nbs) { say(`Đang sao lưu “${nb.title}”…`); try { await backupNotebook(nb, true); ok++; } catch (e) { bad.push(nb.title + ': ' + gErrText(e)); } }
+      say(`Đã sao lưu ${ok}/${nbs.length} sổ.` + (bad.length ? ' Chưa được: ' + bad.join(' · ') : ''), !!bad.length);
+      allBtn.disabled = false; renderLibrary();
+    };
+    s.append(el('p', { text:'Mỗi sổ lưu vào một tài khoản và thư mục riêng do ông chọn: bấm dấu ba chấm ở sổ › “Lưu lên Google Drive”. Sổ có chỗ lưu sẽ tự sao lưu khi ông viết thêm.' }),
+      el('div', { class:'field' }, [ el('span', { class:'lbl', text:'Tài khoản đã nối' }), accs ]), status,
+      el('div', { class:'sheet-actions' }, [ addBtn, el('button', { class:'btn btn-ghost', type:'button', text:'Lấy sổ từ Drive về', onclick:() => { close(); openRestoreSheet(); } }), allBtn ]));
   });
 }
 $('#driveBtn').onclick = openDriveSheet;
@@ -1120,25 +1451,35 @@ function renderPageForExport(pg, nb, W) {
   for (const s of pg.strokes) drawStroke(c, s);
   return cv;
 }
+function stamp(d = new Date()) { const z = n => String(n).padStart(2, '0'); return `${z(d.getDate())}-${z(d.getMonth() + 1)}-${d.getFullYear()} ${z(d.getHours())}.${z(d.getMinutes())}`; }
 async function exportPdfToDrive(nb) {
-  const done = msg => toast(msg);
-  if (!(await getMcp())) { done('Mở MyNote trong Claude thì mới gửi được lên Google Drive.'); return; }
-  toast('Đang tạo PDF cho “' + nb.title + '”…');
+  nb = (await store.allNotebooks()).find(n => n.id === nb.id) || nb;
+  if (!nb.drive || !nb.drive.folder) { toast('Chọn chỗ lưu trên Drive cho sổ này trước nha.'); chooseLocation(nb, () => exportPdfToDrive(nb)); return; }
+  const d = nb.drive, st = dstate(nb.id);
   try {
+    await getToken(d.email, true); // sign in first, while the tap still counts
+    toast('Đang tạo PDF cho “' + nb.title + '”…');
     const jsPDF = await loadJsPDF();
     const doc = new jsPDF({ unit:'pt', format:'a4', compress:true });
     const pw = doc.internal.pageSize.getWidth(), ph = doc.internal.pageSize.getHeight();
-    for (let i = 0; i < nb.pageIds.length; i++) {
-      const pg = await store.getPage(nb.pageIds[i]); if (!pg) continue;
-      if (i) doc.addPage();
+    let first = true;
+    for (const pid of nb.pageIds) {
+      const pg = await store.getPage(pid); if (!pg) continue;
+      if (!first) doc.addPage(); first = false;
       doc.addImage(renderPageForExport(pg, nb, 1240).toDataURL('image/jpeg', 0.86), 'JPEG', 0, 0, pw, ph);
     }
-    const b64 = doc.output('datauristring').split(',')[1];
+    const blob = doc.output('blob');
     toast('Đang gửi PDF lên Google Drive…');
-    await withFolder(async folder => driveCall('create_file', { title:`${nb.title} (${stamp()}).pdf`, parentId:folder, contentMimeType:'application/pdf', disableConversionToGoogleType:true, base64Content:b64 }));
-    done('Đã lưu PDF “' + nb.title + '” vào thư mục MyNote trên Drive.');
-  } catch (e) { done(e && e.code === 'pdf_lib' ? 'Không tải được bộ tạo PDF. Kiểm tra mạng rồi thử lại.' : driveErrorText(e)); }
+    const name = nb.title + '.pdf';
+    let f = null;
+    if (st.pdfId) { try { f = await gUpload(d.email, { id:st.pdfId, name, mime:'application/pdf', body:blob }, true); } catch (e) { if (e.status !== 404) throw e; } }
+    if (!f) f = await gUpload(d.email, { name, mime:'application/pdf', parent:d.folder, props:{ mynote:'pdf', mynoteNb:nb.id }, body:blob }, true);
+    st.pdfId = f.id; saveDstate();
+    toast('Đã lưu “' + name + '” vào ' + locText(d) + '. Lần sau xuất lại sẽ cập nhật đúng tệp này.');
+  } catch (e) { toast(gErrText(e)); }
 }
+setInterval(runAutoBackups, 4 * 60e3);
+window.addEventListener('online', () => runAutoBackups());
 
 $('#newBtn').onclick = () => openCreate();
 /* hooks for the Android app shell: back button and save-on-pause */
@@ -1149,7 +1490,7 @@ window.__mynoteBack = () => {
   if (ed.nb) { closeNotebook(); return true; }
   return false;
 };
-window.__mynoteFlush = () => { flushSave(); };
+window.__mynoteFlush = () => { flushSave().then(() => runAutoBackups()); };
 
 /* ---------------- Boot ---------------- */
 async function boot() {
@@ -1167,6 +1508,7 @@ async function boot() {
   await renderLibrary();
   if (!idb) toast('Trình duyệt này không cho lưu lâu dài. Ghi chú sẽ được sao lưu lên mạng nếu có thể.');
   initCloud();
+  updateDriveChip(); setTimeout(runAutoBackups, 4000);
 }
 boot();
 })();
