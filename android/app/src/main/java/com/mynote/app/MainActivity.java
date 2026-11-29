@@ -11,6 +11,8 @@ import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -39,6 +41,8 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private String pendingId, pendingEmail;
+    static final int REQ_FILE = 51;
+    private ValueCallback<Uri[]> fileCb;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -54,6 +58,20 @@ public class MainActivity extends Activity {
         s.setDisplayZoomControls(false);
         s.setTextZoom(100);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        /* lets the page's "insert image" button open the phone's photo picker */
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (fileCb != null) fileCb.onReceiveValue(null);
+                fileCb = cb;
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("image/*");
+                try { startActivityForResult(Intent.createChooser(i, "Chọn hình"), REQ_FILE); }
+                catch (Exception e) { fileCb = null; cb.onReceiveValue(null); return false; }
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -122,6 +140,11 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_FILE) {
+            ValueCallback<Uri[]> cb = fileCb; fileCb = null;
+            if (cb != null) cb.onReceiveValue(res == RESULT_OK && data != null && data.getData() != null ? new Uri[]{ data.getData() } : null);
+            return;
+        }
         if (req != REQ_CHOOSE && req != REQ_AUTH) return;
         String id = pendingId, email = pendingEmail;
         pendingId = null; pendingEmail = null;
@@ -169,4 +192,5 @@ public class MainActivity extends Activity {
             if (!"\"1\"".equals(value)) finish();
         });
     }
+
 }
