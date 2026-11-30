@@ -2054,7 +2054,6 @@ const G_SCOPES = DRIVE_SCOPE + ' openid email profile';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const GAPI = 'https://www.googleapis.com/drive/v3';
 const GUP = 'https://www.googleapis.com/upload/drive/v3/files';
-const KEEP_BACKUPS = 10;
 const ICON_FOLDER = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6.5A1.5 1.5 0 014.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0121 8.7v9.8a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 18.5z"/></svg>';
 const ICON_DRIVE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M8.5 3.5h7l6 10.5-3.5 6h-12L2.5 14z"/><path d="M8.5 3.5l6 10.5h7M15.5 3.5L9.5 14 6 20M2.5 14h12"/></svg>';
 const isApk = () => !!window.MyNoteAndroid;
@@ -2190,7 +2189,7 @@ async function gDownloadText(email, id, interactive) {
 }
 // Resumable upload: works for big notebooks and PDFs. With id it replaces that file's content (and name).
 async function gUpload(email, { id, name, mime, parent, props, body }, interactive) {
-  const meta = id ? { name } : { name, mimeType:mime, parents:[parent], properties:props };
+  const meta = id ? { name, ...(props ? { properties:props } : {}) } : { name, mimeType:mime, parents:[parent], properties:props };
   const q = '?uploadType=resumable&supportsAllDrives=true&fields=id,name,createdTime,modifiedTime';
   const init = await gfetch(email, GUP + (id ? '/' + encodeURIComponent(id) : '') + q, { method:id ? 'PATCH' : 'POST', headers:{ 'Content-Type':'application/json; charset=UTF-8', 'X-Upload-Content-Type':mime }, body:JSON.stringify(meta) }, interactive);
   const loc = init.headers.get('Location');
@@ -2221,26 +2220,28 @@ async function setNbDrive(nb, drive) {
   await store.putNotebook(target); queueCloud('nb-' + target.id, () => nbToCloud(target));
   const st = dstate(nb.id); delete st.lastId; delete st.lastDay; delete st.pdfId; st.err = ''; saveDstate();
 }
+const BACKUP_ATTACH = 'mynote-data.json';
+// A notebook's backup is one real PDF (readable anywhere) named after the notebook. The notebook's own data rides inside it
+// as a PDF attachment, so MyNote can restore it for further editing. Drive keeps older versions of the file by itself.
 async function backupNotebook(nb, interactive) {
   const d = nb.drive; if (!d || !d.email || !d.folder) throw { code:'no_location' };
   const pages = [];
   for (const pid of nb.pageIds) { const p = await store.getPage(pid); if (p) pages.push({ id:pid, ...pageToCloud(p) }); }
   const pdfs = await pdfsForBackup(pages);
-  const body = JSON.stringify({ app:'mynote', version:2, savedAt:now(), notebooks:[{ id:nb.id, ...nbToCloud(nb) }], pages, pdfs });
-  const st = dstate(nb.id), today = new Date().toDateString();
-  const name = `${nb.title} - sao lưu ${stamp()}.json`;
+  const data = new TextEncoder().encode(JSON.stringify({ app:'mynote', version:2, savedAt:now(), notebooks:[{ id:nb.id, ...nbToCloud(nb) }], pages, pdfs }));
+  const blob = await buildNotebookPdf(nb, null, { name:BACKUP_ATTACH, bytes:data });
+  const st = dstate(nb.id), name = pdfName(nb), props = { mynote:'backup', mynoteNb:nb.id, mynoteFmt:'pdf' };
   let f = null;
-  // one backup file per day: later saves on the same day replace it, so the folder keeps a tidy daily history
-  if (st.lastId && st.lastDay === today) { try { f = await gUpload(d.email, { id:st.lastId, name, mime:'application/json', body }, interactive); } catch (e) { if (e.status !== 404) throw e; } }
-  if (!f) f = await gUpload(d.email, { name, mime:'application/json', parent:d.folder, props:{ mynote:'backup', mynoteNb:nb.id }, body }, interactive);
-  Object.assign(st, { lastId:f.id, lastDay:today, lastBackup:now(), err:'' }); saveDstate();
-  pruneBackups(nb).catch(e => console.warn('prune', e));
+  if (st.pdfId) { try { f = await gUpload(d.email, { id:st.pdfId, name, mime:'application/pdf', body:blob, props }, interactive); } catch (e) { if (e.status !== 404) throw e; } }
+  if (!f) f = await gUpload(d.email, { name, mime:'application/pdf', parent:d.folder, props, body:blob }, interactive);
+  Object.assign(st, { pdfId:f.id, lastBackup:now(), err:'' }); delete st.lastId; delete st.lastDay; saveDstate();
+  pruneBackups(nb, f.id).catch(e => console.warn('prune', e));
   return f;
 }
-async function pruneBackups(nb) {
+async function pruneBackups(nb, keepId) {
   const d = nb.drive;
-  const files = await gList(d.email, `'${dq(d.folder)}' in parents and properties has { key='mynoteNb' and value='${dq(nb.id)}' } and trashed = false`, { orderBy:'createdTime desc' });
-  for (const f of files.slice(KEEP_BACKUPS)) await gTrash(d.email, f.id).catch(() => {});
+  const files = await gList(d.email, `'${dq(d.folder)}' in parents and properties has { key='mynoteNb' and value='${dq(nb.id)}' } and mimeType = 'application/json' and trashed = false`, {});
+  for (const f of files) if (f.id !== keepId) await gTrash(d.email, f.id).catch(() => {});
 }
 
 /* automatic backup: after closing a notebook, when the app goes to the background, and every few minutes */
@@ -2394,17 +2395,16 @@ function openNbDriveSheet(nb) {
     const autoRow = el('button', { class:'menu-item', type:'button', onclick:async () => { const on = !(nb.drive.auto !== false); sw.dataset.on = on ? '1' : '0'; await setNbDrive(nb, { ...nb.drive, auto:on }); } }, [ el('span', { text:'Tự động sao lưu khi có thay đổi' }), sw ]);
     if (st.err) say('Lần tự sao lưu trước bị lỗi: ' + st.err, true);
     else say(st.lastBackup ? 'Lần sao lưu gần nhất: ' + new Date(st.lastBackup).toLocaleString('vi-VN') : 'Chưa sao lưu lần nào từ máy này.');
-    const backupBtn = el('button', { class:'btn btn-primary', type:'button', text:'Sao lưu ngay' });
+    const backupBtn = el('button', { class:'btn btn-primary', type:'button', text:'Lưu PDF lên Drive ngay' });
     backupBtn.onclick = async () => {
       backupBtn.disabled = true; say('Đang gửi lên Drive…');
-      try { if (ed.nb && ed.nb.id === nb.id) await flushSave(); const fresh = (await store.allNotebooks()).find(n => n.id === nb.id) || nb; await getToken(d.email, true); await backupNotebook(fresh, true); say('Đã sao lưu lúc ' + new Date().toLocaleTimeString('vi-VN') + '. MyNote giữ ' + KEEP_BACKUPS + ' bản gần nhất (mỗi ngày một bản).'); if (!ed.nb) renderLibrary(); }
+      try { if (ed.nb && ed.nb.id === nb.id) await flushSave(); const fresh = (await store.allNotebooks()).find(n => n.id === nb.id) || nb; await getToken(d.email, true); await backupNotebook(fresh, true); say('Đã lưu “' + pdfName(fresh) + '” lên Drive lúc ' + new Date().toLocaleTimeString('vi-VN') + '.'); if (!ed.nb) renderLibrary(); }
       catch (e) { say(gErrText(e), true); }
       backupBtn.disabled = false;
     };
     s.append(locBox, el('div', { class:'menu-list' }, [
       autoRow,
       el('button', { class:'menu-item', type:'button', text:'Đổi chỗ lưu', onclick:() => { close(); chooseLocation(nb, () => openNbDriveSheet(nb)); } }),
-      el('button', { class:'menu-item', type:'button', text:'Xuất sổ này ra PDF vào thư mục đó', onclick:async () => { close(); if (ed.nb && ed.nb.id === nb.id) await flushSave(); exportPdfToDrive(nb); } }),
       el('button', { class:'menu-item danger', type:'button', text:'Thôi lưu sổ này lên Drive', onclick:async () => { close(); await setNbDrive(nb, null); toast('Sổ này chỉ còn lưu trên máy. Các bản đã có trên Drive vẫn còn nguyên.'); if (!ed.nb) renderLibrary(); } }),
     ]), status, el('div', { class:'sheet-actions' }, [ el('button', { class:'btn btn-ghost', type:'button', text:'Đóng', onclick:close }), backupBtn ]));
   });
@@ -2483,13 +2483,24 @@ function openFolderDriveSheet(folder) {
     const autoRow = el('button', { class:'menu-item', type:'button', onclick:async () => { const on = !(folder.drive.auto !== false); sw.dataset.on = on ? '1' : '0'; await setFolderDrive(folder, { ...folder.drive, auto:on }); for (const nb of (await store.allNotebooks()).filter(x => !x.deleted && x.drive && x.drive.viaFolder === folder.id)) await setNbDrive(nb, folderLink(folder)); } }, [ el('span', { text:'Tự động sao lưu khi có thay đổi' }), sw ]);
     const nowBtn = el('button', { class:'btn btn-primary', type:'button', text:'Sao lưu cả thư mục ngay' });
     nowBtn.onclick = () => runAll(nowBtn);
-    say('Mỗi sổ là một tệp trong thư mục này, mỗi ngày giữ một bản, tối đa ' + KEEP_BACKUPS + ' bản mỗi sổ.');
+    say('Mỗi sổ là một file PDF trong thư mục này, mở bằng app nào cũng đọc được. MyNote vẫn lấy PDF đó về để viết tiếp được.');
     s.append(box, el('div', { class:'menu-list' }, [
       autoRow,
       el('button', { class:'menu-item', type:'button', text:'Đổi chỗ lưu', onclick:() => { close(); chooseFolderLocation(folder, () => openFolderDriveSheet(folder)); } }),
       el('button', { class:'menu-item danger', type:'button', text:'Thôi lưu thư mục này lên Drive', onclick:async () => { close(); await setFolderDrive(folder, null); await syncFolderDrive(); toast('Thư mục này chỉ còn lưu trên máy. Những gì đã có trên Drive vẫn còn nguyên.'); if (!ed.nb) renderLibrary(); } }),
     ]), status, el('div', { class:'sheet-actions' }, [ el('button', { class:'btn btn-ghost', type:'button', text:'Đóng', onclick:close }), nowBtn ]));
   });
+}
+async function readBackupFile(email, f) {
+  if (f.mimeType !== 'application/pdf') return JSON.parse(await gDownloadText(email, f.id, true));
+  const bytes = await (await gfetch(email, GAPI + '/files/' + encodeURIComponent(f.id) + '?alt=media&supportsAllDrives=true', {}, true)).arrayBuffer();
+  const doc = await openPdfJs(bytes);
+  try {
+    const att = await doc.getAttachments();
+    const a = att && Object.values(att).find(x => x && x.filename === BACKUP_ATTACH);
+    if (!a) throw { code:'bad_backup' };
+    return JSON.parse(new TextDecoder().decode(a.content));
+  } finally { try { doc.destroy(); } catch {} }
 }
 function openRestoreSheet() {
   openSheet((s, close) => {
@@ -2502,16 +2513,16 @@ function openRestoreSheet() {
       if (!email) { say('Thêm một tài khoản Google ở trên trước nha.'); return; }
       say('Đang tìm các bản sao lưu…');
       try {
-        const files = await gList(email, `(properties has { key='mynote' and value='backup' } or name contains 'sao lưu') and mimeType = 'application/json' and trashed = false`, { orderBy:'modifiedTime desc', pageSize:'100' }, true, 100);
+        const files = await gList(email, `((properties has { key='mynote' and value='backup' } and (mimeType = 'application/pdf' or mimeType = 'application/json')) or (name contains 'sao lưu' and mimeType = 'application/json')) and trashed = false`, { orderBy:'modifiedTime desc', pageSize:'100' }, true, 100);
         if (my !== seq) return;
         say(files.length ? 'Chọn bản muốn lấy về (mới nhất ở trên):' : 'Chưa thấy bản sao lưu MyNote nào trong Drive của tài khoản này.');
-        for (const f of files) list.append(el('button', { class:'bk-item', type:'button', onclick:() => restoreFile(f) }, [ el('div', {}, [ el('b', { text:String(f.name || '').replace(/^MyNote - /, '').replace(/\.json$/, '') }), el('br'), el('span', { text:[f.modifiedTime ? new Date(f.modifiedTime).toLocaleString('vi-VN') : '', f.size ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : ''].filter(Boolean).join(' · ') }) ]), el('span', { text:'Lấy về' }) ]));
+        for (const f of files) list.append(el('button', { class:'bk-item', type:'button', onclick:() => restoreFile(f) }, [ el('div', {}, [ el('b', { text:String(f.name || '').replace(/^MyNote - /, '').replace(/\.(json|pdf)$/, '') }), el('br'), el('span', { text:[f.modifiedTime ? new Date(f.modifiedTime).toLocaleString('vi-VN') : '', f.size ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : ''].filter(Boolean).join(' · ') }) ]), el('span', { text:'Lấy về' }) ]));
       } catch (e) { if (my === seq) say(gErrText(e), true); }
     }
     function restoreFile(f) {
       confirmSheet('Lấy bản này về máy?', 'Sổ trong bản sao lưu này sẽ thay cho sổ cùng tên đang có trên máy (nếu có). Muốn chắc ăn thì sao lưu sổ hiện tại trước.', 'Lấy về', async () => {
         say('Đang tải bản sao lưu…');
-        try { const r = await applyBackup(JSON.parse(await gDownloadText(email, f.id, true))); say(`Xong: đã lấy về ${r.nbN} sổ, ${r.pgN} trang.`); renderLibrary(); }
+        try { const r = await applyBackup(await readBackupFile(email, f)); say(`Xong: đã lấy về ${r.nbN} sổ, ${r.pgN} trang.`); renderLibrary(); }
         catch (e) { say(e instanceof SyntaxError ? gErrText({ code:'bad_backup' }) : gErrText(e), true); }
       });
     }
@@ -2569,18 +2580,12 @@ function stamp(d = new Date()) { const z = n => String(n).padStart(2, '0'); retu
 async function exportPdfToDrive(nb) {
   nb = (await store.allNotebooks()).find(n => n.id === nb.id) || nb;
   if (!nb.drive || !nb.drive.folder) { toast('Chọn chỗ lưu trên Drive cho sổ này trước nha.'); chooseLocation(nb, () => exportPdfToDrive(nb)); return; }
-  const d = nb.drive, st = dstate(nb.id);
   try {
-    await getToken(d.email, true); // sign in first, while the tap still counts
+    await getToken(nb.drive.email, true); // sign in first, while the tap still counts
     toast('Đang tạo PDF cho “' + nb.title + '”…');
-    const blob = await buildNotebookPdf(nb);
-    toast('Đang gửi PDF lên Google Drive…');
-    const name = pdfName(nb);
-    let f = null;
-    if (st.pdfId) { try { f = await gUpload(d.email, { id:st.pdfId, name, mime:'application/pdf', body:blob }, true); } catch (e) { if (e.status !== 404) throw e; } }
-    if (!f) f = await gUpload(d.email, { name, mime:'application/pdf', parent:d.folder, props:{ mynote:'pdf', mynoteNb:nb.id }, body:blob }, true);
-    st.pdfId = f.id; saveDstate();
-    toast('Đã lưu “' + name + '” vào ' + locText(d) + '. Lần sau xuất lại sẽ cập nhật đúng tệp này.');
+    await backupNotebook(nb, true);
+    toast('Đã lưu “' + pdfName(nb) + '” vào ' + locText(nb.drive) + '.');
+    if (!ed.nb) renderLibrary();
   } catch (e) { toast(gErrText(e)); }
 }
 /* ---------------- PDF: open a PDF, write on it, save it back as a real PDF ----------------
@@ -2771,7 +2776,7 @@ function renderLayer(pg, W, ink) {
   return cv;
 }
 const canvasBytes = (cv, type, q) => new Promise((res, rej) => cv.toBlob(b => b ? b.arrayBuffer().then(a => res(new Uint8Array(a)), rej) : rej(new Error('toBlob')), type, q));
-async function buildNotebookPdf(nb, onStep) {
+async function buildNotebookPdf(nb, onStep, attach) {
   const L = await loadPdfLib(), out = await L.PDFDocument.create();
   out.setTitle(nb.title); out.setCreator('MyNote'); out.setProducer('MyNote');
   const pages = [];
@@ -2817,6 +2822,7 @@ async function buildNotebookPdf(nb, onStep) {
     p.drawImage(await out.embedJpg(await canvasBytes(cv, 'image/jpeg', 0.88)), { x:0, y:0, width:pw, height:ph });
   }
   if (!pages.length) out.addPage([595.28, 841.89]);
+  if (attach) await out.attach(attach.bytes, attach.name, { mimeType:'application/json', description:'MyNote: dữ liệu để mở lại và viết tiếp sổ này' });
   return new Blob([await out.save()], { type:'application/pdf' });
 }
 // Drive backups carry the original PDFs too, so a restored notebook still has its PDF pages
@@ -2863,7 +2869,7 @@ async function savePdfToDevice(nb) {
   finally { pdfBusy = false; }
 }
 
-setInterval(runAutoBackups, 4 * 60e3);
+setInterval(runAutoBackups, 10 * 60e3);
 window.addEventListener('online', () => runAutoBackups());
 
 $('#newBtn').onclick = () => openCreate();
