@@ -1129,7 +1129,7 @@ stage.addEventListener('pointerdown', e => {
   if (e.target.closest('.sel-bar')) return;
   if (e.pointerType === 'mouse' && e.button !== 0) { if (e.button === 1) { e.preventDefault(); gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; stage.setPointerCapture(e.pointerId); } return; }
   const sr = stage.getBoundingClientRect();
-  if (e.pointerType === 'pen' && !ed.penSeen) { ed.penSeen = true; if (ed.fingerDraw) { ed.fingerDraw = false; savePrefs(); toast('Đã nhận bút cảm ứng. Giờ ngón tay dùng để cuộn và phóng to, bút để viết.'); } }
+  if (e.pointerType === 'pen' && !ed.penSeen) { ed.penSeen = true; if (ed.fingerDraw) { ed.fingerDraw = false; savePrefs(); toast('Đã nhận bút cảm ứng. Giờ bút để viết, ngón tay không vẽ nữa. Dùng hai ngón để kéo và phóng to trang.'); } }
   if (e.pointerType === 'touch') {
     gesture.touches.set(e.pointerId, { x:e.clientX - sr.left, y:e.clientY - sr.top });
     if (gesture.touches.size === 2) {
@@ -1142,7 +1142,10 @@ stage.addEventListener('pointerdown', e => {
     if (gesture.touches.size > 2) return;
     if (gesture.drawing || gesture.erase || gesture.lasso || gesture.sel) return; // pen is writing: ignore palm
     if (ed.tool === 'lasso' && sel && selHit(e)) { try { stage.setPointerCapture(e.pointerId); } catch {} beginSelDrag(e, selHit(e)); gesture.mode = 'draw'; return; }
-    if (fingerPans() || ed.tool === 'text') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY, sx:e.clientX, sy:e.clientY, t:performance.now() }; if (ed.tool === 'text') gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY }; return; }
+    // one finger never moves the page (only two fingers pan/zoom), so a stray finger or palm can't shove it around
+    if (ed.tool === 'hand') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; return; }
+    if (ed.tool === 'text') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY, still:true }; gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY }; return; }
+    if (!ed.fingerDraw) return;
   }
   if (ed.tool === 'hand') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; stage.setPointerCapture(e.pointerId); return; }
   if (ed.tool === 'text') { gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY }; gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; return; }
@@ -1171,7 +1174,7 @@ stage.addEventListener('pointermove', e => {
   if (gesture.sel && gesture.sel.id === e.pointerId) { moveSelDrag(e); return; }
   if (gesture.erase && gesture.erase.id === e.pointerId) { const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; for (const ev of (evs.length ? evs : [e])) eraseAt(toPage(ev)); showRing(e, true); return; }
   if (gesture.mode === 'pan' && gesture.pan && gesture.pan.id === e.pointerId) {
-    const dx = e.clientX - gesture.pan.x, dy = e.clientY - gesture.pan.y; gesture.pan.x = e.clientX; gesture.pan.y = e.clientY;
+    const dx = gesture.pan.still ? 0 : e.clientX - gesture.pan.x, dy = gesture.pan.still ? 0 : e.clientY - gesture.pan.y; gesture.pan.x = e.clientX; gesture.pan.y = e.clientY;
     if (gesture.tap && Math.hypot(e.clientX - gesture.tap.x, e.clientY - gesture.tap.y) > 8) gesture.tap = null;
     ed.tx += dx; ed.ty += dy; clampView(); applyTransform(); return;
   }
@@ -1188,7 +1191,7 @@ function pointerEnd(e) {
       const g = gesture.pinch; gesture.mode = null; gesture.pinch = null;
       if (g && performance.now() - g.t < 260 && g.moved < 12) { undo(); toast('Hoàn tác'); }
       else scheduleRez();
-      if (gesture.touches.size === 1) { const [id, t] = [...gesture.touches.entries()][0]; const r = stage.getBoundingClientRect(); gesture.mode = 'pan'; gesture.pan = { id, x:t.x + r.left, y:t.y + r.top }; }
+      if (gesture.touches.size === 1 && ed.tool === 'hand') { const [id, t] = [...gesture.touches.entries()][0]; const r = stage.getBoundingClientRect(); gesture.mode = 'pan'; gesture.pan = { id, x:t.x + r.left, y:t.y + r.top }; }
     }
     return;
   }
@@ -1795,7 +1798,7 @@ $('#moreBtn').onclick = () => openSheet((s, close) => {
   s.append(el('h2', { text:'Tuỳ chọn' }));
   s.append(el('div', { class:'menu-list' }, [
     el('button', { class:'menu-item', type:'button', onclick:() => { ed.fingerDraw = !ed.fingerDraw; sw.dataset.on = ed.fingerDraw ? '1' : '0'; savePrefs(); } }, [ el('span', { text:'Viết bằng ngón tay' }), sw ]),
-    el('p', { style:'font-size:13px;padding:0 10px 8px', text:'Tắt khi dùng bút cảm ứng: ngón tay sẽ chỉ để cuộn và phóng to, tránh lòng bàn tay vẽ bậy. Hai ngón chạm nhẹ một cái để hoàn tác.' }),
+    el('p', { style:'font-size:13px;padding:0 10px 8px', text:'Tắt khi dùng bút cảm ứng: ngón tay sẽ không vẽ, tránh lòng bàn tay vẽ bậy. Lúc nào cũng dùng hai ngón để kéo và phóng to trang, một ngón không làm trang chạy. Hai ngón chạm nhẹ một cái để hoàn tác.' }),
     el('button', { class:'menu-item', type:'button', text:'Vừa khung trang', onclick:() => { close(); fitPage(); } }),
     el('button', { class:'menu-item', type:'button', text:'Lưu lên Google Drive', onclick:() => { close(); openNbDriveSheet(ed.nb); } }),
     el('button', { class:'menu-item', type:'button', text:'Xuất sổ này ra PDF lên Google Drive', onclick:async () => { close(); await flushSave(); exportPdfToDrive(ed.nb); } }),
