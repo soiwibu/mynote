@@ -2234,7 +2234,7 @@ async function backupNotebook(nb, interactive) {
   let f = null;
   if (st.pdfId) { try { f = await gUpload(d.email, { id:st.pdfId, name, mime:'application/pdf', body:blob, props }, interactive); } catch (e) { if (e.status !== 404) throw e; } }
   if (!f) f = await gUpload(d.email, { name, mime:'application/pdf', parent:d.folder, props, body:blob }, interactive);
-  Object.assign(st, { pdfId:f.id, lastBackup:now(), err:'', fmt:'pdf2' }); delete st.lastId; delete st.lastDay; saveDstate();
+  Object.assign(st, { pdfId:f.id, lastBackup:now(), err:'', fmt:'pdf3' }); delete st.lastId; delete st.lastDay; saveDstate();
   pruneBackups(nb, f.id).catch(e => console.warn('prune', e));
   return f;
 }
@@ -2251,7 +2251,7 @@ async function runAutoBackups() {
   autoBusy = true;
   try {
     await syncFolderDrive(false).catch(e => console.warn('folder sync', e));
-    const nbs = (await store.allNotebooks()).filter(n => !n.deleted && n.drive && n.drive.auto !== false && n.drive.folder && hasAccount(n.drive.email) && ((n.upd || 0) > (dstate(n.id).lastBackup || 0) || dstate(n.id).fmt !== 'pdf2'));
+    const nbs = (await store.allNotebooks()).filter(n => !n.deleted && n.drive && n.drive.auto !== false && n.drive.folder && hasAccount(n.drive.email) && ((n.upd || 0) > (dstate(n.id).lastBackup || 0) || dstate(n.id).fmt !== 'pdf3'));
     for (const nb of nbs) {
       if (gacc.needLogin.has(nb.drive.email)) continue;
       try { await backupNotebook(nb, false); }
