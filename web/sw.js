@@ -10,8 +10,14 @@ self.addEventListener('fetch', e => {
   if (o !== self.location.origin && !OK_HOSTS.includes(o)) return;
   // our own files always ask the server whether there is a newer version (skips GitHub's 10-minute browser cache)
   const net = o === self.location.origin ? fetch(r.url, { cache:'no-cache', credentials:'same-origin', redirect: r.mode === 'navigate' ? 'manual' : 'follow' }) : fetch(r);
-  e.respondWith(net.then(res => {
+  const fresh = net.then(res => {
     if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(CACHE).then(c => c.put(r, copy)); }
     return res;
-  }).catch(() => caches.match(r).then(m => m || (r.mode === 'navigate' ? caches.match('./index.html') : undefined))));
+  });
+  const cached = () => caches.match(r).then(m => m || (r.mode === 'navigate' ? caches.match('./index.html') : undefined));
+  // on a slow or flaky connection, don't keep the app waiting: after 2.5 s open the saved copy (the new one still lands in
+  // the cache and shows next time). With a normal connection the newest version still opens right away, as before.
+  const slow = new Promise(res => setTimeout(res, 2500)).then(() => cached().then(m => m || fresh));
+  e.waitUntil(fresh.then(() => new Promise(r => setTimeout(r, 300))).catch(() => {}));
+  e.respondWith(Promise.race([fresh.catch(() => cached().then(m => m || Promise.reject(new Error('offline')))), slow]));
 });
