@@ -2776,6 +2776,39 @@ function renderLayer(pg, W, ink) {
   return cv;
 }
 const canvasBytes = (cv, type, q) => new Promise((res, rej) => cv.toBlob(b => b ? b.arrayBuffer().then(a => res(new Uint8Array(a)), rej) : rej(new Error('toBlob')), type, q));
+// Ink as real PDF vector paths (sharp at any zoom, small files). Page units (0..PAGE_W) map to PDF points through `scale`,
+// with (x, y) the page's top-left corner in PDF space; pdf-lib's drawSvgPath flips y for us.
+function pdfColor(L, c) {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(c || '').trim());
+  if (!m) return L.rgb(0.1, 0.1, 0.12);
+  let h = m[1]; if (h.length === 3) h = h.replace(/./g, ch => ch + ch);
+  return L.rgb(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255);
+}
+function drawInkVector(L, page, pg, at) {
+  const f = v => Math.round(v * 100) / 100, cap = L.LineCapStyle.Round;
+  for (const st of pg.strokes) {
+    const p = st.p, n = p.length / 3, color = pdfColor(L, st.c);
+    if (!n) continue;
+    if (st.t === 'hl') {
+      let d = `M ${f(p[0])} ${f(p[1])}`;
+      if (n === 1) d += ` L ${f(p[0] + 0.1)} ${f(p[1])}`;
+      for (let i = 1; i < n - 1; i++) { const x = p[i*3], y = p[i*3+1]; d += ` Q ${f(x)} ${f(y)} ${f((x + p[(i+1)*3]) / 2)} ${f((y + p[(i+1)*3+1]) / 2)}`; }
+      if (n > 1) d += ` L ${f(p[(n-1)*3])} ${f(p[(n-1)*3+1])}`;
+      page.drawSvgPath(d, { x:at.x, y:at.y, scale:at.scale, borderColor:color, borderWidth:st.w, borderOpacity:0.55, borderLineCap:cap, blendMode:L.BlendMode.Multiply });
+      continue;
+    }
+    if (n === 1) { page.drawCircle({ x:at.x + p[0] * at.scale, y:at.y - p[1] * at.scale, size:penWidth(st.w, p[2]) / 2 * at.scale, color }); continue; }
+    // the pen's width follows pressure: group the curve pieces by (rounded) width, one path per width
+    const groups = new Map();
+    for (let i = 1; i < n; i++) {
+      const x0 = p[(i-1)*3], y0 = p[(i-1)*3+1], x1 = p[i*3], y1 = p[i*3+1];
+      const ax = i === 1 ? x0 : (p[(i-2)*3] + x0) / 2, ay = i === 1 ? y0 : (p[(i-2)*3+1] + y0) / 2;
+      const w = Math.max(0.3, Math.round(penWidth(st.w, p[(i-1)*3+2]) * 4) / 4);
+      groups.set(w, (groups.get(w) || '') + ` M ${f(ax)} ${f(ay)} Q ${f(x0)} ${f(y0)} ${f((x0 + x1) / 2)} ${f((y0 + y1) / 2)}`);
+    }
+    for (const [w, d] of groups) page.drawSvgPath(d.trim(), { x:at.x, y:at.y, scale:at.scale, borderColor:color, borderWidth:w, borderLineCap:cap });
+  }
+}
 async function buildNotebookPdf(nb, onStep, attach) {
   const L = await loadPdfLib(), out = await L.PDFDocument.create();
   out.setTitle(nb.title); out.setCreator('MyNote'); out.setProducer('MyNote');
@@ -2807,11 +2840,26 @@ async function buildNotebookPdf(nb, onStep, attach) {
       const W = Math.min(2400, Math.max(1600, Math.round(dw * 2.5)));
       const put = async (cv, mode) => { const img = await out.embedPng(await canvasBytes(cv, 'image/png')); page.drawImage(img, { x:at.x, y:at.y, width:dw, height:dh, rotate:L.degrees(rot), blendMode:mode }); };
       if ((pg.images && pg.images.length) || pg.texts.some(t => String(t.txt).trim())) await put(renderLayer(pg, W, false), L.BlendMode.Normal);
-      if (pg.strokes.length) await put(renderLayer(pg, W, true), L.BlendMode.Multiply);
+      if (pg.strokes.length) { if (rot === 0) drawInkVector(L, page, pg, { x:cb.x, y:cb.y + cb.height, scale:dw / PAGE_W }); else await put(renderLayer(pg, W, true), L.BlendMode.Multiply); }
       continue;
     }
-    // a normal notebook page (or a PDF page whose original could not be copied): the whole page as a picture
-    const W = 1240, cv = renderPageForExport(pg, nb, W);
+    if (!pg.bg) {
+      // a normal notebook page: paper and pictures as a sharp image, typed text as a crisp layer, handwriting as vectors
+      const pw = 595.28, ph = pw * pgH(pg) / PAGE_W, p = out.addPage([pw, ph]), W = 1654, k = W / PAGE_W;
+      const base = document.createElement('canvas'); base.width = W; base.height = Math.round(pgH(pg) * k);
+      const bc = base.getContext('2d'); drawPaper(bc, pg.paper || nb.paper, nb.pc, k, pgH(pg)); bc.setTransform(k, 0, 0, k, 0, 0); drawImages(bc, pg);
+      p.drawImage(await out.embedJpg(await canvasBytes(base, 'image/jpeg', 0.92)), { x:0, y:0, width:pw, height:ph });
+      if (pg.texts.some(t => String(t.txt).trim())) {
+        const tl = document.createElement('canvas'); tl.width = 2480; tl.height = Math.round(pgH(pg) * 2480 / PAGE_W);
+        const tc = tl.getContext('2d'), tk = 2480 / PAGE_W; tc.setTransform(tk, 0, 0, tk, 0, 0);
+        for (const t of pg.texts) { tc.fillStyle = t.c; tc.font = `${t.s}px ${getComputedStyle(document.body).fontFamily}`; String(t.txt).split('\n').forEach((ln, i) => tc.fillText(ln, t.x + 6, t.y + 4 + t.s * (1.05 + i * 1.35))); }
+        p.drawImage(await out.embedPng(await canvasBytes(tl, 'image/png')), { x:0, y:0, width:pw, height:ph });
+      }
+      drawInkVector(L, p, pg, { x:0, y:ph, scale:pw / PAGE_W });
+      continue;
+    }
+    // a PDF page whose original could not be copied: the whole page as a picture
+    const W = 1654, cv = renderPageForExport(pg, nb, W);
     if (pg.bg) {
       const k = W / PAGE_W, c = cv.getContext('2d'), base = await renderPdfPage(pg.bg, W).catch(() => null);
       c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
@@ -2819,7 +2867,7 @@ async function buildNotebookPdf(nb, onStep, attach) {
       c.drawImage(renderLayer(pg, W, false), 0, 0); c.globalCompositeOperation = 'multiply'; c.drawImage(renderLayer(pg, W, true), 0, 0); c.globalCompositeOperation = 'source-over'; void k;
     }
     const pw = 595.28, ph = pw * pgH(pg) / PAGE_W, p = out.addPage([pw, ph]);
-    p.drawImage(await out.embedJpg(await canvasBytes(cv, 'image/jpeg', 0.88)), { x:0, y:0, width:pw, height:ph });
+    p.drawImage(await out.embedJpg(await canvasBytes(cv, 'image/jpeg', 0.92)), { x:0, y:0, width:pw, height:ph });
   }
   if (!pages.length) out.addPage([595.28, 841.89]);
   if (attach) await out.attach(attach.bytes, attach.name, { mimeType:'application/json', description:'MyNote: dữ liệu để mở lại và viết tiếp sổ này' });
