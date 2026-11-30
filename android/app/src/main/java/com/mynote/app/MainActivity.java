@@ -251,6 +251,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        UpdateChecker.onResume(this);
+    }
+
+    @Override
     protected void onPause() {
         web.evaluateJavascript("window.__mynoteFlush && window.__mynoteFlush()", null);
         super.onPause();

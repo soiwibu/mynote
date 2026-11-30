@@ -2,31 +2,42 @@ package com.mynote.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.DownloadManager;
+import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Environment;
+import android.provider.Settings;
+import android.widget.ProgressBar;
 import android.widget.Toast;
 
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
-/* Checks GitHub for a newer MyNote app shell. If there is one, offers to download it and opens
-   Android's installer. The notes themselves never need this: the app loads the web version, which
-   updates on its own. Only changes to the Android shell (new permissions etc.) need a new APK. */
+/* Checks GitHub for a newer MyNote app shell. If there is one, offers to update: the app downloads
+   the APK itself (with a progress bar) and hands it to Android's package installer. The notes never
+   need this: the app loads the web version, which updates on its own. */
 final class UpdateChecker {
     static final String API = "https://api.github.com/repos/soiwibu/mynote/releases/latest";
     static final String APK = "https://github.com/soiwibu/mynote/releases/latest/download/MyNote.apk";
+    static final String ACTION_DONE = "com.mynote.app.INSTALL_DONE";
+
+    /* set when the person was sent to the "install unknown apps" screen; MainActivity.onResume continues */
+    static boolean waitingForPermission;
+    static File pendingApk;
 
     static void check(Activity a) {
         new Thread(() -> {
@@ -58,39 +69,117 @@ final class UpdateChecker {
         if (a.isFinishing()) return;
         new AlertDialog.Builder(a)
             .setTitle("Có bản MyNote mới")
-            .setMessage("Bản này cập nhật phần ứng dụng trên điện thoại. Ghi chú của ông vẫn giữ nguyên. Bấm Cập nhật, tải xong thì bấm Cài đặt.")
+            .setMessage("Bản này cập nhật phần ứng dụng trên điện thoại. Ghi chú của ông vẫn giữ nguyên. Bấm Cập nhật, tải xong thì bấm Cập nhật/Cài đặt lần nữa trên màn hình của Android.")
             .setPositiveButton("Cập nhật", (d, w) -> download(a))
             .setNegativeButton("Để sau", (d, w) -> a.getSharedPreferences("update", Context.MODE_PRIVATE).edit().putLong("skipped", latest).putLong("skippedAt", System.currentTimeMillis()).apply())
             .show();
     }
 
+    /* downloads the APK into the app's cache, following GitHub's redirects, with a progress dialog */
     static void download(Activity a) {
-        try {
-            DownloadManager dm = (DownloadManager) a.getSystemService(Context.DOWNLOAD_SERVICE);
-            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(APK));
-            r.setTitle("MyNote"); r.setDescription("Đang tải bản cập nhật");
-            r.setMimeType("application/vnd.android.package-archive");
-            r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            r.setDestinationInExternalFilesDir(a, Environment.DIRECTORY_DOWNLOADS, "MyNote-" + System.currentTimeMillis() + ".apk");
-            long id = dm.enqueue(r);
-            Toast.makeText(a, "Đang tải bản cập nhật…", Toast.LENGTH_SHORT).show();
-            BroadcastReceiver done = new BroadcastReceiver() {
-                @Override
-                public void onReceive(Context ctx, Intent i) {
-                    if (i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != id) return;
-                    try { a.unregisterReceiver(this); } catch (Exception ignored) { }
-                    Uri apk = dm.getUriForDownloadedFile(id);
-                    if (apk == null) { openInBrowser(a); return; }
-                    Intent inst = new Intent(Intent.ACTION_VIEW);
-                    inst.setDataAndType(apk, "application/vnd.android.package-archive");
-                    inst.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                    try { a.startActivity(inst); } catch (Exception e) { openInBrowser(a); }
+        ProgressBar bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setIndeterminate(true); bar.setMax(100);
+        int pad = (int) (20 * a.getResources().getDisplayMetrics().density);
+        bar.setPadding(pad, pad, pad, pad);
+        AlertDialog dlg = new AlertDialog.Builder(a).setTitle("Đang tải bản cập nhật…").setView(bar).setCancelable(false).show();
+        new Thread(() -> {
+            File f = new File(a.getCacheDir(), "MyNote-update.apk");
+            String err = null;
+            try {
+                String url = APK; HttpURLConnection c = null;
+                for (int hop = 0; hop < 6; hop++) {
+                    c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setInstanceFollowRedirects(false);
+                    c.setConnectTimeout(15000); c.setReadTimeout(30000);
+                    int code = c.getResponseCode();
+                    if (code >= 300 && code < 400 && c.getHeaderField("Location") != null) { url = new URL(new URL(url), c.getHeaderField("Location")).toString(); c.disconnect(); continue; }
+                    if (code != 200) throw new Exception("HTTP " + code);
+                    break;
                 }
-            };
-            IntentFilter f = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
-            if (Build.VERSION.SDK_INT >= 33) a.registerReceiver(done, f, Context.RECEIVER_EXPORTED);
-            else a.registerReceiver(done, f);
-        } catch (Exception e) { openInBrowser(a); }
+                long total = c.getContentLengthLong(), got = 0;
+                try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(f)) {
+                    byte[] buf = new byte[65536]; int n; int last = -1;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n); got += n;
+                        if (total > 0) { int pct = (int) (got * 100 / total); if (pct != last) { last = pct; a.runOnUiThread(() -> { bar.setIndeterminate(false); bar.setProgress(pct); }); } }
+                    }
+                }
+                if (got < 100000) throw new Exception("file too small");
+            } catch (Exception e) { err = String.valueOf(e.getMessage()); }
+            final String fErr = err;
+            a.runOnUiThread(() -> {
+                try { dlg.dismiss(); } catch (Exception ignored) { }
+                if (fErr != null) { failed(a, "Không tải được bản cập nhật (" + fErr + "). Kiểm tra mạng rồi thử lại."); return; }
+                pendingApk = f; install(a);
+            });
+        }).start();
+    }
+
+    /* Android needs "install unknown apps" allowed for MyNote once; then the system installer takes over */
+    static void install(Activity a) {
+        File f = pendingApk; if (f == null || !f.exists()) return;
+        if (!a.getPackageManager().canRequestPackageInstalls()) {
+            waitingForPermission = true;
+            Toast.makeText(a, "Bật “Cho phép từ nguồn này” cho MyNote, rồi bấm quay lại.", Toast.LENGTH_LONG).show();
+            try { a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName()))); }
+            catch (Exception e) { waitingForPermission = false; failed(a, "Không mở được phần cài đặt quyền cài ứng dụng."); }
+            return;
+        }
+        try {
+            PackageInstaller pi = a.getPackageManager().getPackageInstaller();
+            PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            sp.setAppPackageName(a.getPackageName());
+            int sid = pi.createSession(sp);
+            try (PackageInstaller.Session s = pi.openSession(sid)) {
+                try (InputStream in = new FileInputStream(f); OutputStream out = s.openWrite("MyNote.apk", 0, f.length())) {
+                    byte[] buf = new byte[65536]; int n; while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    s.fsync(out);
+                }
+                listen(a);
+                int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+                Intent cb = new Intent(ACTION_DONE).setPackage(a.getPackageName());
+                s.commit(PendingIntent.getBroadcast(a, sid, cb, flags).getIntentSender());
+            }
+        } catch (Exception e) { failed(a, "Không cài được bản cập nhật (" + e.getMessage() + ")."); }
+    }
+
+    static void onResume(Activity a) {
+        if (!waitingForPermission) return;
+        waitingForPermission = false;
+        if (a.getPackageManager().canRequestPackageInstalls()) install(a);
+        else failed(a, "Chưa bật quyền cài ứng dụng cho MyNote nên chưa cập nhật được.");
+    }
+
+    private static BroadcastReceiver receiver;
+    static void listen(Activity a) {
+        if (receiver != null) return;
+        receiver = new BroadcastReceiver() {
+            @Override
+            @SuppressWarnings("deprecation")
+            public void onReceive(Context ctx, Intent i) {
+                int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+                if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                    Intent confirm = i.getParcelableExtra(Intent.EXTRA_INTENT);
+                    if (confirm != null) { confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); try { a.startActivity(confirm); } catch (Exception e) { failed(a, "Không mở được màn hình cài đặt."); } }
+                } else if (st != PackageInstaller.STATUS_SUCCESS && st != PackageInstaller.STATUS_FAILURE_ABORTED) {
+                    failed(a, "Android không cài được bản cập nhật: " + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+                }
+            }
+        };
+        IntentFilter f = new IntentFilter(ACTION_DONE);
+        if (Build.VERSION.SDK_INT >= 33) a.registerReceiver(receiver, f, Context.RECEIVER_NOT_EXPORTED);
+        else a.registerReceiver(receiver, f);
+    }
+
+    /* last resort: offer the download page in the browser */
+    static void failed(Activity a, String msg) {
+        if (a.isFinishing()) return;
+        new AlertDialog.Builder(a)
+            .setTitle("Chưa cập nhật được")
+            .setMessage(msg + "\n\nÔng có thể tải bản mới bằng trình duyệt rồi mở tệp MyNote.apk để cài.")
+            .setPositiveButton("Tải bằng trình duyệt", (d, w) -> openInBrowser(a))
+            .setNegativeButton("Đóng", null)
+            .show();
     }
 
     static void openInBrowser(Activity a) {
