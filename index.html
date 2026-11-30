@@ -164,6 +164,13 @@ svg{display:block}
 .stage{flex:1;min-height:0;position:relative;overflow:hidden;background:var(--desk);touch-action:none;user-select:none;-webkit-user-select:none}
 .page{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 2px 6px rgba(0,0,0,.12),0 18px 50px rgba(0,0,0,.16);border-radius:2px;overflow:hidden}
 .paper{position:absolute;inset:0}
+/* continuous pages: every page stacked in one document; the page being written on is the live .page, the rest are painted .sheet snapshots */
+.doc{position:absolute;left:0;top:0;width:1000px;height:0;transform-origin:0 0}
+.doc .page,.pgsheet{box-shadow:0 1px 3px rgba(0,0,0,.14),0 8px 22px rgba(0,0,0,.10)}
+.pgsheet{position:absolute;left:0;width:1000px;border-radius:2px;overflow:hidden;pointer-events:none}
+.pgsheet canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pull-add{position:absolute;transform:translate(-50%,-50%);padding:8px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap;pointer-events:none;box-shadow:var(--shadow)}
+.pull-add[data-ready="1"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
 .paper canvas.pdfbg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .page canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 .page canvas.ink{mix-blend-mode:multiply}
@@ -301,6 +308,7 @@ svg{display:block}
     </div>
     <div class="ed-body" id="edBody" data-dock="bottom">
     <div class="stage" id="stage">
+      <div class="doc" id="doc">
       <div class="page" id="page">
         <div class="paper" id="paper"></div>
         <div class="imgs" id="imgs"></div>
@@ -308,6 +316,8 @@ svg{display:block}
         <canvas class="ink" id="ink"></canvas>
         <canvas class="live" id="live"></canvas>
       </div>
+      </div>
+      <div class="pull-add" id="pullAdd" hidden></div>
       <div class="eraser-ring" id="ring"></div>
       <div class="zoom-badge" id="zoomBadge">100%</div>
     </div>
@@ -779,6 +789,7 @@ function hist() { const id = ed.page.id; if (!ed.history.has(id)) ed.history.set
 async function openNotebook(id) {
   const nb = (await store.allNotebooks()).find(n => n.id === id); if (!nb) return;
   if (!nb.pageIds.length) { const pg = { id:uid(), nb:nb.id, paper:nb.paper, strokes:[], texts:[], upd:now() }; nb.pageIds.push(pg.id); await store.putPage(pg); await store.putNotebook(nb); }
+  stopAnim(); clearSheets();
   ed.nb = nb; ed.history.clear();
   $('#libView').hidden = true; $('#edView').hidden = false; applyFloat();
   $('#edTitle').textContent = nb.title;
@@ -787,33 +798,44 @@ async function openNotebook(id) {
 }
 async function closeNotebook() {
   await flushSave();
+  stopAnim(); clearSheets();
   ed.nb = null; ed.page = null;
   $('#edView').hidden = true; $('#libView').hidden = false;
   renderLibrary(); runAutoBackups();
 }
+// scrolls to page i (its top near the top of the screen) and makes it the page being written on; fit=true also resets the zoom
 async function goPage(i, fit) {
   await flushSave();
-  if (i < 0 || i >= ed.nb.pageIds.length) return;
-  ed.idx = i;
-  let pg = await store.getPage(ed.nb.pageIds[i]);
-  if (!pg) { pg = { id:ed.nb.pageIds[i], nb:ed.nb.id, paper:ed.nb.paper, strokes:[], texts:[], upd:now() }; await store.putPage(pg); }
-  for (const s of pg.strokes) if (!s.bb) s.bb = bbox(s.p, s.w);
-  if (!Array.isArray(pg.images)) pg.images = [];
+  if (!ed.nb || i < 0 || i >= ed.nb.pageIds.length) return;
+  await syncLayout();
+  stopAnim(); showPage(i);
+  if (fit === true) fitPage(); else { ed.ty = 12; clampView(); applyTransform(); resizeCanvases(); }
+}
+// makes page i the live (editable) page without moving the view
+function showPage(i) {
+  const pg = lay.pages[i]; if (!pg) return;
+  if (document.activeElement && document.activeElement.isContentEditable) document.activeElement.blur();
+  const prev = ed.page, oy = docOy();
   clearSel();
-  ed.page = pg;
+  ed.idx = i; ed.page = pg; ed.ty = oy + lay.tops[i] * ed.s;
   if (ed.nb.lastIdx !== i) { ed.nb.lastIdx = i; store.putNotebook(ed.nb); }
   paperEl.style.cssText = pg.bg ? 'background:#fff' : paperCSS(pg.paper || ed.nb.paper, ed.nb.pc);
   pdfC.hidden = !pg.bg; if (!pg.bg) { pdfC.width = pdfC.height = 0; pdfC._key = ''; }
   renderTexts(); renderImages();
-  if (fit !== false) fitPage(); else { resizeCanvases(); }
-  redrawInk(); updateChrome();
+  applyTransform(); resizeCanvases(); redrawInk(); updateChrome();
+  if (prev && prev !== pg) { const sh = lay.sheets.get(prev.id); if (sh) paintSheet(sh); }
 }
-function updateChrome() {
-  const n = ed.nb.pageIds.length, i = ed.idx;
+function curView() { const n = ed.nb.pageIds.length, v = lay.view >= 0 ? lay.view : ed.idx; return Math.max(0, Math.min(n - 1, v)); }
+function updatePager() {
+  if (!ed.nb) return;
+  const n = ed.nb.pageIds.length, i = curView();
   $('#pageNum').textContent = `${i + 1}/${n}`;
   $('#prevBtn').disabled = i === 0;
   const nx = $('#nextBtn'); const last = i === n - 1;
-  nx.innerHTML = last ? ICON_PLUS : ICON_NEXT; nx.setAttribute('aria-label', last ? 'Thêm trang mới' : 'Trang sau');
+  if (nx._last !== last) { nx._last = last; nx.innerHTML = last ? ICON_PLUS : ICON_NEXT; nx.setAttribute('aria-label', last ? 'Thêm trang mới' : 'Trang sau'); }
+}
+function updateChrome() {
+  updatePager();
   const h = ed.page ? hist() : { undo:[], redo:[] };
   $('#undoBtn').disabled = !h.undo.length; $('#redoBtn').disabled = !h.redo.length;
 }
@@ -838,16 +860,168 @@ function fitPage() {
   const { w, h } = stageSize();
   const PAGE_H = curH(), s = Math.min((w - 24) / PAGE_W, w > 700 ? (h - 32) / PAGE_H * 1.25 : 9, 1.6);
   ed.s = s; ed.tx = (w - PAGE_W * s) / 2; ed.ty = 12;
-  if (w > 700 && PAGE_H * s < h - 24) ed.ty = (h - PAGE_H * s) / 2;
   ed.fitS = s; lastW = w;
-  applyTransform(); resizeCanvases();
+  clampView(); applyTransform(); resizeCanvases(); refreshSheetRes();
 }
-function clampView() {
-  const { w, h } = stageSize(); const pw = PAGE_W * ed.s, ph = curH() * ed.s, m = 60;
+/* ed.tx/ed.ty is where the live page sits on screen; the whole document starts at docOy(). pull=true lets the view go past the last page (pull up to add a page) */
+function clampView(pull) {
+  const { w, h } = stageSize(); const pw = PAGE_W * ed.s, m = 60;
   if (pw <= w) ed.tx = Math.min(Math.max(ed.tx, Math.min(12, (w - pw)/2)), Math.max(w - pw - 12, (w - pw)/2)); else ed.tx = Math.min(m, Math.max(w - pw - m, ed.tx));
-  if (ph <= h) ed.ty = Math.min(Math.max(ed.ty, 0), h - ph); else ed.ty = Math.min(m, Math.max(h - ph - m, ed.ty));
+  const top = (lay.tops[ed.idx] || 0) * ed.s, H = (lay.H || curH()) * ed.s;
+  const maxOy = 12, minOy = Math.min(maxOy, h - H - 12);
+  const oy = Math.min(maxOy, Math.max(pull ? minOy - PULL_MAX : minOy, ed.ty - top));
+  lay.pull = Math.max(0, minOy - oy);
+  ed.ty = oy + top;
 }
-function applyTransform() { pageEl.style.width = PAGE_W + 'px'; pageEl.style.height = curH() + 'px'; pageEl.style.transform = `translate(${ed.tx}px,${ed.ty}px) scale(${ed.s})`; placeSelUI(); }
+function applyTransform() {
+  const top = lay.tops[ed.idx] || 0;
+  pageEl.style.width = PAGE_W + 'px'; pageEl.style.height = curH() + 'px'; pageEl.style.top = top + 'px';
+  docEl.style.transform = `translate(${ed.tx}px,${ed.ty - top * ed.s}px) scale(${ed.s})`;
+  placeSelUI(); queueSheets(); placePull();
+}
+/* ---------------- Continuous pages ----------------
+   All pages sit in one long column (#doc). Only the live page (#page) is editable; the other pages near the screen are
+   painted once into .sheet canvases and dropped again when they scroll far away, so long notebooks stay light.
+   Putting the pen on another page makes that page live. Pulling past the last page adds a new one. */
+const docEl = $('#doc'), pullEl = $('#pullAdd');
+const GAP = 28, PULL_MAX = 170, PULL_ADD = 100;
+const lay = { ids:[], pages:[], tops:[], H:0, sheets:new Map(), view:-1, pull:0 };
+const docOy = () => ed.ty - (lay.tops[ed.idx] || 0) * ed.s;
+let layP = Promise.resolve();
+function syncLayout() { return (layP = layP.then(doSyncLayout, doSyncLayout)); }
+async function doSyncLayout() {
+  if (!ed.nb) return;
+  const nb = ed.nb, ids = nb.pageIds.slice();
+  if (ids.length !== lay.ids.length || ids.some((id, i) => id !== lay.ids[i])) {
+    const pages = [];
+    for (const id of ids) {
+      let pg = await store.getPage(id);
+      if (!pg) { pg = { id, nb:nb.id, paper:nb.paper, strokes:[], texts:[], images:[], upd:now() }; await store.putPage(pg); }
+      for (const s of pg.strokes) if (!s.bb) s.bb = bbox(s.p, s.w);
+      if (!Array.isArray(pg.images)) pg.images = [];
+      if (!Array.isArray(pg.texts)) pg.texts = [];
+      pages.push(pg);
+    }
+    if (ed.nb !== nb) return;
+    lay.ids = ids; lay.pages = pages;
+  }
+  let y = 0; lay.tops = lay.pages.map(pg => { const t = y; y += pgH(pg) + GAP; return t; }); lay.H = Math.max(0, y - GAP);
+  const live = new Set(lay.ids);
+  for (const [id, sh] of [...lay.sheets]) { if (!live.has(id)) dropSheet(id); else sh.paperKey = null; }
+  lay.view = -1; queueSheets();
+}
+async function relayout() { if (!ed.nb) return; await syncLayout(); clampView(); applyTransform(); updateChrome(); }
+function dropSheet(id) { const sh = lay.sheets.get(id); if (!sh) return; sh.dead = true; paintQ.delete(sh); if (sh.cv) sh.cv.width = sh.cv.height = 0; sh.el.remove(); lay.sheets.delete(id); }
+function clearSheets() { for (const id of [...lay.sheets.keys()]) dropSheet(id); lay.ids = []; lay.pages = []; lay.tops = []; lay.H = 0; lay.view = -1; lay.pull = 0; pullEl.hidden = true; }
+const sheetW = () => Math.max(300, Math.min(1400, Math.round(PAGE_W * Math.min(ed.s * (window.devicePixelRatio || 1), 1.4) / 100) * 100));
+function refreshSheetRes() { const W = sheetW(); for (const sh of lay.sheets.values()) if (sh.W !== W) { sh.W = W; paintSoon(sh); } }
+// last page whose top is at or above doc y
+function pageIndexAt(y) { let lo = 0, hi = lay.tops.length - 1, r = 0; while (lo <= hi) { const m = (lo + hi) >> 1; if (lay.tops[m] <= y) { r = m; lo = m + 1; } else hi = m - 1; } return r; }
+function pageAtClient(cx, cy) {
+  if (!lay.pages.length) return -1;
+  const r = stage.getBoundingClientRect(), x = (cx - r.left - ed.tx) / ed.s, y = (cy - r.top - docOy()) / ed.s;
+  if (x < 0 || x > PAGE_W) return -1;
+  const i = pageIndexAt(y); return y >= lay.tops[i] && y <= lay.tops[i] + pgH(lay.pages[i]) ? i : -1;
+}
+// the page that fills most of the screen
+function viewIndex() {
+  const { h } = stageSize(), oy = docOy(), v0 = -oy / ed.s, v1 = (h - oy) / ed.s; let best = -1, bestA = -1;
+  for (let i = pageIndexAt(v0); i < lay.pages.length && lay.tops[i] <= v1; i++) { const a = Math.min(lay.tops[i] + pgH(lay.pages[i]), v1) - Math.max(lay.tops[i], v0); if (a > bestA + 0.5) { bestA = a; best = i; } }
+  return best;
+}
+let sheetRaf = 0;
+function queueSheets() { if (!sheetRaf) sheetRaf = requestAnimationFrame(updateSheets); }
+function updateSheets() {
+  sheetRaf = 0; if (!ed.nb || !lay.pages.length) return;
+  const { h } = stageSize(), oy = docOy(), v0 = -oy / ed.s, v1 = (h - oy) / ed.s, pad = (v1 - v0) * 0.6;
+  const keep = new Set();
+  for (let i = pageIndexAt(v0 - pad); i < lay.pages.length && lay.tops[i] <= v1 + pad; i++) {
+    const pg = lay.pages[i]; if (lay.tops[i] + pgH(pg) < v0 - pad) continue;
+    keep.add(pg.id); ensureSheet(pg, lay.tops[i]);
+  }
+  for (const id of [...lay.sheets.keys()]) if (!keep.has(id)) dropSheet(id);
+  const v = viewIndex(); if (v >= 0 && v !== lay.view) { lay.view = v; updatePager(); }
+}
+function ensureSheet(pg, top) {
+  let sh = lay.sheets.get(pg.id);
+  if (!sh) { sh = { pg, el:el('div', { class:'pgsheet' }), cv:null, bgc:null, bgW:0, W:0, top:-1, paperKey:null }; lay.sheets.set(pg.id, sh); docEl.insertBefore(sh.el, pageEl); }
+  sh.pg = pg;
+  const pk = pg.bg ? 'pdf' : (pg.paper || ed.nb.paper) + '|' + ed.nb.pc;
+  if (sh.paperKey !== pk) { sh.paperKey = pk; sh.el.setAttribute('style', pg.bg ? 'background:#fff' : paperCSS(pg.paper || ed.nb.paper, ed.nb.pc)); sh.top = -1; }
+  if (sh.top !== top) { sh.top = top; sh.el.style.top = top + 'px'; sh.el.style.height = pgH(pg) + 'px'; }
+  if (!sh.W) { sh.W = sheetW(); paintSoon(sh); }
+}
+const paintQ = new Set(); let paintRaf = 0;
+function paintSoon(sh) { paintQ.add(sh); if (!paintRaf) paintRaf = requestAnimationFrame(runPaint); }
+function runPaint() {
+  paintRaf = 0; const t0 = performance.now();
+  for (const sh of [...paintQ]) { paintQ.delete(sh); if (!sh.dead) paintSheet(sh); if (performance.now() - t0 > 10) break; }
+  if (paintQ.size) paintRaf = requestAnimationFrame(runPaint);
+}
+let sheetFont = '', pdfChain = Promise.resolve();
+function paintSheet(sh) {
+  const pg = sh.pg, W = sh.W || sheetW(), H = Math.round(pgH(pg) * W / PAGE_W), k = W / PAGE_W;
+  if (pg.bg && sh.bgW !== W && !sh.bgBusy) {
+    sh.bgBusy = true;
+    pdfChain = pdfChain.then(async () => {
+      if (sh.dead) return;
+      try { const cv = await renderPdfPage(pg.bg, W); if (!sh.dead) sh.bgc = cv; } catch (e) { console.warn('pdf sheet', e); }
+      sh.bgW = W; sh.bgBusy = false; if (!sh.dead) paintSoon(sh);
+    });
+  }
+  if (pg === ed.page) return; // covered by the live page
+  if (!sh.imgP && pg.images.length) sh.imgP = preloadImages(pg).then(() => { if (!sh.dead) paintSoon(sh); });
+  let cv = sh.cv; if (!cv) { cv = sh.cv = el('canvas'); sh.el.append(cv); }
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const c = cv.getContext('2d'); c.setTransform(1,0,0,1,0,0); c.clearRect(0, 0, W, H);
+  if (pg.bg && sh.bgc) c.drawImage(sh.bgc, 0, 0, W, H);
+  c.setTransform(k,0,0,k,0,0); drawImages(c, pg);
+  if (!sheetFont) sheetFont = getComputedStyle(document.body).fontFamily;
+  for (const t of pg.texts) { c.fillStyle = t.c; c.font = `${t.s}px ${sheetFont}`; String(t.txt).split('\n').forEach((ln, i) => c.fillText(ln, t.x + 6, t.y + 4 + t.s * (1.05 + i * 1.35))); }
+  for (const s of pg.strokes) drawStroke(c, s);
+}
+function placePull() {
+  const p = lay.pull; if (p < 4 || !ed.nb) { if (!pullEl.hidden) pullEl.hidden = true; return; }
+  const ready = p >= PULL_ADD; pullEl.hidden = false;
+  if (pullEl._ready !== ready) { pullEl._ready = ready; pullEl.dataset.ready = ready ? '1' : '0'; pullEl.textContent = ready ? 'Thả tay để thêm trang mới' : 'Kéo thêm để thêm trang mới'; }
+  pullEl.style.left = (ed.tx + PAGE_W * ed.s / 2) + 'px'; pullEl.style.top = (docOy() + lay.H * ed.s + (p + 12) / 2) + 'px'; pullEl.style.opacity = Math.min(1, p / 50);
+}
+/* smooth moves: snap back, scroll to a page, and coasting after a quick two-finger swipe */
+let anim = 0;
+function stopAnim() { if (anim) { cancelAnimationFrame(anim); anim = 0; } }
+function animateOy(to, ms = 240) {
+  stopAnim(); const from = docOy(), t0 = performance.now();
+  const step = t => { const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - k, 3); ed.ty = from + (to - from) * e + (lay.tops[ed.idx] || 0) * ed.s; applyTransform(); anim = k < 1 ? requestAnimationFrame(step) : 0; if (!anim) settleView(true); };
+  anim = requestAnimationFrame(step);
+}
+const vel = [];
+function velReset() { vel.length = 0; }
+function velAdd(x, y) { const t = performance.now(); vel.push({ t, x, y }); while (vel.length > 2 && t - vel[0].t > 110) vel.shift(); }
+function fling() {
+  if (lay.pull > 0) { settleView(); return; }
+  let vx = 0, vy = 0; const a = vel[0], b = vel[vel.length - 1];
+  if (vel.length > 1 && b.t - a.t > 16 && performance.now() - b.t < 90) { vx = (b.x - a.x) / (b.t - a.t); vy = (b.y - a.y) / (b.t - a.t); }
+  velReset();
+  if (Math.hypot(vx, vy) < 0.3 || lay.zoomed) { settleView(); return; }
+  stopAnim(); let last = performance.now();
+  const step = t => {
+    const dt = Math.min(34, t - last); last = t;
+    const bx = ed.tx + vx * dt, by = ed.ty + vy * dt; ed.tx = bx; ed.ty = by; clampView();
+    if (Math.abs(ed.tx - bx) > 0.01) vx = 0; if (Math.abs(ed.ty - by) > 0.01) vy = 0;
+    const f = Math.pow(0.996, dt); vx *= f; vy *= f; applyTransform();
+    if (Math.hypot(vx, vy) > 0.03) anim = requestAnimationFrame(step); else { anim = 0; settleView(); }
+  };
+  anim = requestAnimationFrame(step);
+}
+// after the page stops moving: add a page if pulled far enough, snap back, and make the page in view the live one
+function settleView(noSnap) {
+  if (!ed.nb || gesture.mode) return;
+  const zoomed = lay.zoomed; lay.zoomed = false;
+  if (lay.pull >= PULL_ADD && !zoomed) { lay.pull = 0; placePull(); const n = ed.nb.pageIds.length; addPage(n - 1).then(() => toast('Đã thêm trang ' + (n + 1))); return; }
+  const v = viewIndex();
+  if (v >= 0 && v !== ed.idx && !gesture.drawing && !gesture.erase && !gesture.lasso && !gesture.sel && !editingText()) showPage(v);
+  if (!noSnap && lay.pull > 0) { const ty = ed.ty; clampView(); const to = docOy(); ed.ty = ty; lay.pull = 0; animateOy(to, 200); }
+}
 let zoomBadgeT = null;
 function showZoom() { const b = $('#zoomBadge'); b.textContent = Math.round(ed.s / (ed.fitS || ed.s) * 100) + '%'; b.classList.add('on'); clearTimeout(zoomBadgeT); zoomBadgeT = setTimeout(() => b.classList.remove('on'), 900); }
 function resizeCanvases() {
@@ -862,7 +1036,7 @@ function resizeCanvases() {
   return true;
 }
 let rezT = null;
-function scheduleRez() { clearTimeout(rezT); rezT = setTimeout(() => { if (!gesture.drawing) resizeCanvases(); }, 220); }
+function scheduleRez() { clearTimeout(rezT); rezT = setTimeout(() => { if (!gesture.drawing) resizeCanvases(); refreshSheetRes(); }, 220); }
 let lastW = 0;
 window.addEventListener('resize', () => { if (!ed.nb) return; const w = stage.getBoundingClientRect().width; if (Math.abs(w - lastW) < 2) return; lastW = w; fitPage(); });
 
@@ -983,7 +1157,7 @@ document.addEventListener('keydown', e => {
   else if (sel && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); selDelete(); }
   else if (sel && e.key === 'Escape') { clearSel(); }
   else if (mod && e.key.toLowerCase() === 'd' && sel) { e.preventDefault(); selDuplicate(); }
-  else if (!mod) { const m = { p:'pen', h:'hl', e:'eraser', t:'text', l:'lasso' }[e.key.toLowerCase()]; if (m) setTool(m); if (e.key === 'ArrowRight') nextPage(); if (e.key === 'ArrowLeft') goPage(ed.idx - 1); }
+  else if (!mod) { const m = { p:'pen', h:'hl', e:'eraser', t:'text', l:'lasso' }[e.key.toLowerCase()]; if (m) setTool(m); if (e.key === 'ArrowRight') nextPage(); if (e.key === 'ArrowLeft') goPage(curView() - 1); }
 });
 
 /* ---------------- Input: drawing, erasing, pan & pinch ---------------- */
@@ -1123,13 +1297,18 @@ function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 function startPinch() {
   const [a, b] = [...gesture.touches.values()];
   gesture.pinch = { d0:Math.hypot(b.x - a.x, b.y - a.y) || 1, s0:ed.s, mx:(a.x + b.x)/2, my:(a.y + b.y)/2, tx0:ed.tx, ty0:ed.ty, t:performance.now(), moved:0 };
-  gesture.mode = 'pinch';
+  gesture.mode = 'pinch'; velReset(); lay.zoomed = false;
 }
 stage.addEventListener('pointerdown', e => {
   if (e.target.closest('.tb') && ed.tool === 'text') return;
   if (e.target.closest('.sel-bar')) return;
   if (e.pointerType === 'mouse' && e.button !== 0) { if (e.button === 1) { e.preventDefault(); gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; stage.setPointerCapture(e.pointerId); } return; }
   const sr = stage.getBoundingClientRect();
+  stopAnim();
+  // writing on another page makes that page the live one (not while the pen is mid-stroke, and not for the second finger of a pinch)
+  if (ed.tool !== 'hand' && !gesture.drawing && !gesture.erase && !gesture.lasso && !gesture.sel && !gesture.touches.size && (e.pointerType !== 'touch' || ed.fingerDraw || ed.tool === 'text' || ed.tool === 'lasso')) {
+    const j = pageAtClient(e.clientX, e.clientY); if (j >= 0 && j !== ed.idx) showPage(j);
+  }
   if (e.pointerType === 'pen' && !ed.penSeen) { ed.penSeen = true; if (ed.fingerDraw) { ed.fingerDraw = false; savePrefs(); toast('Đã nhận bút cảm ứng. Giờ bút để viết, ngón tay không vẽ nữa. Dùng hai ngón để kéo và phóng to trang.'); } }
   if (e.pointerType === 'touch') {
     gesture.touches.set(e.pointerId, { x:e.clientX - sr.left, y:e.clientY - sr.top });
@@ -1144,11 +1323,11 @@ stage.addEventListener('pointerdown', e => {
     if (gesture.drawing || gesture.erase || gesture.lasso || gesture.sel) return; // pen is writing: ignore palm
     if (ed.tool === 'lasso' && sel && selHit(e)) { try { stage.setPointerCapture(e.pointerId); } catch {} beginSelDrag(e, selHit(e)); gesture.mode = 'draw'; return; }
     // one finger never moves the page (only two fingers pan/zoom), so a stray finger or palm can't shove it around
-    if (ed.tool === 'hand') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; return; }
+    if (ed.tool === 'hand') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; velReset(); return; }
     if (ed.tool === 'text') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY, still:true }; gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY }; return; }
     if (!ed.fingerDraw) return;
   }
-  if (ed.tool === 'hand') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; stage.setPointerCapture(e.pointerId); return; }
+  if (ed.tool === 'hand') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; velReset(); stage.setPointerCapture(e.pointerId); return; }
   if (ed.tool === 'text') { gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY }; gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; return; }
   if (gesture.drawing || gesture.erase || gesture.lasso || gesture.sel) return;
   if (document.activeElement && document.activeElement.isContentEditable) document.activeElement.blur();
@@ -1168,7 +1347,7 @@ stage.addEventListener('pointermove', e => {
     const px = (g.mx - g.tx0) / g.s0, py = (g.my - g.ty0) / g.s0;
     ed.s = s; ed.tx = mx - px * s; ed.ty = my - py * s;
     g.moved = Math.max(g.moved, Math.abs(d - g.d0), Math.hypot(mx - g.mx, my - g.my));
-    clampView(); applyTransform(); showZoom(); return;
+    velAdd(mx, my); clampView(true); applyTransform(); if (Math.abs(s - g.s0) > g.s0 * 0.03) showZoom(); if (Math.abs(s - g.s0) > g.s0 * 0.12) lay.zoomed = true; return;
   }
   if (gesture.drawing && gesture.drawing.id === e.pointerId) { extendStroke(e); return; }
   if (gesture.lasso && gesture.lasso.id === e.pointerId) { extendLasso(e); return; }
@@ -1177,7 +1356,7 @@ stage.addEventListener('pointermove', e => {
   if (gesture.mode === 'pan' && gesture.pan && gesture.pan.id === e.pointerId) {
     const dx = gesture.pan.still ? 0 : e.clientX - gesture.pan.x, dy = gesture.pan.still ? 0 : e.clientY - gesture.pan.y; gesture.pan.x = e.clientX; gesture.pan.y = e.clientY;
     if (gesture.tap && Math.hypot(e.clientX - gesture.tap.x, e.clientY - gesture.tap.y) > 8) gesture.tap = null;
-    ed.tx += dx; ed.ty += dy; clampView(); applyTransform(); return;
+    ed.tx += dx; ed.ty += lay.pull > 0 && dy < 0 ? dy * 0.5 : dy; velAdd(e.clientX, e.clientY); clampView(true); applyTransform(); return;
   }
   if (ed.tool === 'eraser' && e.pointerType !== 'touch') showRing(e, true);
 });
@@ -1192,12 +1371,15 @@ function pointerEnd(e) {
       const g = gesture.pinch; gesture.mode = null; gesture.pinch = null;
       if (g && performance.now() - g.t < 260 && g.moved < 12) { undo(); toast('Hoàn tác'); }
       else scheduleRez();
-      if (gesture.touches.size === 1 && ed.tool === 'hand') { const [id, t] = [...gesture.touches.entries()][0]; const r = stage.getBoundingClientRect(); gesture.mode = 'pan'; gesture.pan = { id, x:t.x + r.left, y:t.y + r.top }; }
+      if (gesture.touches.size === 1 && ed.tool === 'hand') { const [id, t] = [...gesture.touches.entries()][0]; const r = stage.getBoundingClientRect(); gesture.mode = 'pan'; gesture.pan = { id, x:t.x + r.left, y:t.y + r.top }; velReset(); }
+      else fling();
     }
     return;
   }
   if (gesture.mode === 'pan' && gesture.pan && gesture.pan.id === e.pointerId) {
+    const still = gesture.pan.still || !!(gesture.tap && gesture.tap.id === e.pointerId);
     gesture.mode = null; gesture.pan = null;
+    if (!still) fling();
     if (gesture.tap && gesture.tap.id === e.pointerId && e.type === 'pointerup' && ed.tool === 'text') {
       const hadFocus = document.activeElement && document.activeElement.isContentEditable;
       gesture.tap = null;
@@ -1216,8 +1398,10 @@ stage.addEventListener('wheel', e => {
     const fit = ed.fitS || ed.s; const s = Math.min(fit * 6, Math.max(fit * 0.5, ed.s * Math.exp(-e.deltaY * 0.01)));
     const px = (mx - ed.tx) / ed.s, py = (my - ed.ty) / ed.s; ed.s = s; ed.tx = mx - px * s; ed.ty = my - py * s; showZoom(); scheduleRez();
   } else { ed.tx -= e.shiftKey ? e.deltaY : e.deltaX; ed.ty -= e.shiftKey ? 0 : e.deltaY; }
-  clampView(); applyTransform();
+  stopAnim(); clampView(!(e.ctrlKey || e.metaKey)); applyTransform();
+  clearTimeout(wheelT); wheelT = setTimeout(settleView, 220);
 }, { passive:false });
+let wheelT = 0;
 stage.addEventListener('dblclick', e => { if (ed.tool === 'hand') { fitPage(); } });
 ['gesturestart','gesturechange'].forEach(n => document.addEventListener(n, e => e.preventDefault()));
 stage.addEventListener('contextmenu', e => e.preventDefault());
@@ -1513,7 +1697,7 @@ async function insertPage(pg, at) {
   if (at <= ed.idx) ed.idx++;
   await store.putPage(pg); await store.putNotebook(ed.nb);
   queueCloud('pg-' + pg.id, () => pageToCloud(pg)); queueCloud('nb-' + ed.nb.id, () => nbToCloud(ed.nb));
-  updateChrome();
+  await relayout();
 }
 async function duplicatePage(i) { await flushSave(); const src = await store.getPage(ed.nb.pageIds[i]); if (!src) return; await insertPage(clonePage(src, ed.nb.id), i + 1); toast('Đã nhân bản trang ' + (i + 1)); }
 async function addBlankAfter(i, paper) { const ref = await store.getPage(ed.nb.pageIds[i]); await insertPage({ id:uid(), nb:ed.nb.id, paper:paper || (ref && ref.paper) || ed.nb.paper, strokes:[], texts:[], images:[], upd:now() }, i + 1); }
@@ -1522,12 +1706,13 @@ async function movePage(from, to) {
   await flushSave();
   const cur = ids[ed.idx]; const [id] = ids.splice(from, 1); ids.splice(to, 0, id);
   ed.idx = ids.indexOf(cur); ed.nb.upd = now(); ed.nb.lastIdx = ed.idx;
-  await store.putNotebook(ed.nb); queueCloud('nb-' + ed.nb.id, () => nbToCloud(ed.nb)); updateChrome();
+  await store.putNotebook(ed.nb); queueCloud('nb-' + ed.nb.id, () => nbToCloud(ed.nb)); await relayout();
 }
 async function setPagePaper(i, paper) {
   await flushSave(); const pg = await store.getPage(ed.nb.pageIds[i]); if (!pg) return;
   pg.paper = paper; pg.upd = now(); await store.putPage(pg); queueCloud('pg-' + pg.id, () => pageToCloud(pg));
   if (ed.page && ed.page.id === pg.id) paperEl.style.cssText = paperCSS(paper, ed.nb.pc);
+  await relayout();
 }
 function paperPicker(title, onPick) {
   openSheet((s, close) => {
@@ -1726,16 +1911,23 @@ function openOptions(anchor) {
 }
 
 /* ---------------- Pages ---------------- */
+// adds a blank page after page afterIdx, then scrolls smoothly to its top
 async function addPage(afterIdx, paper) {
-  const pg = { id:uid(), nb:ed.nb.id, paper:paper || (ed.page && ed.page.paper) || ed.nb.paper, strokes:[], texts:[], upd:now() };
+  const ref = lay.pages[afterIdx] || ed.page;
+  const pg = { id:uid(), nb:ed.nb.id, paper:paper || (ref && !ref.bg && ref.paper) || ed.nb.paper, strokes:[], texts:[], images:[], upd:now() };
   await flushSave();
   ed.nb.pageIds.splice(afterIdx + 1, 0, pg.id); ed.nb.upd = now();
+  if (afterIdx + 1 <= ed.idx) ed.idx++;
   await store.putPage(pg); await store.putNotebook(ed.nb);
   queueCloud('pg-' + pg.id, () => pageToCloud(pg)); queueCloud('nb-' + ed.nb.id, () => nbToCloud(ed.nb));
-  await goPage(afterIdx + 1);
+  await syncLayout();
+  const i = lay.ids.indexOf(pg.id); if (i < 0) return;
+  showPage(i);
+  const { h } = stageSize(), minOy = Math.min(12, h - lay.H * ed.s - 12);
+  animateOy(Math.max(minOy, 12 - lay.tops[i] * ed.s), 320);
 }
-function nextPage() { if (ed.idx === ed.nb.pageIds.length - 1) { addPage(ed.idx); toast('Đã thêm trang ' + (ed.idx + 2)); } else goPage(ed.idx + 1); }
-$('#prevBtn').onclick = () => goPage(ed.idx - 1);
+function nextPage() { const v = curView(); if (v === ed.nb.pageIds.length - 1) { addPage(v); toast('Đã thêm trang ' + (v + 2)); } else goPage(v + 1); }
+$('#prevBtn').onclick = () => goPage(curView() - 1);
 $('#nextBtn').onclick = nextPage;
 $('#backBtn').onclick = closeNotebook;
 $('#edTitle').onclick = () => openCreate(ed.nb);
@@ -2397,7 +2589,11 @@ async function renderPdfBg() {
   const k = Math.min(ed.s * (window.devicePixelRatio || 1), PDF_MAX / PAGE_W);
   const W = Math.max(200, Math.round(PAGE_W * k / 100) * 100), id = bg.pdf + ':' + bg.n;
   if (pdfC._key === id + ':' + W) return;
-  if (!(pdfC._key || '').startsWith(id + ':')) { pdfC.width = 2; pdfC.height = 2; const c = pdfC.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, 2, 2); }
+  if (!(pdfC._key || '').startsWith(id + ':')) {
+    const sh = lay.sheets.get(pg.id);
+    if (sh && sh.bgc) { pdfC.width = sh.bgc.width; pdfC.height = sh.bgc.height; pdfC.getContext('2d').drawImage(sh.bgc, 0, 0); pdfC._key = id + ':' + sh.bgW; if (pdfC._key === id + ':' + W) return; }
+    else { pdfC.width = 2; pdfC.height = 2; const c = pdfC.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, 2, 2); }
+  }
   await new Promise(r => setTimeout(r, 0));
   if (my !== pdfJob) return;
   try {
