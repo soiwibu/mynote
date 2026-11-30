@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.IntentSender;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Base64;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceError;
@@ -25,7 +26,14 @@ import com.google.android.gms.common.api.Scope;
 
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 public class MainActivity extends Activity {
     static final String HOME = "https://soiwibu.github.io/mynote/";
@@ -41,8 +49,10 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private String pendingId, pendingEmail;
-    static final int REQ_FILE = 51;
+    static final int REQ_FILE = 51, REQ_SAVE = 52;
     private ValueCallback<Uri[]> fileCb;
+    private FileOutputStream saveOut;
+    private String saveName, saveId;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -58,16 +68,21 @@ public class MainActivity extends Activity {
         s.setDisplayZoomControls(false);
         s.setTextZoom(100);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        /* lets the page's "insert image" button open the phone's photo picker */
+        /* lets the page's "insert image" and "open PDF" buttons open the phone's file picker, for the kind of file the page asks for */
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
                 if (fileCb != null) fileCb.onReceiveValue(null);
                 fileCb = cb;
+                List<String> types = new ArrayList<>();
+                for (String t : params.getAcceptTypes()) if (t != null && t.contains("/")) types.add(t.trim());
                 Intent i = new Intent(Intent.ACTION_GET_CONTENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("image/*");
-                try { startActivityForResult(Intent.createChooser(i, "Chọn hình"), REQ_FILE); }
+                boolean pdf = types.contains("application/pdf");
+                if (types.isEmpty()) i.setType("image/*");
+                else if (types.size() == 1) i.setType(types.get(0));
+                else { i.setType("*/*"); i.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0])); }
+                try { startActivityForResult(Intent.createChooser(i, pdf ? "Chọn tệp PDF" : "Chọn hình"), REQ_FILE); }
                 catch (Exception e) { fileCb = null; cb.onReceiveValue(null); return false; }
                 return true;
             }
@@ -101,6 +116,60 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void getToken(String id, String email, boolean interactive) { runOnUiThread(() -> authorize(id, email, interactive)); }
+
+        /* "Save PDF to the phone": the page sends the file in pieces, then the app asks where to save it. */
+        @JavascriptInterface
+        public boolean saveBegin(String name) {
+            try {
+                if (saveOut != null) try { saveOut.close(); } catch (Exception ignored) { }
+                saveOut = new FileOutputStream(new File(getCacheDir(), "export.tmp"));
+                saveName = name; return true;
+            } catch (Exception e) { saveOut = null; return false; }
+        }
+
+        @JavascriptInterface
+        public boolean saveChunk(String b64) {
+            try { saveOut.write(Base64.decode(b64, Base64.DEFAULT)); return true; } catch (Exception e) { return false; }
+        }
+
+        @JavascriptInterface
+        public void saveEnd(String id, String mime) {
+            try { saveOut.close(); } catch (Exception ignored) { }
+            saveOut = null;
+            runOnUiThread(() -> {
+                if (saveId != null) saved(saveId, false, "canceled");
+                saveId = id;
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType(mime == null || mime.isEmpty() ? "application/octet-stream" : mime);
+                i.putExtra(Intent.EXTRA_TITLE, saveName == null ? "MyNote.pdf" : saveName);
+                try { startActivityForResult(i, REQ_SAVE); }
+                catch (Exception e) { saveId = null; saved(id, false, "no_picker"); }
+            });
+        }
+    }
+
+    private void saved(String id, boolean ok, String msg) {
+        web.evaluateJavascript("window.__mynoteSaved && window.__mynoteSaved(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(msg) + ")", null);
+    }
+
+    private void finishSave(int res, Intent data) {
+        String id = saveId; saveId = null;
+        if (id == null) return;
+        File tmp = new File(getCacheDir(), "export.tmp");
+        if (res != RESULT_OK || data == null || data.getData() == null) { tmp.delete(); saved(id, false, "canceled"); return; }
+        Uri uri = data.getData();
+        new Thread(() -> {
+            boolean ok = false; String msg = "";
+            try (InputStream in = new FileInputStream(tmp); OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                byte[] buf = new byte[65536]; int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                ok = true;
+            } catch (Exception e) { msg = "error " + e; }
+            tmp.delete();
+            final boolean fOk = ok; final String fMsg = msg;
+            runOnUiThread(() -> saved(id, fOk, fMsg));
+        }).start();
     }
 
     private boolean onOurPage() {
@@ -141,6 +210,7 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_SAVE) { finishSave(res, data); return; }
         if (req == REQ_FILE) {
             ValueCallback<Uri[]> cb = fileCb; fileCb = null;
             if (cb != null) cb.onReceiveValue(res == RESULT_OK && data != null && data.getData() != null ? new Uri[]{ data.getData() } : null);

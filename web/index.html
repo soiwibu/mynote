@@ -164,6 +164,7 @@ svg{display:block}
 .stage{flex:1;min-height:0;position:relative;overflow:hidden;background:var(--desk);touch-action:none;user-select:none;-webkit-user-select:none}
 .page{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 2px 6px rgba(0,0,0,.12),0 18px 50px rgba(0,0,0,.16);border-radius:2px;overflow:hidden}
 .paper{position:absolute;inset:0}
+.paper canvas.pdfbg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .page canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 .page canvas.ink{mix-blend-mode:multiply}
 .texts{position:absolute;inset:0;pointer-events:none}
@@ -273,6 +274,7 @@ svg{display:block}
       <div class="toolbar-row">
         <div class="crumb"><button class="icon-btn" id="folderBack" type="button" aria-label="Về kệ sách" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button><span class="section-label" id="shelfLabel">Kệ sách</span></div>
         <div class="head-actions">
+        <button class="btn btn-ghost" id="pdfBtn" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/><path d="M9 13.5h6M9 17h4" stroke-linecap="round"/></svg>Mở PDF</button>
         <button class="btn btn-ghost" id="newFolderBtn" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7.5A1.5 1.5 0 014.5 6H9l2 2.2h8.5A1.5 1.5 0 0121 9.7v8.8a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 18.5z"/><path d="M12 11.5v5M9.5 14h5" stroke-linecap="round"/></svg>Thư mục mới</button>
         <button class="btn btn-primary" id="newBtn" type="button">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -333,6 +335,9 @@ svg{display:block}
 (() => {
 'use strict';
 const PAGE_W = 1000, PAGE_H = 1414, MAX_BACKING = 2400;
+// pages from a PDF keep that page's shape: width is always 1000, height is pg.h
+const pgH = pg => (pg && pg.h) || PAGE_H;
+const curH = () => pgH(ed.page);
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, attrs = {}, kids = []) => { const n = document.createElement(tag); for (const k in attrs) { if (k === 'class') n.className = attrs[k]; else if (k === 'text') n.textContent = attrs[k]; else if (k === 'style') n.style.cssText = attrs[k]; else if (k.startsWith('on')) n.addEventListener(k.slice(2), attrs[k]); else n.setAttribute(k, attrs[k]); } for (const c of [].concat(kids)) if (c != null) n.append(c); return n; };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -369,7 +374,7 @@ function paperCSS(paper, pcKey) {
   if (paper === 'dots') return `background:radial-gradient(${pc.dot} 2.2px,transparent 2.6px) 20px 20px/40px 40px,${pc.c}`;
   return `background:${pc.c}`;
 }
-function drawPaper(ctx, paper, pcKey, k) {
+function drawPaper(ctx, paper, pcKey, k, PAGE_H = 1414) {
   const pc = PAPER_COLORS[pcKey] || PAPER_COLORS.white;
   ctx.save(); ctx.setTransform(k,0,0,k,0,0);
   ctx.fillStyle = pc.c; ctx.fillRect(0,0,PAGE_W,PAGE_H);
@@ -381,16 +386,17 @@ function drawPaper(ctx, paper, pcKey, k) {
 }
 
 /* ---------------- Storage: IndexedDB (fast, offline) ---------------- */
-const mem = { notebooks:new Map(), pages:new Map(), folders:new Map() };
+const mem = { notebooks:new Map(), pages:new Map(), folders:new Map(), pdfs:new Map() };
 let idb = null;
 function openIDB() {
   return new Promise((res) => {
     try {
-      const rq = indexedDB.open('somuc', 2);
+      const rq = indexedDB.open('somuc', 3);
       rq.onupgradeneeded = () => { const d = rq.result, names = d.objectStoreNames;
         if (!names.contains('notebooks')) d.createObjectStore('notebooks', { keyPath:'id' });
         if (!names.contains('pages')) { const ps = d.createObjectStore('pages', { keyPath:'id' }); ps.createIndex('nb','nb'); }
-        if (!names.contains('folders')) d.createObjectStore('folders', { keyPath:'id' }); };
+        if (!names.contains('folders')) d.createObjectStore('folders', { keyPath:'id' });
+        if (!names.contains('pdfs')) d.createObjectStore('pdfs', { keyPath:'id' }); };
       rq.onsuccess = () => res(rq.result); rq.onerror = () => res(null); rq.onblocked = () => res(null);
     } catch (e) { res(null); }
   });
@@ -413,6 +419,10 @@ const store = {
   async allFolders() { if (!idb) return [...mem.folders.values()]; try { return await idbReq('folders','readonly', s => s.getAll()) || []; } catch { return [...mem.folders.values()]; } },
   async putFolder(f) { mem.folders.set(f.id, f); try { await idbReq('folders','readwrite', s => s.put(f)); } catch (e) { console.warn(e); } },
   async delFolder(id) { mem.folders.delete(id); try { await idbReq('folders','readwrite', s => s.delete(id)); } catch {} },
+  /* original PDF files behind PDF pages: { id, name, n (page count), data (ArrayBuffer) }. A page points to one with pg.bg = { pdf:id, n:pageNo } */
+  async getPdf(id) { if (mem.pdfs.has(id)) return mem.pdfs.get(id); try { const p = await idbReq('pdfs','readonly', s => s.get(id)); if (p) mem.pdfs.set(id, p); return p || null; } catch { return null; } },
+  async putPdf(p) { mem.pdfs.set(p.id, p); try { await idbReq('pdfs','readwrite', s => s.put(p)); } catch (e) { console.warn(e); } },
+  async delPdf(id) { mem.pdfs.delete(id); try { await idbReq('pdfs','readwrite', s => s.delete(id)); } catch {} },
 };
 
 /* ---------------- Cloud backup (claude db, private per person) ---------------- */
@@ -432,9 +442,9 @@ function decodePts(b) {
   for (let i = 0; i < d.length; i += 3) { x += d[i]; y += d[i+1]; q += d[i+2]; out[i] = x/8; out[i+1] = y/8; out[i+2] = q/1000; }
   return out;
 }
-function pageToCloud(p) { return { kind:'page', nb:p.nb, paper:p.paper, upd:p.upd, texts:p.texts, images:p.images || [], strokes:p.strokes.map(s => ({ t:s.t, c:s.c, w:s.w, d:encodePts(s.p) })) }; }
-function pageFromCloud(id, d) { const strokes = (d.strokes || []).map(s => { const p = decodePts(s.d); return { t:s.t, c:s.c, w:s.w, p, bb:bbox(p, s.w) }; }); return { id, nb:d.nb, paper:d.paper, upd:d.upd, texts:Array.isArray(d.texts) ? d.texts : [], images:Array.isArray(d.images) ? d.images : [], strokes }; }
-function nbToCloud(nb) { return { kind:'nb', title:nb.title, cover:nb.cover, paper:nb.paper, pc:nb.pc, pageIds:nb.pageIds, created:nb.created, upd:nb.upd, deleted:!!nb.deleted, drive:nb.drive || null, folder:nb.folder || null }; }
+function pageToCloud(p) { return { kind:'page', nb:p.nb, paper:p.paper, bg:p.bg || null, h:p.h || null, upd:p.upd, texts:p.texts, images:p.images || [], strokes:p.strokes.map(s => ({ t:s.t, c:s.c, w:s.w, d:encodePts(s.p) })) }; }
+function pageFromCloud(id, d) { const strokes = (d.strokes || []).map(s => { const p = decodePts(s.d); return { t:s.t, c:s.c, w:s.w, p, bb:bbox(p, s.w) }; }); return { id, nb:d.nb, paper:d.paper, bg:d.bg || null, h:d.h || null, upd:d.upd, texts:Array.isArray(d.texts) ? d.texts : [], images:Array.isArray(d.images) ? d.images : [], strokes }; }
+function nbToCloud(nb) { return { kind:'nb', title:nb.title, cover:nb.cover, paper:nb.paper, pc:nb.pc, pageIds:nb.pageIds, created:nb.created, upd:nb.upd, deleted:!!nb.deleted, drive:nb.drive || null, folder:nb.folder || null, pdfs:nb.pdfs || [] }; }
 
 function queueCloud(docId, makeData) {
   if (!cloud.col) return;
@@ -540,6 +550,7 @@ let notebooks = [];
 async function loadNotebooks() { notebooks = (await store.allNotebooks()).filter(n => !n.deleted).sort((a, b) => (b.upd || 0) - (a.upd || 0)); }
 const lib = { folder:null }; // the folder open on the shelf (id), or null for the top shelf
 let folders = [];
+const ICON_PDF = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/><path d="M9 13.5h6M9 17h4" stroke-linecap="round"/></svg>';
 const ICON_MORE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
 async function loadFolders() { folders = (await store.allFolders()).filter(f => !f.deleted).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'vi')); }
 function folderColor(f) { return (COVERS[f.color] || COVERS.cobalt).bg; }
@@ -691,6 +702,7 @@ function notebookMenu(nb) {
       el('button', { class:'menu-item', type:'button', text:'Chuyển vào thư mục…', onclick:() => { close(); moveToFolderSheet(nb); } }),
       el('button', { class:'menu-item', type:'button', text:'Lưu lên Google Drive' + (nb.drive && nb.drive.folder ? ' · ' + nb.drive.email : ''), onclick:() => { close(); openNbDriveSheet(nb); } }),
       el('button', { class:'menu-item', type:'button', text:'Xuất PDF lên Google Drive', onclick:() => { close(); exportPdfToDrive(nb); } }),
+      el('button', { class:'menu-item', type:'button', text:'Lưu ra tệp PDF trong máy', onclick:() => { close(); savePdfToDevice(nb); } }),
       el('button', { class:'menu-item danger', type:'button', text:'Xoá sổ này', onclick:() => { close(); confirmSheet('Xoá sổ “' + nb.title + '”?', `Cả ${nb.pageIds.length} trang trong sổ sẽ bị xoá và không lấy lại được.`, 'Xoá sổ', () => deleteNotebook(nb)); } }),
     ]);
     s.append(list);
@@ -700,6 +712,7 @@ async function deleteNotebook(nb) {
   for (const pid of nb.pageIds) { await store.delPage(pid); queueCloud('pg-' + pid, () => null); }
   nb.deleted = true; nb.upd = now(); nb.pageIds = [];
   await store.putNotebook(nb); queueCloud('nb-' + nb.id, () => nbToCloud(nb));
+  dropUnusedPdfs(nb.pdfs).catch(() => {});
   renderLibrary(); toast('Đã xoá sổ');
 }
 function openCreate(existing) {
@@ -750,6 +763,7 @@ async function createNotebook(title, cover, paper, pc) {
 /* ---------------- Editor state ---------------- */
 const stage = $('#stage'), pageEl = $('#page'), paperEl = $('#paper'), textsEl = $('#texts'), inkC = $('#ink'), liveC = $('#live'), ring = $('#ring');
 const inkX = inkC.getContext('2d');
+const pdfC = el('canvas', { class:'pdfbg', hidden:'' }); paperEl.append(pdfC);
 let liveX = liveC.getContext('2d');
 const prefs = (() => { try { return JSON.parse(localStorage.getItem('somuc.prefs')) || {}; } catch { return {}; } })();
 const tset = Object.assign({ pen:{ c:'#1C1F26', s:1 }, hl:{ c:'#FFE14D', s:1 }, eraser:{ s:1 }, text:{ c:'#1C1F26', s:1 } }, prefs.tset || {});
@@ -787,7 +801,8 @@ async function goPage(i, fit) {
   clearSel();
   ed.page = pg;
   if (ed.nb.lastIdx !== i) { ed.nb.lastIdx = i; store.putNotebook(ed.nb); }
-  paperEl.style.cssText = paperCSS(pg.paper || ed.nb.paper, ed.nb.pc);
+  paperEl.style.cssText = pg.bg ? 'background:#fff' : paperCSS(pg.paper || ed.nb.paper, ed.nb.pc);
+  pdfC.hidden = !pg.bg; if (!pg.bg) { pdfC.width = pdfC.height = 0; pdfC._key = ''; }
   renderTexts(); renderImages();
   if (fit !== false) fitPage(); else { resizeCanvases(); }
   redrawInk(); updateChrome();
@@ -820,24 +835,25 @@ window.addEventListener('pagehide', () => { flushSave(); });
 function stageSize() { const r = stage.getBoundingClientRect(); return { w:r.width, h:r.height, l:r.left, t:r.top }; }
 function fitPage() {
   const { w, h } = stageSize();
-  const s = Math.min((w - 24) / PAGE_W, w > 700 ? (h - 32) / PAGE_H * 1.25 : 9, 1.6);
+  const PAGE_H = curH(), s = Math.min((w - 24) / PAGE_W, w > 700 ? (h - 32) / PAGE_H * 1.25 : 9, 1.6);
   ed.s = s; ed.tx = (w - PAGE_W * s) / 2; ed.ty = 12;
   if (w > 700 && PAGE_H * s < h - 24) ed.ty = (h - PAGE_H * s) / 2;
   ed.fitS = s; lastW = w;
   applyTransform(); resizeCanvases();
 }
 function clampView() {
-  const { w, h } = stageSize(); const pw = PAGE_W * ed.s, ph = PAGE_H * ed.s, m = 60;
+  const { w, h } = stageSize(); const pw = PAGE_W * ed.s, ph = curH() * ed.s, m = 60;
   if (pw <= w) ed.tx = Math.min(Math.max(ed.tx, Math.min(12, (w - pw)/2)), Math.max(w - pw - 12, (w - pw)/2)); else ed.tx = Math.min(m, Math.max(w - pw - m, ed.tx));
   if (ph <= h) ed.ty = Math.min(Math.max(ed.ty, 0), h - ph); else ed.ty = Math.min(m, Math.max(h - ph - m, ed.ty));
 }
-function applyTransform() { pageEl.style.width = PAGE_W + 'px'; pageEl.style.height = PAGE_H + 'px'; pageEl.style.transform = `translate(${ed.tx}px,${ed.ty}px) scale(${ed.s})`; placeSelUI(); }
+function applyTransform() { pageEl.style.width = PAGE_W + 'px'; pageEl.style.height = curH() + 'px'; pageEl.style.transform = `translate(${ed.tx}px,${ed.ty}px) scale(${ed.s})`; placeSelUI(); }
 let zoomBadgeT = null;
 function showZoom() { const b = $('#zoomBadge'); b.textContent = Math.round(ed.s / (ed.fitS || ed.s) * 100) + '%'; b.classList.add('on'); clearTimeout(zoomBadgeT); zoomBadgeT = setTimeout(() => b.classList.remove('on'), 900); }
 function resizeCanvases() {
   const dpr = window.devicePixelRatio || 1;
   const k = Math.min(ed.s * dpr, MAX_BACKING / PAGE_W);
-  const W = Math.round(PAGE_W * k), H = Math.round(PAGE_H * k);
+  const W = Math.round(PAGE_W * k), H = Math.round(curH() * k);
+  renderPdfBg();
   if (inkC.width === W && inkC.height === H) return false;
   ed.k = W / PAGE_W;
   inkC.width = W; inkC.height = H; liveC.width = W; liveC.height = H;
@@ -909,7 +925,7 @@ function makeTextBox(t) {
   grip.addEventListener('pointerdown', e => {
     e.preventDefault(); e.stopPropagation(); grip.setPointerCapture(e.pointerId);
     const start = { ...t }; const p0 = toPage(e);
-    const mv = ev => { const p = toPage(ev); t.x = Math.max(0, Math.min(PAGE_W - 40, start.x + p.x - p0.x)); t.y = Math.max(0, Math.min(PAGE_H - 30, start.y + p.y - p0.y)); box.style.left = t.x + 'px'; box.style.top = t.y + 'px'; box.style.maxWidth = (PAGE_W - t.x - 16) + 'px'; };
+    const mv = ev => { const p = toPage(ev); t.x = Math.max(0, Math.min(PAGE_W - 40, start.x + p.x - p0.x)); t.y = Math.max(0, Math.min(curH() - 30, start.y + p.y - p0.y)); box.style.left = t.x + 'px'; box.style.top = t.y + 'px'; box.style.maxWidth = (PAGE_W - t.x - 16) + 'px'; };
     const up = () => { grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); if (t.x !== start.x || t.y !== start.y) { pushOp({ type:'text-edit', id:t.id, before:start, after:{ ...t } }); markDirty(); } };
     grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
   });
@@ -925,7 +941,7 @@ function removeText(t, snapshot, record) {
 }
 function addTextAt(x, y) {
   const st = tset.text; const size = TOOLS.text.sizes[st.s] || 28;
-  const t = { id:uid(), x:Math.max(0, Math.min(PAGE_W - 60, x - 6)), y:Math.max(0, Math.min(PAGE_H - 40, y - size * 0.7)), s:size, c:st.c, txt:'' };
+  const t = { id:uid(), x:Math.max(0, Math.min(PAGE_W - 60, x - 6)), y:Math.max(0, Math.min(curH() - 40, y - size * 0.7)), s:size, c:st.c, txt:'' };
   ed.page.texts.push(t);
   const box = makeTextBox(t); textsEl.append(box);
   pendingNewText = t;
@@ -1182,7 +1198,7 @@ function pointerEnd(e) {
       const hadFocus = document.activeElement && document.activeElement.isContentEditable;
       gesture.tap = null;
       if (hadFocus) { document.activeElement.blur(); return; }
-      const pt = toPage(e); if (pt.x >= 0 && pt.y >= 0 && pt.x <= PAGE_W && pt.y <= PAGE_H) addTextAt(pt.x, pt.y);
+      const pt = toPage(e); if (pt.x >= 0 && pt.y >= 0 && pt.x <= PAGE_W && pt.y <= curH()) addTextAt(pt.x, pt.y);
     }
   }
 }
@@ -1296,9 +1312,9 @@ async function insertImageFile(file) {
   let r; try { r = await fileToImage(file); } catch { toast('Không mở được hình này. Thử ảnh JPG hoặc PNG nha.'); return; }
   const { w:sw, h:sh } = stageSize();
   const cx = (sw / 2 - ed.tx) / ed.s, cy = (sh / 2 - ed.ty) / ed.s;
-  const k = Math.min(1, PAGE_W * 0.6 / r.w, (sw / ed.s) * 0.7 / r.w, PAGE_H * 0.5 / r.h, (sh / ed.s) * 0.7 / r.h);
+  const k = Math.min(1, PAGE_W * 0.6 / r.w, (sw / ed.s) * 0.7 / r.w, curH() * 0.5 / r.h, (sh / ed.s) * 0.7 / r.h);
   const w = r.w * k, h = r.h * k;
-  const im = { id:uid(), x:Math.max(0, Math.min(PAGE_W - w, cx - w / 2)), y:Math.max(0, Math.min(PAGE_H - h, cy - h / 2)), w, h, src:r.src };
+  const im = { id:uid(), x:Math.max(0, Math.min(PAGE_W - w, cx - w / 2)), y:Math.max(0, Math.min(curH() - h, cy - h / 2)), w, h, src:r.src };
   const before = takeSnap(); ed.page.images.push(im); renderImages(); pushSnap(before);
   setTool('lasso'); setSel(new Set(), new Set(), new Set([im.id]));
   toast('Đã chèn hình. Kéo hình để dời chỗ, kéo chấm tròn ở góc để đổi cỡ.');
@@ -1486,7 +1502,7 @@ function openFavEditor(t, i, anchor) {
 }
 
 /* ---------------- Page management ---------------- */
-function clonePage(pg, nbId) { return { id:uid(), nb:nbId, paper:pg.paper, upd:now(), strokes:pg.strokes.map(s => ({ t:s.t, c:s.c, w:s.w, p:new Float32Array(s.p), bb:s.bb ? s.bb.slice() : bbox(s.p, s.w) })), texts:pg.texts.map(t => ({ ...t, id:uid() })), images:(pg.images || []).map(i => ({ ...i, id:uid() })) }; }
+function clonePage(pg, nbId) { return { id:uid(), nb:nbId, paper:pg.paper, bg:pg.bg ? { ...pg.bg } : null, h:pg.h || null, upd:now(), strokes:pg.strokes.map(s => ({ t:s.t, c:s.c, w:s.w, p:new Float32Array(s.p), bb:s.bb ? s.bb.slice() : bbox(s.p, s.w) })), texts:pg.texts.map(t => ({ ...t, id:uid() })), images:(pg.images || []).map(i => ({ ...i, id:uid() })) }; }
 async function insertPage(pg, at) {
   await flushSave();
   ed.nb.pageIds.splice(at, 0, pg.id); ed.nb.upd = now();
@@ -1721,9 +1737,10 @@ $('#backBtn').onclick = closeNotebook;
 $('#edTitle').onclick = () => openCreate(ed.nb);
 $('#pageNum').onclick = openOverview;
 
-function renderThumb(canvas, pg) {
-  const W = 240, k = W / PAGE_W; canvas.width = W; canvas.height = Math.round(PAGE_H * k);
-  const c = canvas.getContext('2d'); drawPaper(c, pg.paper || ed.nb.paper, ed.nb.pc, k);
+function renderThumb(canvas, pg, bgc) {
+  const W = 240, k = W / PAGE_W; canvas.width = W; canvas.height = Math.round(pgH(pg) * k); if (pg.h) canvas.style.aspectRatio = W + '/' + canvas.height;
+  const c = canvas.getContext('2d'); drawPaper(c, pg.bg ? 'blank' : pg.paper || ed.nb.paper, pg.bg ? 'white' : ed.nb.pc, k, pgH(pg));
+  if (bgc) c.drawImage(bgc, 0, 0, canvas.width, canvas.height);
   c.setTransform(k,0,0,k,0,0); drawImages(c, pg); for (const s of pg.strokes) drawStroke(c, s);
   for (const t of pg.texts) { c.fillStyle = t.c; c.font = `${t.s}px ${getComputedStyle(document.body).fontFamily}`; String(t.txt).split('\n').forEach((ln, i) => c.fillText(ln, t.x + 6, t.y + t.s * (1.05 + i * 1.35))); }
 }
@@ -1740,7 +1757,9 @@ async function openOverview() {
     for (let i = 0; i < ed.nb.pageIds.length; i++) {
       const pg = await store.getPage(ed.nb.pageIds[i]); if (!pg) continue;
       await preloadImages(pg);
-      const cv = el('canvas'); renderThumb(cv, pg);
+      const bgc = pg.bg ? await renderPdfPage(pg.bg, 240, true).catch(() => null) : null;
+      if (!ov.isConnected) return;
+      const cv = el('canvas'); renderThumb(cv, pg, bgc);
       const item = el('div', { class:'thumb' + (i === ed.idx ? ' cur' : ''), 'data-i':String(i) }, [ el('button', { type:'button', 'aria-label':'Mở trang ' + (i + 1), style:'width:100%', onclick:() => { close(); goPage(i); } }, cv), el('span', { text:'Trang ' + (i + 1) }) ]);
       { const x = el('button', { class:'x', type:'button', 'aria-label':'Tuỳ chọn trang ' + (i + 1), onclick:() => pageMenu(i, refresh, { open:() => { close(); goPage(i); } }) }); x.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>'; item.append(x); }
       grid.append(item);
@@ -1780,6 +1799,8 @@ $('#moreBtn').onclick = () => openSheet((s, close) => {
     el('button', { class:'menu-item', type:'button', text:'Vừa khung trang', onclick:() => { close(); fitPage(); } }),
     el('button', { class:'menu-item', type:'button', text:'Lưu lên Google Drive', onclick:() => { close(); openNbDriveSheet(ed.nb); } }),
     el('button', { class:'menu-item', type:'button', text:'Xuất sổ này ra PDF lên Google Drive', onclick:async () => { close(); await flushSave(); exportPdfToDrive(ed.nb); } }),
+    el('button', { class:'menu-item', type:'button', text:'Lưu sổ này ra tệp PDF trong máy', onclick:() => { close(); savePdfToDevice(ed.nb); } }),
+    el('button', { class:'menu-item', type:'button', text:'Chèn trang từ tệp PDF', onclick:() => { close(); openPdfSheet({ nb:ed.nb, at:ed.idx }); } }),
     el('button', { class:'menu-item', type:'button', text:'Đổi tên và bìa sổ', onclick:() => { close(); openCreate(ed.nb); } }),
     el('button', { class:'menu-item', type:'button', onclick:() => { ed.shapeSnap = !ed.shapeSnap; snapSw.dataset.on = ed.shapeSnap ? '1' : '0'; savePrefs(); } }, [ el('span', { text:'Giữ bút để nắn hình (thẳng, tròn, vuông…)' }), snapSw ]),
     el('button', { class:'menu-item', type:'button', text:'Chèn hình ảnh', onclick:() => { close(); $('#imgInput').click(); } }),
@@ -1969,7 +1990,8 @@ async function backupNotebook(nb, interactive) {
   const d = nb.drive; if (!d || !d.email || !d.folder) throw { code:'no_location' };
   const pages = [];
   for (const pid of nb.pageIds) { const p = await store.getPage(pid); if (p) pages.push({ id:pid, ...pageToCloud(p) }); }
-  const body = JSON.stringify({ app:'mynote', version:2, savedAt:now(), notebooks:[{ id:nb.id, ...nbToCloud(nb) }], pages });
+  const pdfs = await pdfsForBackup(pages);
+  const body = JSON.stringify({ app:'mynote', version:2, savedAt:now(), notebooks:[{ id:nb.id, ...nbToCloud(nb) }], pages, pdfs });
   const st = dstate(nb.id), today = new Date().toDateString();
   const name = `${nb.title} - sao lưu ${stamp()}.json`;
   let f = null;
@@ -2026,11 +2048,12 @@ async function applyBackup(data) {
   const locals = new Map((await store.allNotebooks()).map(n => [n.id, n]));
   const fids = new Set((await store.allFolders()).filter(f => !f.deleted).map(f => f.id));
   let nbN = 0, pgN = 0;
+  await restoreBackupPdfs(data.pdfs);
   for (const v of data.notebooks) {
     const loc = locals.get(v.id), ids = v.pageIds || [];
     if (loc && !loc.deleted) for (const pid of loc.pageIds) if (!ids.includes(pid)) { await store.delPage(pid); queueCloud('pg-' + pid, () => null); }
     for (const pid of ids) { const pv = pagesById.get(pid); if (!pv) continue; const p = pageFromCloud(pid, pv); p.upd = now(); await store.putPage(p); queueCloud('pg-' + pid, () => pageToCloud(p)); pgN++; }
-    const nb = { id:v.id, title:v.title, cover:v.cover, paper:v.paper, pc:v.pc, pageIds:ids.filter(id => pagesById.has(id)), created:v.created, upd:now(), deleted:false, drive:(loc && loc.drive) || v.drive || null, folder:(loc ? loc.folder : (v.folder && fids.has(v.folder) ? v.folder : null)) || null };
+    const nb = { id:v.id, title:v.title, cover:v.cover, paper:v.paper, pc:v.pc, pageIds:ids.filter(id => pagesById.has(id)), created:v.created, upd:now(), deleted:false, drive:(loc && loc.drive) || v.drive || null, folder:(loc ? loc.folder : (v.folder && fids.has(v.folder) ? v.folder : null)) || null, pdfs:Array.isArray(v.pdfs) ? v.pdfs : [] };
     if (!nb.pageIds.length) { const pg = { id:uid(), nb:nb.id, paper:nb.paper, strokes:[], texts:[], upd:now() }; await store.putPage(pg); nb.pageIds.push(pg.id); }
     await store.putNotebook(nb); queueCloud('nb-' + nb.id, () => nbToCloud(nb));
     dstate(nb.id).lastBackup = nb.upd; nbN++;
@@ -2299,13 +2322,9 @@ function openDriveSheet() {
 }
 $('#driveBtn').onclick = openDriveSheet;
 
-function loadJsPDF() {
-  if (window.jspdf) return Promise.resolve(window.jspdf.jsPDF);
-  return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'; sc.onload = () => res(window.jspdf.jsPDF); sc.onerror = () => rej({ code:'pdf_lib' }); document.head.append(sc); });
-}
 function renderPageForExport(pg, nb, W) {
-  const k = W / PAGE_W, cv = document.createElement('canvas'); cv.width = W; cv.height = Math.round(PAGE_H * k);
-  const c = cv.getContext('2d'); drawPaper(c, pg.paper || nb.paper, nb.pc, k);
+  const k = W / PAGE_W, cv = document.createElement('canvas'); cv.width = W; cv.height = Math.round(pgH(pg) * k);
+  const c = cv.getContext('2d'); drawPaper(c, pg.paper || nb.paper, nb.pc, k, pgH(pg));
   c.setTransform(k,0,0,k,0,0); drawImages(c, pg);
   for (const t of pg.texts) { c.fillStyle = t.c; c.font = `${t.s}px ${getComputedStyle(document.body).fontFamily}`; String(t.txt).split('\n').forEach((ln, i) => c.fillText(ln, t.x + 6, t.y + 4 + t.s * (1.05 + i * 1.35))); }
   for (const s of pg.strokes) drawStroke(c, s);
@@ -2319,19 +2338,9 @@ async function exportPdfToDrive(nb) {
   try {
     await getToken(d.email, true); // sign in first, while the tap still counts
     toast('Đang tạo PDF cho “' + nb.title + '”…');
-    const jsPDF = await loadJsPDF();
-    const doc = new jsPDF({ unit:'pt', format:'a4', compress:true });
-    const pw = doc.internal.pageSize.getWidth(), ph = doc.internal.pageSize.getHeight();
-    let first = true;
-    for (const pid of nb.pageIds) {
-      const pg = await store.getPage(pid); if (!pg) continue;
-      await preloadImages(pg);
-      if (!first) doc.addPage(); first = false;
-      doc.addImage(renderPageForExport(pg, nb, 1240).toDataURL('image/jpeg', 0.86), 'JPEG', 0, 0, pw, ph);
-    }
-    const blob = doc.output('blob');
+    const blob = await buildNotebookPdf(nb);
     toast('Đang gửi PDF lên Google Drive…');
-    const name = nb.title + '.pdf';
+    const name = pdfName(nb);
     let f = null;
     if (st.pdfId) { try { f = await gUpload(d.email, { id:st.pdfId, name, mime:'application/pdf', body:blob }, true); } catch (e) { if (e.status !== 404) throw e; } }
     if (!f) f = await gUpload(d.email, { name, mime:'application/pdf', parent:d.folder, props:{ mynote:'pdf', mynoteNb:nb.id }, body:blob }, true);
@@ -2339,6 +2348,282 @@ async function exportPdfToDrive(nb) {
     toast('Đã lưu “' + name + '” vào ' + locText(d) + '. Lần sau xuất lại sẽ cập nhật đúng tệp này.');
   } catch (e) { toast(gErrText(e)); }
 }
+/* ---------------- PDF: open a PDF, write on it, save it back as a real PDF ----------------
+   The original file is kept (store 'pdfs'). Each PDF page becomes a notebook page with pg.bg = { pdf, n } and its own height pg.h.
+   pdf.js draws the page under the ink; pdf-lib copies the original page (text and vectors stay sharp) and lays the notes on top. */
+const PDF_MAX = 2600;
+let pdfjsP = null, pdflibP = null;
+const loadScript = src => new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = () => { sc.remove(); rej({ code:'pdf_lib' }); }; document.head.append(sc); });
+function loadPdfJs() {
+  if (!pdfjsP) pdfjsP = loadScript('lib/pdfjs/pdf.min.js').then(() => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js'; return window.pdfjsLib; }).catch(e => { pdfjsP = null; throw e; });
+  return pdfjsP;
+}
+function loadPdfLib() {
+  if (!pdflibP) pdflibP = loadScript('lib/pdf-lib.min.js').then(() => window.PDFLib).catch(e => { pdflibP = null; throw e; });
+  return pdflibP;
+}
+async function openPdfJs(bytes) {
+  const lib = await loadPdfJs();
+  return lib.getDocument({ data:new Uint8Array(bytes).slice(0), cMapUrl:'lib/pdfjs/cmaps/', cMapPacked:true, standardFontDataUrl:'lib/pdfjs/standard_fonts/', isEvalSupported:false }).promise;
+}
+const pdfDocs = new Map(); // pdf id -> Promise<pdf.js document>
+function pdfDoc(id) {
+  if (!pdfDocs.has(id)) pdfDocs.set(id, (async () => { const rec = await store.getPdf(id); if (!rec) throw { code:'pdf_missing' }; return openPdfJs(rec.data); })().catch(e => { pdfDocs.delete(id); throw e; }));
+  return pdfDocs.get(id);
+}
+const pdfThumbs = new Map();
+// Draws page bg.n of the PDF into a new canvas W pixels wide (white behind it).
+async function renderPdfPage(bg, W, cache) {
+  const key = bg.pdf + ':' + bg.n + ':' + W;
+  if (cache && pdfThumbs.has(key)) return pdfThumbs.get(key);
+  const doc = await pdfDoc(bg.pdf), page = await doc.getPage(bg.n);
+  const vp = page.getViewport({ scale:W / page.getViewport({ scale:1 }).width });
+  const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+  const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
+  await page.render({ canvasContext:c, viewport:vp }).promise;
+  if (cache) { pdfThumbs.set(key, cv); if (pdfThumbs.size > 80) pdfThumbs.delete(pdfThumbs.keys().next().value); }
+  return cv;
+}
+// the PDF page under the ink in the editor; redrawn sharper when zooming in
+let pdfJob = 0, pdfWarned = false;
+async function renderPdfBg() {
+  const pg = ed.page, bg = pg && pg.bg, my = ++pdfJob;
+  if (!bg) return;
+  const k = Math.min(ed.s * (window.devicePixelRatio || 1), PDF_MAX / PAGE_W);
+  const W = Math.max(200, Math.round(PAGE_W * k / 100) * 100), id = bg.pdf + ':' + bg.n;
+  if (pdfC._key === id + ':' + W) return;
+  if (!(pdfC._key || '').startsWith(id + ':')) { pdfC.width = 2; pdfC.height = 2; const c = pdfC.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, 2, 2); }
+  await new Promise(r => setTimeout(r, 0));
+  if (my !== pdfJob) return;
+  try {
+    const cv = await renderPdfPage(bg, W);
+    if (my !== pdfJob || ed.page !== pg) return;
+    pdfC.width = cv.width; pdfC.height = cv.height; pdfC.getContext('2d').drawImage(cv, 0, 0); pdfC._key = id + ':' + W;
+  } catch (e) { console.warn('pdf page', e); if (!pdfWarned) { pdfWarned = true; toast(e && e.code === 'pdf_missing' ? 'Máy này không còn tệp PDF gốc của trang này (khôi phục bản sao lưu để lấy lại).' : 'Không vẽ được trang PDF này. Kiểm tra mạng (lần đầu cần tải bộ đọc PDF) rồi mở lại.'); } }
+}
+
+function pdfOpenErr(e) {
+  if (e && e.name === 'PasswordException') return 'PDF này có mật khẩu. Ông mở khoá nó trước (bỏ mật khẩu) rồi thử lại nha.';
+  if (e && e.code === 'pdf_lib') return 'Không tải được bộ đọc PDF. Kiểm tra mạng rồi thử lại.';
+  return 'Không mở được tệp này. Có thể nó không phải PDF hoặc đã bị hỏng.';
+}
+// Turns PDF bytes into notebook pages. into = { nb, at } inserts after page `at` of that notebook, otherwise makes a new notebook.
+async function importPdf(bytes, fileName, into) {
+  const title = String(fileName || 'Tệp PDF').replace(/\.pdf$/i, '').trim().slice(0, 60) || 'Tệp PDF';
+  toast('Đang mở “' + title + '”…');
+  let doc;
+  try { doc = await openPdfJs(bytes); } catch (e) { console.warn(e); toast(pdfOpenErr(e)); return null; }
+  const n = doc.numPages, hs = [];
+  for (let i = 1; i <= n; i++) { const v = (await doc.getPage(i)).getViewport({ scale:1 }); hs.push(Math.max(200, Math.min(6000, Math.round(PAGE_W * v.height / v.width)))); }
+  const pdfId = uid(), buf = new Uint8Array(bytes).slice(0).buffer;
+  await store.putPdf({ id:pdfId, name:title + '.pdf', n, size:buf.byteLength, data:buf, added:now() });
+  pdfDocs.set(pdfId, Promise.resolve(doc));
+  const nbId = into ? into.nb.id : uid();
+  const pages = hs.map((h, i) => ({ id:uid(), nb:nbId, paper:'blank', bg:{ pdf:pdfId, n:i + 1 }, h, strokes:[], texts:[], images:[], upd:now() }));
+  for (const pg of pages) { await store.putPage(pg); queueCloud('pg-' + pg.id, () => pageToCloud(pg)); }
+  if (into) {
+    await flushSave();
+    const nb = into.nb; nb.pageIds.splice(into.at + 1, 0, ...pages.map(p => p.id)); nb.pdfs = [...new Set([...(nb.pdfs || []), pdfId])]; nb.upd = now();
+    await store.putNotebook(nb); queueCloud('nb-' + nb.id, () => nbToCloud(nb));
+    if (ed.nb && ed.nb.id === nb.id) { await goPage(into.at + 1); }
+    toast('Đã chèn ' + n + ' trang từ “' + title + '”.');
+    return nb;
+  }
+  const nb = { id:nbId, title, cover:Object.keys(COVERS)[notebooks.length % 8], paper:'blank', pc:'white', pageIds:pages.map(p => p.id), created:now(), upd:now(), folder:lib.folder || null, pdfs:[pdfId] };
+  await store.putNotebook(nb); queueCloud('nb-' + nb.id, () => nbToCloud(nb));
+  await loadNotebooks(); toast('Đã mở “' + title + '” (' + n + ' trang). Viết thoải mái, xong bấm ⋯ để lưu ra PDF.');
+  await openNotebook(nb.id);
+  return nb;
+}
+// after a notebook is deleted: drop its original PDFs unless another notebook still uses them
+async function dropUnusedPdfs(ids) {
+  if (!ids || !ids.length) return;
+  const used = new Set(); for (const n of await store.allNotebooks()) if (!n.deleted) for (const id of n.pdfs || []) used.add(id);
+  for (const id of ids) if (!used.has(id)) { await store.delPdf(id); pdfDocs.delete(id); }
+}
+
+/* pick a PDF on the phone */
+const pdfInput = el('input', { type:'file', accept:'application/pdf,.pdf', hidden:'' }); document.body.append(pdfInput);
+let pdfInto = null;
+function pickPdfFromDevice(into) {
+  if (isApk() && !window.MyNoteAndroid.saveBegin) { toast('Cần cập nhật app MyNote bản mới để chọn PDF trong máy (mở lại app sẽ có thông báo cập nhật). Tạm thời chọn PDF từ Google Drive được nha.'); return; }
+  pdfInto = into || null; pdfInput.value = ''; pdfInput.click();
+}
+pdfInput.addEventListener('change', async () => {
+  const f = pdfInput.files && pdfInput.files[0]; const into = pdfInto; pdfInto = null; if (!f) return;
+  try { await importPdf(await f.arrayBuffer(), f.name, into); } catch (e) { console.warn(e); toast(pdfOpenErr(e)); }
+});
+
+/* pick a PDF on Google Drive (walks folders like the save-location picker; onPick(email, file)) */
+function openDrivePdfPicker(onPick) {
+  if (!driveReady()) { toast(gErrText({ code:'no_client' })); return; }
+  openSheet((s, close) => {
+    const st = { email:(gacc.list[0] && gacc.list[0].email) || null, stack:[], seq:0, q:'' };
+    const status = el('div', { class:'drive-status', role:'status', 'aria-live':'polite' });
+    const crumbs = el('div', { class:'crumbs' }), list = el('div', { class:'fold-list' });
+    const search = el('input', { class:'input', type:'search', placeholder:'Tìm PDF theo tên…', autocomplete:'off', enterkeyhint:'search' });
+    const say = (t, err) => { status.textContent = t || ''; status.classList.toggle('err', !!err); };
+    const row = (name, icon, onclick, sub) => { const b = el('button', { class:'fold', type:'button', onclick }); b.innerHTML = icon; b.append(el('span', { text:name })); if (sub) b.append(el('small', { style:'margin-left:auto;color:var(--muted);font-size:12px;white-space:nowrap', text:sub })); return b; };
+    const fileRow = f => row(f.name, ICON_PDF, () => { close(); onPick(st.email, f); }, f.size ? (f.size > 1048576 ? (f.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(f.size / 1024)) + ' KB') : '');
+    async function show() {
+      const my = ++st.seq; list.textContent = ''; crumbs.textContent = ''; say('');
+      if (!st.email) { say('Thêm một tài khoản Google ở trên để chọn PDF.'); return; }
+      const c = st.stack[st.stack.length - 1];
+      crumbs.append(el('button', { type:'button', text:'Google Drive', onclick:() => { st.stack = []; st.q = ''; search.value = ''; show(); } }));
+      st.stack.forEach((f, i) => crumbs.append(el('span', { text:'›' }), el('button', { type:'button', text:f.name, onclick:() => { st.stack = st.stack.slice(0, i + 1); show(); } })));
+      let q, extra = { orderBy:'folder,name' };
+      if (st.q) { q = `name contains '${dq(st.q)}' and mimeType = 'application/pdf' and trashed = false`; extra = { orderBy:'modifiedTime desc' }; crumbs.append(el('span', { text:'› Tìm “' + st.q + '”' })); }
+      else if (!c) {
+        list.append(row('Drive của tôi', ICON_DRIVE, () => { st.stack.push({ id:'root', name:'Drive của tôi' }); show(); }));
+        list.append(row('Được chia sẻ với tôi', ICON_FOLDER, () => { st.stack.push({ id:'shared', name:'Được chia sẻ với tôi' }); show(); }));
+        list.append(row('PDF mở gần đây', ICON_PDF, () => { st.stack.push({ id:'recent', name:'PDF gần đây' }); show(); }));
+        try { const ds = await gSharedDrives(st.email, true); if (my !== st.seq) return; for (const d of ds) list.append(row(d.name, ICON_DRIVE, () => { st.stack.push({ id:d.id, name:d.name }); show(); })); }
+        catch (e) { if (my === st.seq && e.code !== 'http_403') say(gErrText(e), true); }
+        return;
+      }
+      else if (c.id === 'recent') { q = `mimeType = 'application/pdf' and trashed = false`; extra = { orderBy:'viewedByMeTime desc' }; }
+      else if (c.id === 'shared') q = `sharedWithMe = true and (mimeType = '${FOLDER_MIME}' or mimeType = 'application/pdf') and trashed = false`;
+      else q = `'${dq(c.id)}' in parents and (mimeType = '${FOLDER_MIME}' or mimeType = 'application/pdf') and trashed = false`;
+      say('Đang tìm…');
+      try {
+        const files = await gList(st.email, q, extra, true, c && c.id === 'recent' || st.q ? 60 : 600);
+        if (my !== st.seq) return;
+        const pdfN = files.filter(f => f.mimeType !== FOLDER_MIME).length;
+        say(files.length ? '' : st.q ? 'Không thấy PDF nào có tên như vậy.' : 'Ở đây không có PDF hay thư mục nào.');
+        if (files.length && !pdfN && !st.q) say('Thư mục này chưa có PDF, mở thư mục con để tìm tiếp.');
+        for (const f of files) list.append(f.mimeType === FOLDER_MIME ? row(f.name, ICON_FOLDER, () => { st.stack.push({ id:f.id, name:f.name }); show(); }) : fileRow(f));
+      } catch (e) { if (my === st.seq) say(gErrText(e), true); }
+    }
+    let sT = null; search.addEventListener('input', () => { clearTimeout(sT); sT = setTimeout(() => { st.q = search.value.trim(); show(); }, 450); });
+    s.append(el('h2', { text:'Chọn PDF trên Google Drive' }),
+      el('div', { class:'field' }, [ el('span', { class:'lbl', text:'Tài khoản Google' }), accountPicker(st.email, email => { st.email = email; st.stack = []; show(); }) ]),
+      search, crumbs, list, status,
+      el('div', { class:'sheet-actions' }, el('button', { class:'btn btn-ghost', type:'button', text:'Huỷ', onclick:close })));
+    show();
+  });
+}
+async function importPdfFromDrive(email, f, into) {
+  try {
+    toast('Đang tải “' + f.name + '” từ Google Drive…');
+    const r = await gfetch(email, GAPI + '/files/' + encodeURIComponent(f.id) + '?alt=media&supportsAllDrives=true', {}, true);
+    await importPdf(await r.arrayBuffer(), f.name, into);
+  } catch (e) { console.warn(e); toast(e && e.code ? gErrText(e) : pdfOpenErr(e)); }
+}
+function openPdfSheet(into) {
+  openSheet((s, close) => {
+    s.append(el('h2', { text:into ? 'Chèn trang từ tệp PDF' : 'Mở tệp PDF' }),
+      el('p', { text:into ? 'Các trang của tệp PDF sẽ được chèn ngay sau trang đang mở.' : 'Mỗi trang PDF thành một trang trong sổ mới để ông viết, tô, gõ chữ lên. Xong thì lưu lại thành tệp PDF (chữ gốc vẫn sắc nét).' }),
+      el('div', { class:'menu-list' }, [
+        el('button', { class:'menu-item', type:'button', text:'Chọn PDF trong điện thoại', onclick:() => { close(); pickPdfFromDevice(into); } }),
+        el('button', { class:'menu-item', type:'button', text:'Chọn PDF từ Google Drive', onclick:() => { close(); openDrivePdfPicker((email, f) => importPdfFromDrive(email, f, into)); } }),
+      ]),
+      el('div', { class:'sheet-actions' }, el('button', { class:'btn btn-ghost', type:'button', text:'Huỷ', onclick:close })));
+  });
+}
+$('#pdfBtn').onclick = () => openPdfSheet(null);
+
+/* build the notebook as one PDF file */
+function renderLayer(pg, W, ink) {
+  const k = W / PAGE_W, cv = document.createElement('canvas'); cv.width = W; cv.height = Math.round(pgH(pg) * k);
+  const c = cv.getContext('2d'); c.setTransform(k, 0, 0, k, 0, 0);
+  if (ink) { for (const s of pg.strokes) drawStroke(c, s); return cv; }
+  drawImages(c, pg);
+  for (const t of pg.texts) { c.fillStyle = t.c; c.font = `${t.s}px ${getComputedStyle(document.body).fontFamily}`; String(t.txt).split('\n').forEach((ln, i) => c.fillText(ln, t.x + 6, t.y + 4 + t.s * (1.05 + i * 1.35))); }
+  return cv;
+}
+const canvasBytes = (cv, type, q) => new Promise((res, rej) => cv.toBlob(b => b ? b.arrayBuffer().then(a => res(new Uint8Array(a)), rej) : rej(new Error('toBlob')), type, q));
+async function buildNotebookPdf(nb, onStep) {
+  const L = await loadPdfLib(), out = await L.PDFDocument.create();
+  out.setTitle(nb.title); out.setCreator('MyNote'); out.setProducer('MyNote');
+  const pages = [];
+  for (const pid of nb.pageIds) { const pg = await store.getPage(pid); if (pg) pages.push(pg); }
+  // copy the original PDF pages in one go per file, so fonts and images are shared, not repeated
+  const srcs = new Map();
+  for (const pg of pages) if (pg.bg) { const s = srcs.get(pg.bg.pdf) || { need:[] }; s.need.push(pg.bg.n - 1); srcs.set(pg.bg.pdf, s); }
+  for (const [id, s] of srcs) {
+    const rec = await store.getPdf(id);
+    if (!rec) { s.missing = true; continue; }
+    try {
+      const src = await L.PDFDocument.load(rec.data, { updateMetadata:false });
+      const cnt = src.getPageCount(), idx = s.need.filter(i => i < cnt);
+      const copied = await out.copyPages(src, idx); s.copies = idx.map((i, j) => [i, copied[j]]);
+    } catch (e) { console.warn('pdf-lib could not read the original, drawing those pages as pictures', e); s.raster = true; }
+  }
+  const takeCopy = (s, i) => { const j = s.copies ? s.copies.findIndex(c => c[0] === i) : -1; return j < 0 ? null : s.copies.splice(j, 1)[0][1]; };
+  let done = 0;
+  for (const pg of pages) {
+    onStep && onStep(++done, pages.length);
+    await preloadImages(pg);
+    const s = pg.bg && srcs.get(pg.bg.pdf), page = s && takeCopy(s, pg.bg.n - 1);
+    if (page) {
+      out.addPage(page);
+      const cb = page.getCropBox(), rot = (((page.getRotation().angle || 0) % 360) + 360) % 360, side = rot === 90 || rot === 270;
+      const dw = side ? cb.height : cb.width, dh = side ? cb.width : cb.height;
+      const at = rot === 90 ? { x:cb.x + cb.width, y:cb.y } : rot === 180 ? { x:cb.x + cb.width, y:cb.y + cb.height } : rot === 270 ? { x:cb.x, y:cb.y + cb.height } : { x:cb.x, y:cb.y };
+      const W = Math.min(2400, Math.max(1600, Math.round(dw * 2.5)));
+      const put = async (cv, mode) => { const img = await out.embedPng(await canvasBytes(cv, 'image/png')); page.drawImage(img, { x:at.x, y:at.y, width:dw, height:dh, rotate:L.degrees(rot), blendMode:mode }); };
+      if ((pg.images && pg.images.length) || pg.texts.some(t => String(t.txt).trim())) await put(renderLayer(pg, W, false), L.BlendMode.Normal);
+      if (pg.strokes.length) await put(renderLayer(pg, W, true), L.BlendMode.Multiply);
+      continue;
+    }
+    // a normal notebook page (or a PDF page whose original could not be copied): the whole page as a picture
+    const W = 1240, cv = renderPageForExport(pg, nb, W);
+    if (pg.bg) {
+      const k = W / PAGE_W, c = cv.getContext('2d'), base = await renderPdfPage(pg.bg, W).catch(() => null);
+      c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
+      if (base) c.drawImage(base, 0, 0, cv.width, cv.height);
+      c.drawImage(renderLayer(pg, W, false), 0, 0); c.globalCompositeOperation = 'multiply'; c.drawImage(renderLayer(pg, W, true), 0, 0); c.globalCompositeOperation = 'source-over'; void k;
+    }
+    const pw = 595.28, ph = pw * pgH(pg) / PAGE_W, p = out.addPage([pw, ph]);
+    p.drawImage(await out.embedJpg(await canvasBytes(cv, 'image/jpeg', 0.88)), { x:0, y:0, width:pw, height:ph });
+  }
+  if (!pages.length) out.addPage([595.28, 841.89]);
+  return new Blob([await out.save()], { type:'application/pdf' });
+}
+// Drive backups carry the original PDFs too, so a restored notebook still has its PDF pages
+async function pdfsForBackup(pages) {
+  const ids = [...new Set(pages.filter(p => p.bg && p.bg.pdf).map(p => p.bg.pdf))], out = [];
+  for (const id of ids) { const r = await store.getPdf(id); if (r) out.push({ id, name:r.name, n:r.n, b64:b64FromBytes(new Uint8Array(r.data)) }); }
+  return out;
+}
+async function restoreBackupPdfs(list) {
+  for (const p of Array.isArray(list) ? list : []) if (p && p.id && p.b64 && !(await store.getPdf(p.id))) { const u = bytesFromB64(p.b64); await store.putPdf({ id:p.id, name:p.name, n:p.n, size:u.length, data:u.buffer, added:now() }); }
+}
+const pdfName = nb => String(nb.title || 'MyNote').replace(/[\\/:*?"<>|]+/g, '-').trim() + '.pdf';
+
+/* save a file on the phone: the Android app asks where to save it; a browser just downloads it */
+const saveWaits = new Map();
+window.__mynoteSaved = (id, ok, msg) => { const w = saveWaits.get(id); if (w) { saveWaits.delete(id); w({ ok, msg }); } };
+async function saveBlobToDevice(blob, name) {
+  if (isApk()) {
+    const A = window.MyNoteAndroid;
+    if (!A.saveBegin) { toast('Cần cập nhật app MyNote bản mới để lưu PDF vào máy (mở lại app sẽ có thông báo cập nhật). Tạm thời ông lưu lên Google Drive được nha.'); return { ok:false }; }
+    if (!A.saveBegin(name)) return { ok:false, msg:'begin' };
+    const u8 = new Uint8Array(await blob.arrayBuffer()), CH = 3 * 131072;
+    for (let i = 0; i < u8.length; i += CH) if (!A.saveChunk(b64FromBytes(u8.subarray(i, i + CH)))) return { ok:false, msg:'write' };
+    const id = uid(); const p = new Promise(res => saveWaits.set(id, res)); A.saveEnd(id, blob.type || 'application/octet-stream');
+    return p;
+  }
+  const a = el('a', { href:URL.createObjectURL(blob), download:name }); document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60e3);
+  return { ok:true };
+}
+let pdfBusy = false;
+async function savePdfToDevice(nb) {
+  if (pdfBusy) return; pdfBusy = true;
+  try {
+    if (ed.nb && ed.nb.id === nb.id) await flushSave();
+    nb = (await store.allNotebooks()).find(n => n.id === nb.id) || nb;
+    toast('Đang tạo PDF cho “' + nb.title + '”…');
+    const blob = await buildNotebookPdf(nb);
+    const r = await saveBlobToDevice(blob, pdfName(nb));
+    if (r.ok) toast(isApk() ? 'Đã lưu “' + pdfName(nb) + '” vào máy.' : 'Đã tải “' + pdfName(nb) + '” về máy.');
+    else if (r.msg === 'canceled') toast('Ông đã huỷ, chưa lưu tệp nào.');
+    else if (r.msg) toast('Không lưu được tệp vào máy. Thử lại hoặc lưu lên Google Drive nha.');
+  } catch (e) { console.warn(e); toast(e && e.code === 'pdf_lib' ? gErrText(e) : 'Không tạo được PDF. Thử lại nha.'); }
+  finally { pdfBusy = false; }
+}
+
 setInterval(runAutoBackups, 4 * 60e3);
 window.addEventListener('online', () => runAutoBackups());
 
