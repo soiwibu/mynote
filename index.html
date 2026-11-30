@@ -700,6 +700,7 @@ function notebookMenu(nb) {
       el('button', { class:'menu-item', type:'button', text:'Mở sổ', onclick:() => { close(); openNotebook(nb.id); } }),
       el('button', { class:'menu-item', type:'button', text:'Đổi tên và bìa', onclick:() => { close(); openCreate(nb); } }),
       el('button', { class:'menu-item', type:'button', text:'Chuyển vào thư mục…', onclick:() => { close(); moveToFolderSheet(nb); } }),
+      el('button', { class:'menu-item', type:'button', text:'✨ Gửi cho Claude tóm tắt', onclick:() => { close(); openSummarize(nb); } }),
       el('button', { class:'menu-item', type:'button', text:'Lưu lên Google Drive' + (nb.drive && nb.drive.folder ? ' · ' + nb.drive.email : ''), onclick:() => { close(); openNbDriveSheet(nb); } }),
       el('button', { class:'menu-item', type:'button', text:'Xuất PDF lên Google Drive', onclick:() => { close(); exportPdfToDrive(nb); } }),
       el('button', { class:'menu-item', type:'button', text:'Lưu ra tệp PDF trong máy', onclick:() => { close(); savePdfToDevice(nb); } }),
@@ -1800,6 +1801,7 @@ $('#moreBtn').onclick = () => openSheet((s, close) => {
     el('button', { class:'menu-item', type:'button', onclick:() => { ed.fingerDraw = !ed.fingerDraw; sw.dataset.on = ed.fingerDraw ? '1' : '0'; savePrefs(); } }, [ el('span', { text:'Viết bằng ngón tay' }), sw ]),
     el('p', { style:'font-size:13px;padding:0 10px 8px', text:'Tắt khi dùng bút cảm ứng: ngón tay sẽ không vẽ, tránh lòng bàn tay vẽ bậy. Lúc nào cũng dùng hai ngón để kéo và phóng to trang, một ngón không làm trang chạy. Hai ngón chạm nhẹ một cái để hoàn tác.' }),
     el('button', { class:'menu-item', type:'button', text:'Vừa khung trang', onclick:() => { close(); fitPage(); } }),
+    el('button', { class:'menu-item', type:'button', text:'✨ Gửi cho Claude tóm tắt', onclick:() => { close(); openSummarize(ed.nb, ed.idx); } }),
     el('button', { class:'menu-item', type:'button', text:'Lưu lên Google Drive', onclick:() => { close(); openNbDriveSheet(ed.nb); } }),
     el('button', { class:'menu-item', type:'button', text:'Xuất sổ này ra PDF lên Google Drive', onclick:async () => { close(); await flushSave(); exportPdfToDrive(ed.nb); } }),
     el('button', { class:'menu-item', type:'button', text:'Lưu sổ này ra tệp PDF trong máy', onclick:() => { close(); savePdfToDevice(ed.nb); } }),
@@ -2641,6 +2643,89 @@ window.__mynoteBack = () => {
   return false;
 };
 window.__mynoteFlush = () => { flushSave().then(() => runAutoBackups()); };
+
+/* ---------------- Claude: send pages to the Claude app to summarize ----------------
+   The chosen pages become one PDF (handwriting and the PDF underneath, as the user sees them) and go to the
+   Claude app through Android's share menu, with a ready-made request. It uses the user's own Claude account. */
+const AI_STYLES = {
+  short:  { name:'Ngắn gọn', hint:'5–10 ý chính, đọc trong 1 phút.' },
+  detail: { name:'Chi tiết', hint:'Chia theo từng phần, giữ định nghĩa, công thức, ví dụ.' },
+  qa:     { name:'Hỏi–đáp ôn thi', hint:'Bộ câu hỏi kèm đáp án để tự kiểm tra.' },
+};
+function claudeAsk(style, title) {
+  const how = {
+    short: 'Tóm tắt ngắn gọn thành 5–10 ý chính.',
+    detail: 'Tóm tắt chi tiết, chia theo từng phần, giữ đủ định nghĩa, công thức và ví dụ có trong bài, cuối cùng liệt kê những điểm cần nhớ.',
+    qa: 'Soạn 10–20 câu hỏi ôn thi bao quát bài này, từ dễ đến khó, mỗi câu kèm đáp án ngắn gọn.',
+  }[style];
+  return `Đây là ghi chú bài học “${title}” của mình (có chữ viết tay). ${how} Viết bằng tiếng Việt, chỉ dựa vào nội dung trong ghi chú; chỗ nào chữ khó đọc thì ghi [không đọc rõ].`;
+}
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch {}
+  try { const ta = el('textarea', { style:'position:fixed;opacity:0' }); ta.value = t; document.body.append(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; } catch { return false; }
+}
+function openSummarize(nb, cur) {
+  const n = nb.pageIds.length;
+  let scope = cur != null ? 'page' : 'all', style = lsGet('mynote.aiStyle', 'short');
+  if (!AI_STYLES[style]) style = 'short';
+  openSheet((s, close) => {
+    const from = el('input', { class:'input', type:'number', min:'1', max:String(n), value:String((cur != null ? cur : 0) + 1), style:'width:90px' });
+    const to = el('input', { class:'input', type:'number', min:'1', max:String(n), value:String(cur != null ? cur + 1 : n), style:'width:90px' });
+    const range = el('div', { style:'display:none;align-items:center;gap:10px' }, [ el('span', { text:'Từ trang' }), from, el('span', { text:'đến' }), to ]);
+    const scopes = { page:'Trang này', all:'Cả sổ (' + n + ' trang)', range:'Chọn trang' };
+    if (cur == null) delete scopes.page;
+    const segS = el('div', { class:'seg' });
+    for (const k in scopes) segS.append(el('button', { type:'button', text:scopes[k], 'aria-pressed':String(scope === k), onclick:ev => { scope = k; [...segS.children].forEach(b => b.setAttribute('aria-pressed', String(b === ev.currentTarget))); range.style.display = k === 'range' ? 'flex' : 'none'; } }));
+    const hint = el('p', { style:'font-size:13px', text:AI_STYLES[style].hint });
+    const segT = el('div', { class:'seg' });
+    for (const k in AI_STYLES) segT.append(el('button', { type:'button', text:AI_STYLES[k].name, 'aria-pressed':String(style === k), onclick:ev => { style = k; hint.textContent = AI_STYLES[k].hint; [...segT.children].forEach(b => b.setAttribute('aria-pressed', String(b === ev.currentTarget))); } }));
+    s.append(el('h2', { text:'Gửi cho Claude tóm tắt' }),
+      el('p', { text:'MyNote gói các trang thành một tệp PDF rồi mở app Claude. Lời nhờ tóm tắt đã được chép sẵn: nếu ô chat còn trống, ông giữ tay vào ô chat và chọn Dán là xong.' }),
+      el('div', { class:'field' }, [ el('span', { class:'lbl', text:'Gửi phần nào' }), segS, range ]),
+      el('div', { class:'field' }, [ el('span', { class:'lbl', text:'Kiểu tóm tắt' }), segT, hint ]),
+      el('div', { class:'sheet-actions' }, [
+        el('button', { class:'btn btn-ghost', type:'button', text:'Huỷ', onclick:close }),
+        el('button', { class:'btn btn-primary', type:'button', text:'Gửi cho Claude', onclick:() => {
+          let a = 0, b = n - 1;
+          if (scope === 'page') a = b = cur;
+          else if (scope === 'range') { a = Math.max(1, Math.min(n, +from.value || 1)) - 1; b = Math.max(1, Math.min(n, +to.value || n)) - 1; if (a > b) [a, b] = [b, a]; }
+          lsSet('mynote.aiStyle', style);
+          close(); shareToClaude(nb, a, b, style);
+        } }),
+      ]));
+  });
+}
+async function shareToClaude(nb, a, b, style) {
+  if (pdfBusy) return;
+  const A = window.MyNoteAndroid;
+  if (isApk() && !(A.shareEnd && A.saveBegin)) { toast('Cần cập nhật app MyNote bản mới để gửi cho Claude. Mở lại app sẽ có thông báo cập nhật nha.'); return; }
+  pdfBusy = true;
+  try {
+    if (ed.nb && ed.nb.id === nb.id) await flushSave();
+    nb = (await store.allNotebooks()).find(x => x.id === nb.id) || nb;
+    const label = a === b ? 'trang ' + (a + 1) : 'trang ' + (a + 1) + '-' + (b + 1);
+    const name = (nb.title || 'MyNote').replace(/[\\/:*?"<>|]+/g, ' ').trim() + (b - a + 1 < nb.pageIds.length ? ' (' + label + ')' : '') + '.pdf';
+    const ask = claudeAsk(style, nb.title);
+    toast('Đang gói ' + (b - a + 1) + ' trang thành PDF…');
+    const blob = await buildNotebookPdf({ ...nb, pageIds:nb.pageIds.slice(a, b + 1) });
+    const copied = await copyText(ask);
+    if (isApk()) {
+      if (!A.saveBegin(name)) throw new Error('begin');
+      const u8 = new Uint8Array(await blob.arrayBuffer()), CH = 3 * 131072;
+      for (let i = 0; i < u8.length; i += CH) if (!A.saveChunk(b64FromBytes(u8.subarray(i, i + CH)))) throw new Error('write');
+      A.shareEnd('application/pdf', ask);
+      return;
+    }
+    const file = new File([blob], name, { type:'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files:[file] })) {
+      try { await navigator.share({ files:[file], title:name, text:ask }); } catch (e) { if (e && e.name !== 'AbortError') throw e; }
+      return;
+    }
+    await saveBlobToDevice(blob, name);
+    toast('Đã tải “' + name + '” về máy. Mở claude.ai, đính kèm tệp này' + (copied ? ' rồi dán lời nhờ đã chép sẵn.' : '.'));
+  } catch (e) { console.warn(e); toast(e && e.code === 'pdf_lib' ? gErrText(e) : 'Không gửi được cho Claude. Thử lại nha.'); }
+  finally { pdfBusy = false; }
+}
 
 /* ---------------- Boot ---------------- */
 async function boot() {
