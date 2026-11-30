@@ -121,7 +121,6 @@ svg{display:block}
 .menu-item{display:flex;align-items:center;gap:12px;padding:12px 10px;border-radius:12px;text-align:left;font-weight:500}
 .menu-item:hover{background:var(--surface-2)}
 .menu-item.danger{color:var(--danger)}
-.ai-out{line-height:1.55;font-size:15.5px;color:var(--ink);overflow-wrap:anywhere}.ai-out:empty{display:none}.ai-out h3{font-size:17px;margin:14px 0 6px;font-family:var(--f-display)}.ai-out p{margin:0 0 8px;color:var(--ink)}.ai-out ul{margin:0 0 8px;padding-left:20px}.ai-out li{margin:3px 0}.ai-status{font-size:14px}
 .switch{margin-left:auto;width:42px;height:24px;border-radius:12px;background:var(--line);position:relative;flex:none;transition:background .15s}
 .switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}
 .switch[data-on="1"]{background:var(--accent)}.switch[data-on="1"]::after{transform:translateX(18px)}
@@ -701,7 +700,7 @@ function notebookMenu(nb) {
       el('button', { class:'menu-item', type:'button', text:'Mở sổ', onclick:() => { close(); openNotebook(nb.id); } }),
       el('button', { class:'menu-item', type:'button', text:'Đổi tên và bìa', onclick:() => { close(); openCreate(nb); } }),
       el('button', { class:'menu-item', type:'button', text:'Chuyển vào thư mục…', onclick:() => { close(); moveToFolderSheet(nb); } }),
-      el('button', { class:'menu-item', type:'button', text:'✨ Tóm tắt bằng Claude', onclick:() => { close(); openSummarize(nb); } }),
+      el('button', { class:'menu-item', type:'button', text:'✨ Gửi cho Claude tóm tắt', onclick:() => { close(); openSummarize(nb); } }),
       el('button', { class:'menu-item', type:'button', text:'Lưu lên Google Drive' + (nb.drive && nb.drive.folder ? ' · ' + nb.drive.email : ''), onclick:() => { close(); openNbDriveSheet(nb); } }),
       el('button', { class:'menu-item', type:'button', text:'Xuất PDF lên Google Drive', onclick:() => { close(); exportPdfToDrive(nb); } }),
       el('button', { class:'menu-item', type:'button', text:'Lưu ra tệp PDF trong máy', onclick:() => { close(); savePdfToDevice(nb); } }),
@@ -1802,7 +1801,7 @@ $('#moreBtn').onclick = () => openSheet((s, close) => {
     el('button', { class:'menu-item', type:'button', onclick:() => { ed.fingerDraw = !ed.fingerDraw; sw.dataset.on = ed.fingerDraw ? '1' : '0'; savePrefs(); } }, [ el('span', { text:'Viết bằng ngón tay' }), sw ]),
     el('p', { style:'font-size:13px;padding:0 10px 8px', text:'Tắt khi dùng bút cảm ứng: ngón tay sẽ không vẽ, tránh lòng bàn tay vẽ bậy. Lúc nào cũng dùng hai ngón để kéo và phóng to trang, một ngón không làm trang chạy. Hai ngón chạm nhẹ một cái để hoàn tác.' }),
     el('button', { class:'menu-item', type:'button', text:'Vừa khung trang', onclick:() => { close(); fitPage(); } }),
-    el('button', { class:'menu-item', type:'button', text:'✨ Tóm tắt bằng Claude', onclick:() => { close(); openSummarize(ed.nb, ed.idx); } }),
+    el('button', { class:'menu-item', type:'button', text:'✨ Gửi cho Claude tóm tắt', onclick:() => { close(); openSummarize(ed.nb, ed.idx); } }),
     el('button', { class:'menu-item', type:'button', text:'Lưu lên Google Drive', onclick:() => { close(); openNbDriveSheet(ed.nb); } }),
     el('button', { class:'menu-item', type:'button', text:'Xuất sổ này ra PDF lên Google Drive', onclick:async () => { close(); await flushSave(); exportPdfToDrive(ed.nb); } }),
     el('button', { class:'menu-item', type:'button', text:'Lưu sổ này ra tệp PDF trong máy', onclick:() => { close(); savePdfToDevice(ed.nb); } }),
@@ -2645,103 +2644,30 @@ window.__mynoteBack = () => {
 };
 window.__mynoteFlush = () => { flushSave().then(() => runAutoBackups()); };
 
-/* ---------------- Claude: summarize notes (handwriting and PDF pages are sent as pictures) ----------------
-   The Anthropic API key is pasted by the user and kept only in this device's localStorage; it is never in the repo. */
-const CLAUDE_MODEL = 'claude-opus-5-5';
-const AI_MAX_PAGES = 60;
+/* ---------------- Claude: send pages to the Claude app to summarize ----------------
+   The chosen pages become one PDF (handwriting and the PDF underneath, as the user sees them) and go to the
+   Claude app through Android's share menu, with a ready-made request. It uses the user's own Claude account. */
 const AI_STYLES = {
   short:  { name:'Ngắn gọn', hint:'5–10 ý chính, đọc trong 1 phút.' },
   detail: { name:'Chi tiết', hint:'Chia theo từng phần, giữ định nghĩa, công thức, ví dụ.' },
   qa:     { name:'Hỏi–đáp ôn thi', hint:'Bộ câu hỏi kèm đáp án để tự kiểm tra.' },
 };
-const AI_LANGS = { vi:'Tiếng Việt', en:'English' };
-let anthropicP = null;
-function loadAnthropic() {
-  if (!anthropicP) anthropicP = loadScript('lib/anthropic-sdk.min.js').then(() => window.Anthropic).catch(e => { anthropicP = null; throw e; });
-  return anthropicP;
-}
-const aiKey = () => lsGet('mynote.claudeKey', '');
-const aiPrefs = () => Object.assign({ style:'short', lang:'vi' }, lsGet('mynote.aiPrefs', {}));
-function aiKeySheet(then) {
-  openSheet((s, close) => {
-    const inp = el('input', { class:'input', type:'password', placeholder:'sk-ant-…', autocomplete:'off', autocapitalize:'off', spellcheck:'false' });
-    inp.value = aiKey();
-    const err = el('p', { style:'color:var(--danger);display:none' });
-    s.append(el('h2', { text:'Kết nối Claude' }),
-      el('p', { text:'Claude cần một API key của Anthropic để đọc và tóm tắt bài. Tạo key ở console.anthropic.com (mục API Keys), nạp ít tiền vào tài khoản, rồi dán key vào đây. Mỗi trang tốn khoảng 500đ, cả cuốn sổ dài cỡ vài nghìn đến hơn chục nghìn đồng.' }),
-      el('a', { href:'https://console.anthropic.com/settings/keys', target:'_blank', rel:'noopener', style:'color:var(--accent);font-weight:600', text:'Mở trang tạo API key ↗' }),
-      el('div', { class:'field' }, [ el('label', { text:'API key' }), inp ]),
-      el('p', { style:'font-size:13px', text:'Key chỉ được lưu trong máy này, không gửi đi đâu ngoài Anthropic.' }),
-      err,
-      el('div', { class:'sheet-actions' }, [
-        aiKey() ? el('button', { class:'btn btn-ghost', type:'button', text:'Xoá key', onclick:() => { lsSet('mynote.claudeKey', ''); close(); toast('Đã xoá key Claude khỏi máy.'); } }) : null,
-        el('button', { class:'btn btn-ghost', type:'button', text:'Huỷ', onclick:close }),
-        el('button', { class:'btn btn-primary', type:'button', text:'Lưu key', onclick:() => {
-          const k = inp.value.trim();
-          if (!/^sk-ant-[\w-]{20,}$/.test(k)) { err.textContent = 'Key không đúng dạng. Key của Anthropic bắt đầu bằng “sk-ant-”.'; err.style.display = ''; return; }
-          lsSet('mynote.claudeKey', k); close(); toast('Đã lưu key Claude.'); then && then();
-        } }),
-      ]));
-    setTimeout(() => inp.focus(), 50);
-  });
-}
-function pageHasContent(pg) { return !!(pg && (pg.bg || pg.strokes.length || pg.texts.some(t => String(t.txt).trim()) || (pg.images || []).length)); }
-// one page as a JPEG the way it looks on screen (PDF page under the notes)
-async function pageImageB64(pg, nb, W) {
-  await preloadImages(pg);
-  let cv;
-  if (pg.bg) {
-    const base = await renderPdfPage(pg.bg, W, false);
-    cv = document.createElement('canvas'); cv.width = W; cv.height = Math.round(pgH(pg) * W / PAGE_W);
-    const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
-    c.drawImage(base, 0, 0, cv.width, cv.height);
-    c.drawImage(renderLayer(pg, W, false), 0, 0);
-    c.globalCompositeOperation = 'multiply'; c.drawImage(renderLayer(pg, W, true), 0, 0);
-  } else cv = renderPageForExport(pg, nb, W);
-  return cv.toDataURL('image/jpeg', 0.82).split(',')[1];
-}
-function aiSystem(style, lang) {
-  const L = lang === 'en' ? 'English' : 'Vietnamese';
+function claudeAsk(style, title) {
   const how = {
-    short: 'Write a short summary: a one-line title, then 5 to 10 bullet points with the most important ideas. Keep each bullet to one or two lines.',
-    detail: 'Write a detailed study summary. Group it into sections with headings that follow the topics in the notes. Keep every definition, formula, rule, date and worked example the notes contain, and explain briefly how ideas connect. End with a short "Key points to remember" list.',
-    qa: 'Write an exam review set: 10 to 20 questions that cover the material, from basic recall to understanding and application. After each question give a concise, correct answer based on the notes. Format each as a bold question line starting with "Q:" followed by an answer line starting with "A:".',
+    short: 'Tóm tắt ngắn gọn thành 5–10 ý chính.',
+    detail: 'Tóm tắt chi tiết, chia theo từng phần, giữ đủ định nghĩa, công thức và ví dụ có trong bài, cuối cùng liệt kê những điểm cần nhớ.',
+    qa: 'Soạn 10–20 câu hỏi ôn thi bao quát bài này, từ dễ đến khó, mỗi câu kèm đáp án ngắn gọn.',
   }[style];
-  return `You help a student review their own notes. The notes are pictures of pages from a note-taking app: handwriting, typed text, highlights, drawings, and sometimes printed PDF slides or documents underneath the handwriting. Read everything on the pages, including the handwriting.
-${how}
-Write in ${L}. Use simple Markdown only: "## " headings, "- " bullets, "**bold**". No tables, no code blocks, no LaTeX; write formulas in plain text (for example: v = s / t, x^2).
-Only use what is on the pages; if you add a short clarification of your own, mark it "(ghi chú thêm)" in Vietnamese or "(added note)" in English. If some handwriting cannot be read, write [không đọc rõ] / [unclear] rather than guessing. Do not describe the pictures themselves or mention that they are images.`;
+  return `Đây là ghi chú bài học “${title}” của mình (có chữ viết tay). ${how} Viết bằng tiếng Việt, chỉ dựa vào nội dung trong ghi chú; chỗ nào chữ khó đọc thì ghi [không đọc rõ].`;
 }
-function aiErrText(e, A) {
-  if (A && e instanceof A.AuthenticationError) return 'Key Claude không đúng hoặc đã bị xoá. Mở lại Tóm tắt, bấm “Đổi key” để dán key mới.';
-  if (A && e instanceof A.PermissionDeniedError) return 'Key này không có quyền dùng Claude. Kiểm tra lại key trong console.anthropic.com.';
-  if (A && e instanceof A.RateLimitError) return 'Đang gửi quá nhiều, đợi một chút rồi thử lại nha.';
-  if (A && e instanceof A.APIConnectionError) return 'Không kết nối được tới Claude. Kiểm tra mạng rồi thử lại.';
-  const msg = String((e && e.message) || e || '');
-  if (/credit balance/i.test(msg)) return 'Tài khoản Anthropic hết tiền. Nạp thêm ở console.anthropic.com (mục Billing) rồi thử lại.';
-  if (A && e instanceof A.APIError && e.status >= 500) return 'Máy chủ Claude đang bận, thử lại sau ít phút.';
-  if (e && e.code === 'pdf_lib') return 'Chưa tải được bộ kết nối Claude. Kiểm tra mạng rồi thử lại.';
-  return 'Tóm tắt không thành công: ' + msg.slice(0, 200);
-}
-function mdToHtml(md) {
-  const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const inline = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
-  let html = '', inList = false;
-  for (const raw of md.split('\n')) {
-    const ln = raw.trimEnd();
-    const li = ln.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
-    if (li) { if (!inList) { html += '<ul>'; inList = true; } html += '<li>' + inline(li[1]) + '</li>'; continue; }
-    if (inList) { html += '</ul>'; inList = false; }
-    const h = ln.match(/^#{1,6}\s+(.*)$/);
-    if (h) html += '<h3>' + inline(h[1]) + '</h3>';
-    else if (ln.trim()) html += '<p>' + inline(ln) + '</p>';
-  }
-  return html + (inList ? '</ul>' : '');
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch {}
+  try { const ta = el('textarea', { style:'position:fixed;opacity:0' }); ta.value = t; document.body.append(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; } catch { return false; }
 }
 function openSummarize(nb, cur) {
-  if (!aiKey()) { aiKeySheet(() => openSummarize(nb, cur)); return; }
-  const n = nb.pageIds.length, p = aiPrefs();
-  let scope = cur != null ? 'page' : 'all';
+  const n = nb.pageIds.length;
+  let scope = cur != null ? 'page' : 'all', style = lsGet('mynote.aiStyle', 'short');
+  if (!AI_STYLES[style]) style = 'short';
   openSheet((s, close) => {
     const from = el('input', { class:'input', type:'number', min:'1', max:String(n), value:String((cur != null ? cur : 0) + 1), style:'width:90px' });
     const to = el('input', { class:'input', type:'number', min:'1', max:String(n), value:String(cur != null ? cur + 1 : n), style:'width:90px' });
@@ -2749,137 +2675,56 @@ function openSummarize(nb, cur) {
     const scopes = { page:'Trang này', all:'Cả sổ (' + n + ' trang)', range:'Chọn trang' };
     if (cur == null) delete scopes.page;
     const segS = el('div', { class:'seg' });
-    const showRange = () => { range.style.display = scope === 'range' ? 'flex' : 'none'; };
-    for (const k in scopes) segS.append(el('button', { type:'button', text:scopes[k], 'aria-pressed':String(scope === k), onclick:ev => { scope = k; [...segS.children].forEach(b => b.setAttribute('aria-pressed', String(b === ev.currentTarget))); showRange(); } }));
-    const hint = el('p', { style:'font-size:13px', text:AI_STYLES[p.style].hint });
+    for (const k in scopes) segS.append(el('button', { type:'button', text:scopes[k], 'aria-pressed':String(scope === k), onclick:ev => { scope = k; [...segS.children].forEach(b => b.setAttribute('aria-pressed', String(b === ev.currentTarget))); range.style.display = k === 'range' ? 'flex' : 'none'; } }));
+    const hint = el('p', { style:'font-size:13px', text:AI_STYLES[style].hint });
     const segT = el('div', { class:'seg' });
-    for (const k in AI_STYLES) segT.append(el('button', { type:'button', text:AI_STYLES[k].name, 'aria-pressed':String(p.style === k), onclick:ev => { p.style = k; hint.textContent = AI_STYLES[k].hint; [...segT.children].forEach(b => b.setAttribute('aria-pressed', String(b === ev.currentTarget))); } }));
-    const segL = el('div', { class:'seg' });
-    for (const k in AI_LANGS) segL.append(el('button', { type:'button', text:AI_LANGS[k], 'aria-pressed':String(p.lang === k), onclick:ev => { p.lang = k; [...segL.children].forEach(b => b.setAttribute('aria-pressed', String(b === ev.currentTarget))); } }));
-    s.append(el('h2', { text:'Tóm tắt bằng Claude' }),
-      el('div', { class:'field' }, [ el('span', { class:'lbl', text:'Tóm phần nào' }), segS, range ]),
+    for (const k in AI_STYLES) segT.append(el('button', { type:'button', text:AI_STYLES[k].name, 'aria-pressed':String(style === k), onclick:ev => { style = k; hint.textContent = AI_STYLES[k].hint; [...segT.children].forEach(b => b.setAttribute('aria-pressed', String(b === ev.currentTarget))); } }));
+    s.append(el('h2', { text:'Gửi cho Claude tóm tắt' }),
+      el('p', { text:'MyNote gói các trang thành một tệp PDF rồi mở app Claude. Lời nhờ tóm tắt đã được chép sẵn: nếu ô chat còn trống, ông giữ tay vào ô chat và chọn Dán là xong.' }),
+      el('div', { class:'field' }, [ el('span', { class:'lbl', text:'Gửi phần nào' }), segS, range ]),
       el('div', { class:'field' }, [ el('span', { class:'lbl', text:'Kiểu tóm tắt' }), segT, hint ]),
-      el('div', { class:'field' }, [ el('span', { class:'lbl', text:'Ngôn ngữ' }), segL ]),
       el('div', { class:'sheet-actions' }, [
-        el('button', { class:'btn btn-ghost', type:'button', text:'Đổi key', onclick:() => { close(); aiKeySheet(() => openSummarize(nb, cur)); } }),
-        el('button', { class:'btn btn-primary', type:'button', text:'Tóm tắt', onclick:() => {
+        el('button', { class:'btn btn-ghost', type:'button', text:'Huỷ', onclick:close }),
+        el('button', { class:'btn btn-primary', type:'button', text:'Gửi cho Claude', onclick:() => {
           let a = 0, b = n - 1;
           if (scope === 'page') a = b = cur;
           else if (scope === 'range') { a = Math.max(1, Math.min(n, +from.value || 1)) - 1; b = Math.max(1, Math.min(n, +to.value || n)) - 1; if (a > b) [a, b] = [b, a]; }
-          lsSet('mynote.aiPrefs', { style:p.style, lang:p.lang });
-          close(); runSummary(nb, a, b, p.style, p.lang);
+          lsSet('mynote.aiStyle', style);
+          close(); shareToClaude(nb, a, b, style);
         } }),
       ]));
   });
 }
-async function runSummary(nb, a, b, style, lang) {
-  if (ed.nb && ed.nb.id === nb.id) await flushSave();
-  let text = '', stream = null, stopped = false, A = null;
-  const body = el('div', { class:'ai-out' });
-  const status = el('p', { class:'ai-status', text:'Đang chuẩn bị các trang…' });
-  const saveBtn = el('button', { class:'btn btn-ghost', type:'button', text:'Lưu thành trang trong sổ', disabled:'' });
-  const copyBtn = el('button', { class:'btn btn-ghost', type:'button', text:'Chép', disabled:'' });
-  const doneBtn = el('button', { class:'btn btn-primary', type:'button', text:'Dừng' });
-  const label = a === b ? 'Trang ' + (a + 1) : 'Trang ' + (a + 1) + '–' + (b + 1);
-  openSheet((s, close) => {
-    s.classList.add('ai-sheet');
-    s.append(el('h2', { text:'Tóm tắt · ' + AI_STYLES[style].name }), el('p', { style:'font-size:13px;margin-top:-10px', text:nb.title + ' · ' + label }), status, body,
-      el('div', { class:'sheet-actions' }, [ copyBtn, saveBtn, doneBtn ]));
-    doneBtn.onclick = () => { if (doneBtn.textContent !== 'Xong') { stopped = true; if (stream) try { stream.abort(); } catch {} } close(); };
-  });
-  const finish = (msg, ok) => {
-    status.textContent = msg || ''; status.style.display = msg ? '' : 'none';
-    doneBtn.textContent = 'Xong'; stream = null;
-    if (ok && text.trim()) { saveBtn.removeAttribute('disabled'); copyBtn.removeAttribute('disabled'); }
-  };
-  copyBtn.onclick = async () => { try { await navigator.clipboard.writeText(text); toast('Đã chép bản tóm tắt.'); } catch { toast('Máy không cho chép, ông giữ tay vào chữ để chép nha.'); } };
-  saveBtn.onclick = async () => { saveBtn.setAttribute('disabled', ''); try { const k = await saveSummaryPages(nb, b + 1, text, AI_STYLES[style].name + ' · ' + label); toast('Đã thêm ' + k + ' trang tóm tắt sau ' + label.toLowerCase() + '.'); } catch (e) { console.warn(e); toast('Không lưu được vào sổ.'); saveBtn.removeAttribute('disabled'); } };
+async function shareToClaude(nb, a, b, style) {
+  if (pdfBusy) return;
+  const A = window.MyNoteAndroid;
+  if (isApk() && !(A.shareEnd && A.saveBegin)) { toast('Cần cập nhật app MyNote bản mới để gửi cho Claude. Mở lại app sẽ có thông báo cập nhật nha.'); return; }
+  pdfBusy = true;
   try {
-    const content = [];
-    let used = 0;
-    for (let i = a; i <= b && used < AI_MAX_PAGES; i++) {
-      if (stopped) return;
-      status.textContent = 'Đang chuẩn bị trang ' + (i + 1) + '…';
-      const pg = await store.getPage(nb.pageIds[i]);
-      if (!pageHasContent(pg)) continue;
-      content.push({ type:'text', text:'Page ' + (i + 1) + ':' }, { type:'image', source:{ type:'base64', media_type:'image/jpeg', data:await pageImageB64(pg, nb, 1000) } });
-      used++;
+    if (ed.nb && ed.nb.id === nb.id) await flushSave();
+    nb = (await store.allNotebooks()).find(x => x.id === nb.id) || nb;
+    const label = a === b ? 'trang ' + (a + 1) : 'trang ' + (a + 1) + '-' + (b + 1);
+    const name = (nb.title || 'MyNote').replace(/[\\/:*?"<>|]+/g, ' ').trim() + (b - a + 1 < nb.pageIds.length ? ' (' + label + ')' : '') + '.pdf';
+    const ask = claudeAsk(style, nb.title);
+    toast('Đang gói ' + (b - a + 1) + ' trang thành PDF…');
+    const blob = await buildNotebookPdf({ ...nb, pageIds:nb.pageIds.slice(a, b + 1) });
+    const copied = await copyText(ask);
+    if (isApk()) {
+      if (!A.saveBegin(name)) throw new Error('begin');
+      const u8 = new Uint8Array(await blob.arrayBuffer()), CH = 3 * 131072;
+      for (let i = 0; i < u8.length; i += CH) if (!A.saveChunk(b64FromBytes(u8.subarray(i, i + CH)))) throw new Error('write');
+      A.shareEnd('application/pdf', ask);
+      return;
     }
-    if (!used) { finish('Mấy trang này còn trống, chưa có gì để tóm tắt.'); return; }
-    const capped = (b - a + 1) > AI_MAX_PAGES && used >= AI_MAX_PAGES;
-    content.push({ type:'text', text:'Summarize these notes.' });
-    A = await loadAnthropic();
-    if (stopped) return;
-    const client = new A({ apiKey:aiKey(), dangerouslyAllowBrowser:true });
-    status.textContent = 'Claude đang đọc ' + used + ' trang…';
-    stream = client.beta.messages.stream({
-      model:CLAUDE_MODEL, max_tokens:32000,
-      betas:['server-side-fallback-2026-07-01'], fallbacks:'default',
-      output_config:{ effort:'medium' },
-      system:aiSystem(style, lang),
-      messages:[{ role:'user', content }],
-    });
-    stream.on('text', d => { text += d; status.style.display = 'none'; body.innerHTML = mdToHtml(text); });
-    const msg = await stream.finalMessage();
-    if (msg.stop_reason === 'refusal') { finish('Claude không tóm tắt được nội dung này.'); return; }
-    let note = '';
-    if (msg.stop_reason === 'max_tokens') note = 'Bản tóm tắt dài quá nên bị cắt bớt ở cuối. Thử chọn ít trang hơn nha.';
-    else if (capped) note = 'Mỗi lần Claude đọc tối đa ' + AI_MAX_PAGES + ' trang, nên chỉ tóm tới trang ' + (a + AI_MAX_PAGES) + '.';
-    finish(note, true);
-  } catch (e) {
-    if (stopped || (A && e instanceof A.APIUserAbortError)) return;
-    console.warn('summary failed', e);
-    finish(aiErrText(e, A), !!text.trim());
-  }
-}
-// turn the summary into typed text boxes on new blank pages, wrapped to the page width
-async function saveSummaryPages(nb, at, md, heading) {
-  const font = getComputedStyle(document.body).fontFamily;
-  const c = document.createElement('canvas').getContext('2d');
-  const X = 60, MAXW = PAGE_W - X * 2 - 12, TOP = 70, BOTTOM = PAGE_H - 70;
-  const wrap = (txt, size, bold) => {
-    c.font = `${bold ? '700 ' : ''}${size}px ${font}`;
-    const out = [];
-    for (const para of txt.split('\n')) {
-      let line = '';
-      for (const w of para.split(/(\s+)/)) {
-        const t = line + w;
-        if (line && c.measureText(t).width > MAXW) { out.push(line.trimEnd()); line = w.trimStart(); }
-        else line = t;
-      }
-      out.push(line);
+    const file = new File([blob], name, { type:'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files:[file] })) {
+      try { await navigator.share({ files:[file], title:name, text:ask }); } catch (e) { if (e && e.name !== 'AbortError') throw e; }
+      return;
     }
-    return out;
-  };
-  const blocks = [{ txt:'Tóm tắt (Claude) · ' + heading, s:20, c:'#7A3FC4' }];
-  for (const raw of md.split('\n')) {
-    const ln = raw.trim(); if (!ln) continue;
-    const h = ln.match(/^#{1,6}\s+(.*)$/), li = ln.match(/^(?:[-*•]|\d+[.)])\s+(.*)$/);
-    const clean = t => t.replace(/\*\*(.+?)\*\*/g, '$1');
-    if (h) blocks.push({ txt:clean(h[1]), s:34, c:'#2453D6', gap:14 });
-    else if (li) blocks.push({ txt:'•  ' + clean(li[1]), s:26, c:'#1C1F26' });
-    else blocks.push({ txt:clean(ln), s:26, c:/^\*\*Q:|^Q:|^Câu hỏi/i.test(ln) ? '#D23C3C' : '#1C1F26', gap:ln.startsWith('**') ? 8 : 0 });
-  }
-  const pages = []; let pg = null, y = BOTTOM;
-  const newPage = () => { pg = { id:uid(), nb:nb.id, paper:'blank', strokes:[], texts:[], images:[], upd:now() }; pages.push(pg); y = TOP; };
-  for (const bl of blocks) {
-    const lines = wrap(bl.txt, bl.s, bl.s >= 34), lh = bl.s * 1.35;
-    let i = 0;
-    while (i < lines.length) {
-      if (y + (bl.gap || 0) + lh > BOTTOM) newPage(); else y += (bl.gap || 0);
-      const fit = Math.max(1, Math.floor((BOTTOM - y) / lh)), part = lines.slice(i, i + fit);
-      pg.texts.push({ id:uid(), x:X, y, s:bl.s, c:bl.c, txt:part.join('\n') });
-      y += part.length * lh + 10; i += part.length;
-    }
-  }
-  if (ed.nb && ed.nb.id === nb.id) {
-    for (let j = 0; j < pages.length; j++) await insertPage(pages[j], at + j);
-  } else {
-    for (const p of pages) { await store.putPage(p); queueCloud('pg-' + p.id, () => pageToCloud(p)); }
-    nb.pageIds.splice(at, 0, ...pages.map(p => p.id)); nb.upd = now();
-    await store.putNotebook(nb); queueCloud('nb-' + nb.id, () => nbToCloud(nb));
-  }
-  return pages.length;
+    await saveBlobToDevice(blob, name);
+    toast('Đã tải “' + name + '” về máy. Mở claude.ai, đính kèm tệp này' + (copied ? ' rồi dán lời nhờ đã chép sẵn.' : '.'));
+  } catch (e) { console.warn(e); toast(e && e.code === 'pdf_lib' ? gErrText(e) : 'Không gửi được cho Claude. Thử lại nha.'); }
+  finally { pdfBusy = false; }
 }
 
 /* ---------------- Boot ---------------- */

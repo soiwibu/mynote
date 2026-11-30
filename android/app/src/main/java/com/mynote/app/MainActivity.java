@@ -3,6 +3,9 @@ package com.mynote.app;
 import android.accounts.Account;
 import android.accounts.AccountManager;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.net.Uri;
@@ -17,6 +20,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
 import com.google.android.gms.auth.api.identity.AuthorizationRequest;
 import com.google.android.gms.auth.api.identity.AuthorizationResult;
@@ -147,7 +151,45 @@ public class MainActivity extends Activity {
                 catch (Exception e) { saveId = null; saved(id, false, "no_picker"); }
             });
         }
+
+        /* "Send to Claude": the page sends the PDF in pieces with saveBegin/saveChunk, then the app shares it
+           straight to the Claude app (or the share menu if Claude is not installed), with the request on the clipboard. */
+        @JavascriptInterface
+        public void shareEnd(String mime, String text) {
+            try { saveOut.close(); } catch (Exception ignored) { }
+            saveOut = null;
+            runOnUiThread(() -> share(mime, text));
+        }
     }
+
+    static final String CLAUDE_PKG = "com.anthropic.claude";
+
+    private void share(String mime, String text) {
+        File dir = new File(getCacheDir(), "share");
+        File[] old = dir.listFiles();
+        if (old != null) for (File f : old) f.delete();
+        dir.mkdirs();
+        String name = saveName == null || saveName.isEmpty() ? "MyNote.pdf" : saveName.replaceAll("[\\\\/:*?\"<>|]", " ").trim();
+        File out = new File(dir, name);
+        if (!new File(getCacheDir(), "export.tmp").renameTo(out)) { toast("Không gửi được tệp."); return; }
+        Uri uri = ShareProvider.uriFor(out);
+        if (text != null && !text.isEmpty()) {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("MyNote", text));
+        }
+        Intent i = new Intent(Intent.ACTION_SEND);
+        i.setType(mime == null || mime.isEmpty() ? "application/pdf" : mime);
+        i.putExtra(Intent.EXTRA_STREAM, uri);
+        if (text != null && !text.isEmpty()) i.putExtra(Intent.EXTRA_TEXT, text);
+        i.setClipData(ClipData.newUri(getContentResolver(), name, uri));
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        Intent claude = new Intent(i).setPackage(CLAUDE_PKG);
+        try { startActivity(claude); return; } catch (ActivityNotFoundException ignored) { }
+        try { startActivity(Intent.createChooser(i, "Gửi cho Claude")); }
+        catch (Exception e) { toast("Máy chưa có app nào nhận được tệp PDF."); }
+    }
+
+    private void toast(String m) { Toast.makeText(this, m, Toast.LENGTH_LONG).show(); }
 
     private void saved(String id, boolean ok, String msg) {
         web.evaluateJavascript("window.__mynoteSaved && window.__mynoteSaved(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(msg) + ")", null);
