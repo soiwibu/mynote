@@ -9,7 +9,7 @@ self.addEventListener('fetch', e => {
   const o = new URL(r.url).origin;
   if (o !== self.location.origin && !OK_HOSTS.includes(o)) return;
   // our own files always ask the server whether there is a newer version (skips GitHub's 10-minute browser cache)
-  const net = o === self.location.origin ? fetch(r.url, { cache:'no-cache', credentials:'same-origin' }) : fetch(r);
+  const net = o === self.location.origin ? fetch(r.url, { cache:'no-cache', credentials:'same-origin', redirect: r.mode === 'navigate' ? 'manual' : 'follow' }) : fetch(r);
   e.respondWith(net.then(res => {
     if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(CACHE).then(c => c.put(r, copy)); }
     return res;
