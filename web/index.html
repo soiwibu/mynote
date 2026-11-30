@@ -166,6 +166,7 @@ svg{display:block}
 .paper{position:absolute;inset:0}
 /* continuous pages: every page stacked in one document; the page being written on is the live .page, the rest are painted .sheet snapshots */
 .doc{position:absolute;left:0;top:0;width:1000px;height:0;transform-origin:0 0}
+.doc.mv{will-change:transform}
 .doc .page,.pgsheet{box-shadow:0 1px 3px rgba(0,0,0,.14),0 8px 22px rgba(0,0,0,.10)}
 .pgsheet{position:absolute;left:0;width:1000px;border-radius:2px;overflow:hidden;pointer-events:none}
 .pgsheet canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -374,6 +375,7 @@ const pgH = pg => (pg && pg.h) || PAGE_H;
 const curH = () => pgH(ed.page);
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, attrs = {}, kids = []) => { const n = document.createElement(tag); for (const k in attrs) { if (k === 'class') n.className = attrs[k]; else if (k === 'text') n.textContent = attrs[k]; else if (k === 'style') n.style.cssText = attrs[k]; else if (k.startsWith('on')) n.addEventListener(k.slice(2), attrs[k]); else n.setAttribute(k, attrs[k]); } for (const c of [].concat(kids)) if (c != null) n.append(c); return n; };
+let bodyFontV = ''; const bodyFont = () => bodyFontV || (bodyFontV = getComputedStyle(document.body).fontFamily);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const now = () => Date.now();
 const ICON_PLUS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
@@ -447,6 +449,17 @@ const store = {
   async putNotebook(nb) { mem.notebooks.set(nb.id, nb); try { await idbReq('notebooks','readwrite', s => s.put(nb)); } catch (e) { console.warn(e); } },
   async delNotebook(id) { mem.notebooks.delete(id); try { await idbReq('notebooks','readwrite', s => s.delete(id)); } catch {} },
   async getPage(id) { if (mem.pages.has(id)) return mem.pages.get(id); try { const p = await idbReq('pages','readonly', s => s.get(id)); if (p) { mem.pages.set(id, p); if (p.images && p.images.length) setTimeout(() => preloadImages(p), 0); } return p || null; } catch { return null; } },
+  // many pages at once, in one database trip (opening a long notebook used to ask for its pages one by one)
+  async getPages(ids) {
+    const need = ids.filter(id => !mem.pages.has(id));
+    if (need.length && idb) {
+      try {
+        const got = await new Promise((res, rej) => { const tx = idb.transaction('pages', 'readonly'), os = tx.objectStore('pages'), out = []; for (const id of need) { const r = os.get(id); r.onsuccess = () => { if (r.result) out.push(r.result); }; } tx.oncomplete = () => res(out); tx.onerror = () => rej(tx.error); });
+        for (const p of got) if (!mem.pages.has(p.id)) { mem.pages.set(p.id, p); if (p.images && p.images.length) setTimeout(() => preloadImages(p), 0); }
+      } catch (e) { console.warn(e); }
+    }
+    return ids.map(id => mem.pages.get(id) || null);
+  },
   async putPage(p) { mem.pages.set(p.id, p); try { await idbReq('pages','readwrite', s => s.put(p)); } catch (e) { console.warn(e); } },
   async delPage(id) { mem.pages.delete(id); try { await idbReq('pages','readwrite', s => s.delete(id)); } catch {} },
   /* bookshelf folders: { id, name, color (a COVERS key), created, upd }. A notebook points to its folder with nb.folder (folder id, or null = on the shelf). */
@@ -815,7 +828,7 @@ async function openNotebook(id) {
   if (!nb.pageIds.length) { const pg = { id:uid(), nb:nb.id, paper:nb.paper, strokes:[], texts:[], upd:now() }; nb.pageIds.push(pg.id); await store.putPage(pg); await store.putNotebook(nb); }
   stopAnim(); clearSheets();
   ed.nb = nb; ed.history.clear();
-  $('#libView').hidden = true; $('#edView').hidden = false; applyFloat();
+  $('#libView').hidden = true; $('#edView').hidden = false; applyFloat(); dropStageRect();
   $('#edTitle').textContent = nb.title;
   await goPage(Math.min(nb.lastIdx || 0, nb.pageIds.length - 1), true);
   setTool(ed.tool);
@@ -879,7 +892,13 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('pagehide', () => { flushSave(); });
 
 /* ---------------- View transform ---------------- */
-function stageSize() { const r = stage.getBoundingClientRect(); return { w:r.width, h:r.height, l:r.left, t:r.top }; }
+// the stage's box on screen, read once and kept until something can move or resize it (reading it on every pen/finger move forces the browser to redo layout)
+let stageR = null;
+const sRect = () => stageR || (stageR = stage.getBoundingClientRect());
+const dropStageRect = () => { stageR = null; };
+if (window.ResizeObserver) new ResizeObserver(dropStageRect).observe(stage);
+window.addEventListener('resize', dropStageRect); window.addEventListener('orientationchange', dropStageRect);
+function stageSize() { const r = sRect(); return { w:r.width, h:r.height, l:r.left, t:r.top }; }
 function fitPage() {
   const { w, h } = stageSize();
   const PAGE_H = curH(), s = Math.min((w - 24) / PAGE_W, w > 700 ? (h - 32) / PAGE_H * 1.25 : 9, 1.6);
@@ -901,8 +920,13 @@ function applyTransform() {
   const top = lay.tops[ed.idx] || 0;
   pageEl.style.width = PAGE_W + 'px'; pageEl.style.height = curH() + 'px'; pageEl.style.top = top + 'px';
   docEl.style.transform = `translate(${ed.tx}px,${ed.ty - top * ed.s}px) scale(${ed.s})`;
+  // while the pages are moving, keep them on their own GPU layer so each frame is just a move, not a repaint of every page;
+  // a moment after they stop, the layer is dropped again so paper lines and typed text get redrawn sharp at the new zoom
+  if (!docMoving) { docMoving = true; docEl.classList.add('mv'); }
+  clearTimeout(docMoveT); docMoveT = setTimeout(() => { docMoving = false; docEl.classList.remove('mv'); }, 350);
   placeSelUI(); queueSheets(); placePull();
 }
+let docMoving = false, docMoveT = 0;
 /* ---------------- Continuous pages ----------------
    All pages sit in one long column (#doc). Only the live page (#page) is editable; the other pages near the screen are
    painted once into .sheet canvases and dropped again when they scroll far away, so long notebooks stay light.
@@ -917,9 +941,9 @@ async function doSyncLayout() {
   if (!ed.nb) return;
   const nb = ed.nb, ids = nb.pageIds.slice();
   if (ids.length !== lay.ids.length || ids.some((id, i) => id !== lay.ids[i])) {
-    const pages = [];
-    for (const id of ids) {
-      let pg = await store.getPage(id);
+    const pages = [], got = await store.getPages(ids);
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i]; let pg = got[i];
       if (!pg) { pg = { id, nb:nb.id, paper:nb.paper, strokes:[], texts:[], images:[], upd:now() }; await store.putPage(pg); }
       for (const s of pg.strokes) if (!s.bb) s.bb = bbox(s.p, s.w);
       if (!Array.isArray(pg.images)) pg.images = [];
@@ -943,7 +967,7 @@ function refreshSheetRes() { const W = sheetW(); for (const sh of lay.sheets.val
 function pageIndexAt(y) { let lo = 0, hi = lay.tops.length - 1, r = 0; while (lo <= hi) { const m = (lo + hi) >> 1; if (lay.tops[m] <= y) { r = m; lo = m + 1; } else hi = m - 1; } return r; }
 function pageAtClient(cx, cy) {
   if (!lay.pages.length) return -1;
-  const r = stage.getBoundingClientRect(), x = (cx - r.left - ed.tx) / ed.s, y = (cy - r.top - docOy()) / ed.s;
+  const r = sRect(), x = (cx - r.left - ed.tx) / ed.s, y = (cy - r.top - docOy()) / ed.s;
   if (x < 0 || x > PAGE_W) return -1;
   const i = pageIndexAt(y); return y >= lay.tops[i] && y <= lay.tops[i] + pgH(lay.pages[i]) ? i : -1;
 }
@@ -1185,7 +1209,7 @@ document.addEventListener('keydown', e => {
 });
 
 /* ---------------- Input: drawing, erasing, pan & pinch ---------------- */
-function toPage(e) { const r = stage.getBoundingClientRect(); return { x:(e.clientX - r.left - ed.tx) / ed.s, y:(e.clientY - r.top - ed.ty) / ed.s }; }
+function toPage(e) { const r = sRect(); return { x:(e.clientX - r.left - ed.tx) / ed.s, y:(e.clientY - r.top - ed.ty) / ed.s }; }
 const gesture = { drawing:null, touches:new Map(), mode:null, pinch:null, pan:null, erase:null, tap:null, lasso:null, sel:null };
 function pressureOf(e) { if (e.pointerType === 'pen') return e.pressure > 0 ? e.pressure : 0.5; return 0.5; }
 
@@ -1275,7 +1299,7 @@ function eraseAt(pt) {
 }
 function showRing(e, on) {
   if (!on) { ring.style.display = 'none'; return; }
-  const r = (TOOLS.eraser.sizes[tset.eraser.s] ?? 22) * ed.s; const sr = stage.getBoundingClientRect();
+  const r = (TOOLS.eraser.sizes[tset.eraser.s] ?? 22) * ed.s; const sr = sRect();
   ring.style.display = 'block'; ring.style.width = ring.style.height = (r * 2) + 'px'; ring.style.left = (e.clientX - sr.left) + 'px'; ring.style.top = (e.clientY - sr.top) + 'px';
 }
 /* partial eraser: cuts strokes where it passes and keeps the rest as new strokes */
@@ -1327,7 +1351,8 @@ stage.addEventListener('pointerdown', e => {
   if (e.target.closest('.tb') && ed.tool === 'text') return;
   if (e.target.closest('.sel-bar')) return;
   if (e.pointerType === 'mouse' && e.button !== 0) { if (e.button === 1) { e.preventDefault(); gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; stage.setPointerCapture(e.pointerId); } return; }
-  const sr = stage.getBoundingClientRect();
+  if (!gesture.drawing && !gesture.erase && !gesture.lasso && !gesture.sel && !gesture.touches.size) dropStageRect();
+  const sr = sRect();
   stopAnim();
   // writing on another page makes that page the live one (not while the pen is mid-stroke, and not for the second finger of a pinch)
   if (ed.tool !== 'hand' && !gesture.drawing && !gesture.erase && !gesture.lasso && !gesture.sel && !gesture.touches.size && (e.pointerType !== 'touch' || ed.fingerDraw || ed.tool === 'text' || ed.tool === 'lasso')) {
@@ -1362,7 +1387,7 @@ stage.addEventListener('pointerdown', e => {
   gesture.mode = 'draw';
 });
 stage.addEventListener('pointermove', e => {
-  const sr = stage.getBoundingClientRect();
+  const sr = sRect();
   if (e.pointerType === 'touch' && gesture.touches.has(e.pointerId)) gesture.touches.set(e.pointerId, { x:e.clientX - sr.left, y:e.clientY - sr.top });
   if (gesture.mode === 'pinch' && gesture.touches.size >= 2) {
     const [a, b] = [...gesture.touches.values()]; const g = gesture.pinch;
@@ -1395,7 +1420,7 @@ function pointerEnd(e) {
       const g = gesture.pinch; gesture.mode = null; gesture.pinch = null;
       if (g && performance.now() - g.t < 260 && g.moved < 12) { undo(); toast('Hoàn tác'); }
       else scheduleRez();
-      if (gesture.touches.size === 1 && ed.tool === 'hand') { const [id, t] = [...gesture.touches.entries()][0]; const r = stage.getBoundingClientRect(); gesture.mode = 'pan'; gesture.pan = { id, x:t.x + r.left, y:t.y + r.top }; velReset(); }
+      if (gesture.touches.size === 1 && ed.tool === 'hand') { const [id, t] = [...gesture.touches.entries()][0]; const r = sRect(); gesture.mode = 'pan'; gesture.pan = { id, x:t.x + r.left, y:t.y + r.top }; velReset(); }
       else fling();
     }
     return;
@@ -1418,7 +1443,7 @@ stage.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch' && !
 stage.addEventListener('wheel', e => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey) {
-    const r = stage.getBoundingClientRect(); const mx = e.clientX - r.left, my = e.clientY - r.top;
+    const r = sRect(); const mx = e.clientX - r.left, my = e.clientY - r.top;
     const fit = ed.fitS || ed.s; const s = Math.min(fit * 6, Math.max(fit * 0.5, ed.s * Math.exp(-e.deltaY * 0.01)));
     const px = (mx - ed.tx) / ed.s, py = (my - ed.ty) / ed.s; ed.s = s; ed.tx = mx - px * s; ed.ty = my - py * s; showZoom(); scheduleRez();
   } else { ed.tx -= e.shiftKey ? e.deltaY : e.deltaX; ed.ty -= e.shiftKey ? 0 : e.deltaY; }
@@ -1846,7 +1871,7 @@ function setDock(key, floatPos, quiet) {
   trayEl.classList.toggle('vert', d === 'left' || d === 'right' || (d === 'float' && prefs.floatPos.vert));
   applyFloat();
   if (!quiet) savePrefs();
-  const after = stage.getBoundingClientRect();
+  const after = stage.getBoundingClientRect(); dropStageRect();
   if (ed.nb && (Math.abs(after.width - before.width) > 1 || Math.abs(after.height - before.height) > 1)) fitPage();
 }
 function openDockSheet() {
@@ -1976,7 +2001,7 @@ function renderThumb(canvas, pg, bgc) {
   const c = canvas.getContext('2d'); drawPaper(c, pg.bg ? 'blank' : pg.paper || ed.nb.paper, pg.bg ? 'white' : ed.nb.pc, k, pgH(pg));
   if (bgc) c.drawImage(bgc, 0, 0, canvas.width, canvas.height);
   c.setTransform(k,0,0,k,0,0); drawImages(c, pg); for (const s of pg.strokes) drawStroke(c, s);
-  for (const t of pg.texts) { c.fillStyle = t.c; c.font = `${t.s}px ${getComputedStyle(document.body).fontFamily}`; String(t.txt).split('\n').forEach((ln, i) => c.fillText(ln, t.x + 6, t.y + t.s * (1.05 + i * 1.35))); }
+  for (const t of pg.texts) { c.fillStyle = t.c; c.font = `${t.s}px ${bodyFont()}`; String(t.txt).split('\n').forEach((ln, i) => c.fillText(ln, t.x + 6, t.y + t.s * (1.05 + i * 1.35))); }
 }
 async function openOverview() {
   await flushSave();
@@ -2223,13 +2248,24 @@ async function setNbDrive(nb, drive) {
 const BACKUP_ATTACH = 'mynote-data.json';
 // A notebook's backup is one real PDF (readable anywhere) named after the notebook. The notebook's own data rides inside it
 // as a PDF attachment, so MyNote can restore it for further editing. Drive keeps older versions of the file by itself.
+/* Saving to Drive in the background builds a whole PDF, which is heavy work. It now steps aside while the person is writing or
+   moving the page: each step waits until the pen and fingers have been still for a moment, so the app doesn't stutter mid-stroke. */
+let lastInput = 0;
+for (const t of ['pointerdown', 'pointermove', 'wheel']) document.addEventListener(t, () => { lastInput = performance.now(); }, { capture:true, passive:true });
+const userActive = () => !!(gesture.mode || gesture.drawing || gesture.erase || gesture.lasso || gesture.sel || gesture.touches.size) || performance.now() - lastInput < 1500;
+async function calm() {
+  if (document.visibilityState === 'hidden') { await new Promise(r => setTimeout(r, 0)); return; }
+  do await new Promise(r => setTimeout(r, userActive() ? 400 : 16)); while (userActive() && document.visibilityState !== 'hidden');
+}
 async function backupNotebook(nb, interactive) {
   const d = nb.drive; if (!d || !d.email || !d.folder) throw { code:'no_location' };
+  if (!interactive) await calm();
   const pages = [];
-  for (const pid of nb.pageIds) { const p = await store.getPage(pid); if (p) pages.push({ id:pid, ...pageToCloud(p) }); }
+  for (const p of await store.getPages(nb.pageIds)) if (p) pages.push({ id:p.id, ...pageToCloud(p) });
   const pdfs = await pdfsForBackup(pages);
+  if (!interactive) await calm();
   const data = new TextEncoder().encode(JSON.stringify({ app:'mynote', version:2, savedAt:now(), notebooks:[{ id:nb.id, ...nbToCloud(nb) }], pages, pdfs }));
-  const blob = await buildNotebookPdf(nb, null, { name:BACKUP_ATTACH, bytes:data });
+  const blob = await buildNotebookPdf(nb, null, { name:BACKUP_ATTACH, bytes:data }, !interactive);
   const st = dstate(nb.id), name = pdfName(nb), props = { mynote:'backup', mynoteNb:nb.id, mynoteFmt:'pdf' };
   let f = null;
   if (st.pdfId) { try { f = await gUpload(d.email, { id:st.pdfId, name, mime:'application/pdf', body:blob, props }, interactive); } catch (e) { if (e.status !== 404) throw e; } }
@@ -2572,7 +2608,7 @@ function renderPageForExport(pg, nb, W) {
   const k = W / PAGE_W, cv = document.createElement('canvas'); cv.width = W; cv.height = Math.round(pgH(pg) * k);
   const c = cv.getContext('2d'); drawPaper(c, pg.paper || nb.paper, nb.pc, k, pgH(pg));
   c.setTransform(k,0,0,k,0,0); drawImages(c, pg);
-  for (const t of pg.texts) { c.fillStyle = t.c; c.font = `${t.s}px ${getComputedStyle(document.body).fontFamily}`; String(t.txt).split('\n').forEach((ln, i) => c.fillText(ln, t.x + 6, t.y + 4 + t.s * (1.05 + i * 1.35))); }
+  for (const t of pg.texts) { c.fillStyle = t.c; c.font = `${t.s}px ${bodyFont()}`; String(t.txt).split('\n').forEach((ln, i) => c.fillText(ln, t.x + 6, t.y + 4 + t.s * (1.05 + i * 1.35))); }
   for (const s of pg.strokes) drawStroke(c, s);
   return cv;
 }
@@ -2772,7 +2808,7 @@ function renderLayer(pg, W, ink) {
   const c = cv.getContext('2d'); c.setTransform(k, 0, 0, k, 0, 0);
   if (ink) { for (const s of pg.strokes) drawStroke(c, s); return cv; }
   drawImages(c, pg);
-  for (const t of pg.texts) { c.fillStyle = t.c; c.font = `${t.s}px ${getComputedStyle(document.body).fontFamily}`; String(t.txt).split('\n').forEach((ln, i) => c.fillText(ln, t.x + 6, t.y + 4 + t.s * (1.05 + i * 1.35))); }
+  for (const t of pg.texts) { c.fillStyle = t.c; c.font = `${t.s}px ${bodyFont()}`; String(t.txt).split('\n').forEach((ln, i) => c.fillText(ln, t.x + 6, t.y + 4 + t.s * (1.05 + i * 1.35))); }
   return cv;
 }
 const canvasBytes = (cv, type, q) => new Promise((res, rej) => cv.toBlob(b => b ? b.arrayBuffer().then(a => res(new Uint8Array(a)), rej) : rej(new Error('toBlob')), type, q));
@@ -2809,11 +2845,11 @@ function drawInkVector(L, page, pg, at) {
     for (const [w, d] of groups) page.drawSvgPath(d.trim(), { x:at.x, y:at.y, scale:at.scale, borderColor:color, borderWidth:w, borderLineCap:cap });
   }
 }
-async function buildNotebookPdf(nb, onStep, attach) {
+// quiet=true (background saves): pause between pages while the person is writing, see calm()
+async function buildNotebookPdf(nb, onStep, attach, quiet) {
   const L = await loadPdfLib(), out = await L.PDFDocument.create();
   out.setTitle(nb.title); out.setCreator('MyNote'); out.setProducer('MyNote');
-  const pages = [];
-  for (const pid of nb.pageIds) { const pg = await store.getPage(pid); if (pg) pages.push(pg); }
+  const pages = (await store.getPages(nb.pageIds)).filter(Boolean);
   // copy the original PDF pages in one go per file, so fonts and images are shared, not repeated
   const srcs = new Map();
   for (const pg of pages) if (pg.bg) { const s = srcs.get(pg.bg.pdf) || { need:[] }; s.need.push(pg.bg.n - 1); srcs.set(pg.bg.pdf, s); }
@@ -2828,7 +2864,9 @@ async function buildNotebookPdf(nb, onStep, attach) {
   }
   const takeCopy = (s, i) => { const j = s.copies ? s.copies.findIndex(c => c[0] === i) : -1; return j < 0 ? null : s.copies.splice(j, 1)[0][1]; };
   let done = 0;
+  const fontFam = getComputedStyle(document.body).fontFamily;
   for (const pg of pages) {
+    if (quiet) await calm();
     onStep && onStep(++done, pages.length);
     await preloadImages(pg);
     const s = pg.bg && srcs.get(pg.bg.pdf), page = s && takeCopy(s, pg.bg.n - 1);
@@ -2852,7 +2890,7 @@ async function buildNotebookPdf(nb, onStep, attach) {
       if (pg.texts.some(t => String(t.txt).trim())) {
         const tl = document.createElement('canvas'); tl.width = 2480; tl.height = Math.round(pgH(pg) * 2480 / PAGE_W);
         const tc = tl.getContext('2d'), tk = 2480 / PAGE_W; tc.setTransform(tk, 0, 0, tk, 0, 0);
-        for (const t of pg.texts) { tc.fillStyle = t.c; tc.font = `${t.s}px ${getComputedStyle(document.body).fontFamily}`; String(t.txt).split('\n').forEach((ln, i) => tc.fillText(ln, t.x + 6, t.y + 4 + t.s * (1.05 + i * 1.35))); }
+        for (const t of pg.texts) { tc.fillStyle = t.c; tc.font = `${t.s}px ${fontFam}`; String(t.txt).split('\n').forEach((ln, i) => tc.fillText(ln, t.x + 6, t.y + 4 + t.s * (1.05 + i * 1.35))); }
         p.drawImage(await out.embedPng(await canvasBytes(tl, 'image/png')), { x:0, y:0, width:pw, height:ph });
       }
       drawInkVector(L, p, pg, { x:0, y:ph, scale:pw / PAGE_W });
@@ -2871,6 +2909,7 @@ async function buildNotebookPdf(nb, onStep, attach) {
   }
   if (!pages.length) out.addPage([595.28, 841.89]);
   if (attach) await out.attach(attach.bytes, attach.name, { mimeType:'application/json', description:'MyNote: dữ liệu để mở lại và viết tiếp sổ này' });
+  if (quiet) await calm();
   return new Blob([await out.save()], { type:'application/pdf' });
 }
 // Drive backups carry the original PDFs too, so a restored notebook still has its PDF pages
