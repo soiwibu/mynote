@@ -209,7 +209,9 @@ svg{display:block}
 .imgs img{position:absolute;display:block;user-select:none;-webkit-user-drag:none}
 .quick{display:flex;gap:4px;align-items:center;padding:0 2px}
 .qc{width:30px;height:30px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18);flex:none;touch-action:manipulation}
-.qc[aria-pressed="true"]{outline:2.5px solid var(--accent);outline-offset:2px}
+.qc{position:relative}
+.qc[aria-pressed="true"]::after{content:"";position:absolute;left:50%;top:50%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.18)}
+.qc.light[aria-pressed="true"]::after{background:#1A1D23;box-shadow:none}
 .act-btn{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--muted);background:var(--surface-2);border:1px solid var(--line);flex:none}
 /* toolbar positions: bottom (default), top, left, right, or floating anywhere */
 .ed-body{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
@@ -399,7 +401,7 @@ const COVERS = {
 const PAPERS = { blank:'Trơn', lined:'Kẻ dòng', grid:'Ô vuông', dots:'Chấm' };
 const PAPER_COLORS = { white:{name:'Trắng', c:'#FFFFFF', line:'rgba(60,90,160,.22)', dot:'rgba(40,50,70,.32)'}, cream:{name:'Kem', c:'#FBF6E9', line:'rgba(150,120,70,.25)', dot:'rgba(110,90,60,.35)'}, mint:{name:'Xanh bạc hà', c:'#EEF6F1', line:'rgba(50,120,90,.22)', dot:'rgba(40,90,70,.32)'} };
 const TOOLS = {
-  pen:    { colors:['#1C1F26','#2453D6','#D23C3C','#1F8A5B','#7A3FC4','#E07B1A'], sizes:[2,3.5,6,10] },
+  pen:    { colors:['#1C1F26','#2453D6','#D23C3C','#1F8A5B','#7A3FC4','#E07B1A'], sizes:[3,4.5,6.5,10] },
   hl:     { colors:['#FFE14D','#8EF0A6','#FF9ED1','#8FD3FF','#FFC078'], sizes:[14,22,34] },
   eraser: { colors:[], sizes:[10,22,44] },
   text:   { colors:['#1C1F26','#2453D6','#D23C3C','#1F8A5B','#7A3FC4'], sizes:[20,28,40] },
@@ -1745,16 +1747,17 @@ function renderSizes() {
   box.hidden = !conf || !conf.sizes || !conf.sizes.length; if (box.hidden) return;
   const st = tset[t], col = conf.colors.length ? st.c : 'var(--ink)';
   conf.sizes.forEach((v, i) => {
-    const d = Math.max(4, Math.min(22, t === 'pen' ? v * 1.7 : t === 'text' ? v / 2 : t === 'eraser' ? v / 2.2 : v / 1.7));
+    const d = Math.max(6, Math.min(22, t === 'pen' ? v * 1.7 : t === 'text' ? v / 2 : t === 'eraser' ? v / 2.2 : v / 1.7));
     box.append(el('button', { class:'szq', type:'button', 'aria-label':(t === 'text' ? 'Cỡ chữ ' : t === 'eraser' ? 'Cỡ tẩy ' : 'Độ dày ') + (i + 1), 'aria-pressed':String(i === st.s), onclick:() => { st.s = i; savePrefs(); setTool(t); } }, el('i', { style:`width:${d}px;height:${d}px;background:${col}` })));
   });
 }
+function isLight(c) { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); if (!m) return false; const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) > 170; }
 function renderQuick() {
   const q = $('#quick'), t = ed.tool, list = favs[t]; q.textContent = '';
   q.hidden = !list; if (!list) return;
   const cur = tset[t].c;
   list.forEach((c, i) => {
-    const b = el('button', { class:'qc', type:'button', style:'background:' + c, 'aria-label':'Màu ' + c + '. Giữ lâu để đổi màu này', 'aria-pressed':String(c.toLowerCase() === String(cur).toLowerCase()) });
+    const b = el('button', { class:'qc' + (isLight(c) ? ' light' : ''), type:'button', style:'background:' + c, 'aria-label':'Màu ' + c + '. Giữ lâu để đổi màu này', 'aria-pressed':String(c.toLowerCase() === String(cur).toLowerCase()) });
     let timer = 0, long = false;
     b.addEventListener('pointerdown', () => { long = false; clearTimeout(timer); timer = setTimeout(() => { long = true; openFavEditor(t, i, b); }, 480); });
     ['pointerup','pointerleave','pointercancel'].forEach(n => b.addEventListener(n, () => clearTimeout(timer)));
