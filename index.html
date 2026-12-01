@@ -1367,6 +1367,29 @@ function cancelErase() {
 }
 
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
+/* palm rejection: while the stylus hovers near the screen (or just lifted), fingers are ignored */
+const pen = { near:false, last:0, timer:0 };
+function penBlocksTouch() { return pen.near || performance.now() - pen.last < 450; }
+function dropTouchGestures() {
+  if (!gesture.touches.size) return;
+  if (gesture.drawing && gesture.drawing.type === 'touch') endStroke(true);
+  if (gesture.erase && gesture.erase.type === 'touch') cancelErase();
+  if (gesture.lasso && gesture.lasso.type === 'touch') endLasso(true);
+  if (gesture.sel && gesture.sel.type === 'touch') endSelDrag(true);
+  const wasPinch = gesture.mode === 'pinch';
+  if (wasPinch || (gesture.mode === 'pan' && gesture.pan && gesture.touches.has(gesture.pan.id))) { gesture.mode = null; gesture.pan = null; gesture.pinch = null; }
+  gesture.tap = null; gesture.touches.clear();
+  if (wasPinch) scheduleRez();
+}
+function penHere(e) {
+  if (e.pointerType !== 'pen') return;
+  pen.near = true; pen.last = performance.now(); dropTouchGestures();
+  clearTimeout(pen.timer); pen.timer = setTimeout(() => { pen.near = false; }, 4000); // fallback if the "pen left" event never arrives
+}
+function penGone(e) { if (e.pointerType !== 'pen') return; pen.near = false; pen.last = performance.now(); clearTimeout(pen.timer); }
+for (const t of ['pointerover', 'pointerenter', 'pointermove', 'pointerdown', 'pointerrawupdate']) document.addEventListener(t, penHere, { capture:true, passive:true });
+for (const t of ['pointerout', 'pointerleave']) document.addEventListener(t, e => { if (!e.relatedTarget) penGone(e); }, { capture:true, passive:true });
+document.addEventListener('pointerup', e => { if (e.pointerType === 'pen') pen.last = performance.now(); }, { capture:true, passive:true });
 function startPinch() {
   const [a, b] = [...gesture.touches.values()];
   gesture.pinch = { d0:Math.hypot(b.x - a.x, b.y - a.y) || 1, s0:ed.s, mx:(a.x + b.x)/2, my:(a.y + b.y)/2, tx0:ed.tx, ty0:ed.ty, t:performance.now(), moved:0 };
@@ -1383,8 +1406,9 @@ stage.addEventListener('pointerdown', e => {
   if (ed.tool !== 'hand' && !gesture.drawing && !gesture.erase && !gesture.lasso && !gesture.sel && !gesture.touches.size && (e.pointerType !== 'touch' || ed.fingerDraw || ed.tool === 'text' || ed.tool === 'lasso')) {
     const j = pageAtClient(e.clientX, e.clientY); if (j >= 0 && j !== ed.idx) showPage(j);
   }
-  if (e.pointerType === 'pen' && !ed.penSeen) { ed.penSeen = true; if (ed.fingerDraw) { ed.fingerDraw = false; savePrefs(); toast('Đã nhận bút cảm ứng. Giờ bút để viết, ngón tay không vẽ nữa. Dùng hai ngón để kéo và phóng to trang.'); } }
+  if (e.pointerType === 'pen' && !ed.penSeen) { ed.penSeen = true; if (ed.fingerDraw) { ed.fingerDraw = false; savePrefs(); toast('Đã nhận bút cảm ứng. Giờ bút để viết, ngón tay để lướt trang. Khi bút ở gần màn hình thì ngón tay bị bỏ qua.'); } }
   if (e.pointerType === 'touch') {
+    if (penBlocksTouch()) return; // stylus is near: only the pen counts
     gesture.touches.set(e.pointerId, { x:e.clientX - sr.left, y:e.clientY - sr.top });
     if (gesture.touches.size === 2) {
       if (gesture.drawing && gesture.drawing.type === 'touch') endStroke(true);
@@ -1396,8 +1420,8 @@ stage.addEventListener('pointerdown', e => {
     if (gesture.touches.size > 2) return;
     if (gesture.drawing || gesture.erase || gesture.lasso || gesture.sel) return; // pen is writing: ignore palm
     if (ed.tool === 'lasso' && sel && selHit(e)) { try { stage.setPointerCapture(e.pointerId); } catch {} beginSelDrag(e, selHit(e)); gesture.mode = 'draw'; return; }
-    // one finger never moves the page (only two fingers pan/zoom), so a stray finger or palm can't shove it around
-    if (ed.tool === 'hand') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; velReset(); return; }
+    // one finger scrolls the page when fingers don't draw (the pen-near check above keeps the palm out)
+    if (ed.tool === 'hand' || !ed.fingerDraw) { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; velReset(); return; }
     if (ed.tool === 'text') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY, still:true }; gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY }; return; }
     if (!ed.fingerDraw) return;
   }
@@ -1445,7 +1469,7 @@ function pointerEnd(e) {
       const g = gesture.pinch; gesture.mode = null; gesture.pinch = null;
       if (g && performance.now() - g.t < 260 && g.moved < 12) { undo(); toast('Hoàn tác'); }
       else scheduleRez();
-      if (gesture.touches.size === 1 && ed.tool === 'hand') { const [id, t] = [...gesture.touches.entries()][0]; const r = sRect(); gesture.mode = 'pan'; gesture.pan = { id, x:t.x + r.left, y:t.y + r.top }; velReset(); }
+      if (gesture.touches.size === 1 && fingerPans()) { const [id, t] = [...gesture.touches.entries()][0]; const r = sRect(); gesture.mode = 'pan'; gesture.pan = { id, x:t.x + r.left, y:t.y + r.top }; velReset(); }
       else fling();
     }
     return;
