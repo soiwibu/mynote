@@ -1368,9 +1368,10 @@ function cancelErase() {
 
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
-   No reliance on a "pen left" event: fingers work again ~0.3s after the last pen signal. */
-const pen = { down:false, last:-1e9 };
-function penBlocksTouch() { return pen.down || performance.now() - pen.last < 300; }
+   No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
+const APP_BUILD = '2026-12-01 c';
+const pen = { last:-1e9, held:new Set() };
+function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function dropTouchGestures() {
   if (!gesture.touches.size) return;
   if (gesture.drawing && gesture.drawing.type === 'touch') endStroke(true);
@@ -1382,17 +1383,17 @@ function dropTouchGestures() {
   gesture.tap = null; gesture.touches.clear();
   if (wasPinch) scheduleRez();
 }
-function penHere(e) { if (e.pointerType !== 'pen') return; pen.last = performance.now(); if (e.type === 'pointerdown') pen.down = true; dropTouchGestures(); }
-function penUp(e) { if (e.pointerType !== 'pen') return; pen.down = false; pen.last = performance.now(); }
+function penHere(e) { if (e.pointerType !== 'pen') return; pen.last = performance.now(); dropTouchGestures(); }
+function penUp(e) { if (e.pointerType === 'pen') pen.last = performance.now(); else pen.held.delete(e.pointerId); }
 for (const t of ['pointerover', 'pointerenter', 'pointermove', 'pointerdown', 'pointerrawupdate']) document.addEventListener(t, penHere, { capture:true, passive:true });
 for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, penUp, { capture:true, passive:true });
-for (const t of ['pointerout', 'pointerleave']) document.addEventListener(t, e => { if (e.pointerType === 'pen' && !e.relatedTarget && !pen.down) pen.last = performance.now() - 200; }, { capture:true, passive:true });
+for (const t of ['pointerout', 'pointerleave']) document.addEventListener(t, e => { if (e.pointerType === 'pen' && !e.relatedTarget) pen.last = Math.min(pen.last, performance.now() - 120); }, { capture:true, passive:true });
 function startPinch() {
   const [a, b] = [...gesture.touches.values()];
   gesture.pinch = { d0:Math.hypot(b.x - a.x, b.y - a.y) || 1, s0:ed.s, mx:(a.x + b.x)/2, my:(a.y + b.y)/2, tx0:ed.tx, ty0:ed.ty, t:performance.now(), moved:0 };
   gesture.mode = 'pinch'; velReset(); lay.zoomed = false;
 }
-stage.addEventListener('pointerdown', e => {
+function stageDown(e) {
   if (e.target.closest('.tb') && ed.tool === 'text') return;
   if (e.target.closest('.sel-bar')) return;
   if (e.pointerType === 'mouse' && e.button !== 0) { if (e.button === 1) { e.preventDefault(); gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; stage.setPointerCapture(e.pointerId); } return; }
@@ -1405,7 +1406,7 @@ stage.addEventListener('pointerdown', e => {
   }
   if (e.pointerType === 'pen' && !ed.penSeen) { ed.penSeen = true; if (ed.fingerDraw) { ed.fingerDraw = false; savePrefs(); toast('Đã nhận bút cảm ứng. Giờ bút để viết, ngón tay để lướt trang. Khi bút ở gần màn hình thì ngón tay bị bỏ qua.'); } }
   if (e.pointerType === 'touch') {
-    if (penBlocksTouch()) return; // stylus is near: only the pen counts
+    if (penBlocksTouch()) { pen.held.add(e.pointerId); return; } // stylus is near: only the pen counts (picked up on the next move once the pen is gone)
     gesture.touches.set(e.pointerId, { x:e.clientX - sr.left, y:e.clientY - sr.top });
     if (gesture.touches.size === 2) {
       if (gesture.drawing && gesture.drawing.type === 'touch') endStroke(true);
@@ -1431,8 +1432,11 @@ stage.addEventListener('pointerdown', e => {
   else if (ed.tool === 'lasso') { const h = sel && selHit(e); if (h) beginSelDrag(e, h); else { clearSel(); beginLasso(e); } }
   else beginStroke(e);
   gesture.mode = 'draw';
-});
+}
+stage.addEventListener('pointerdown', stageDown);
 stage.addEventListener('pointermove', e => {
+  // a finger that landed while the pen was near starts working the moment the pen is gone, no need to lift it
+  if (e.pointerType === 'touch' && pen.held.has(e.pointerId) && !penBlocksTouch()) { pen.held.delete(e.pointerId); stageDown(e); return; }
   const sr = sRect();
   if (e.pointerType === 'touch' && gesture.touches.has(e.pointerId)) gesture.touches.set(e.pointerId, { x:e.clientX - sr.left, y:e.clientY - sr.top });
   if (gesture.mode === 'pinch' && gesture.touches.size >= 2) {
@@ -2101,7 +2105,8 @@ $('#moreBtn').onclick = () => openSheet((s, close) => {
   s.append(el('h2', { text:'Tuỳ chọn' }));
   s.append(el('div', { class:'menu-list' }, [
     el('button', { class:'menu-item', type:'button', onclick:() => { ed.fingerDraw = !ed.fingerDraw; sw.dataset.on = ed.fingerDraw ? '1' : '0'; savePrefs(); } }, [ el('span', { text:'Viết bằng ngón tay' }), sw ]),
-    el('p', { style:'font-size:13px;padding:0 10px 8px', text:'Tắt khi dùng bút cảm ứng: ngón tay sẽ không vẽ, tránh lòng bàn tay vẽ bậy. Lúc nào cũng dùng hai ngón để kéo và phóng to trang, một ngón không làm trang chạy. Hai ngón chạm nhẹ một cái để hoàn tác.' }),
+    el('p', { style:'font-size:13px;padding:0 10px 8px', text:'Tắt khi dùng bút cảm ứng: ngón tay sẽ không vẽ, tránh lòng bàn tay vẽ bậy. Khi tắt: một ngón để lướt trang, hai ngón để phóng to. Bút ở gần màn hình thì ngón tay bị bỏ qua. Hai ngón chạm nhẹ một cái để hoàn tác.' }),
+    el('p', { style:'font-size:12px;opacity:.6;padding:0 10px 8px', text:'Phiên bản: ' + APP_BUILD }),
     el('button', { class:'menu-item', type:'button', text:'Vừa khung trang', onclick:() => { close(); fitPage(); } }),
     el('button', { class:'menu-item', type:'button', text:'✨ Gửi cho Claude tóm tắt', onclick:() => { close(); openSummarize(ed.nb, ed.idx); } }),
     el('button', { class:'menu-item', type:'button', text:'Lưu lên Google Drive', onclick:() => { close(); openNbDriveSheet(ed.nb); } }),
