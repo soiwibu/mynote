@@ -20,6 +20,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      # One build time for both the APK file name (MyNote-2026-12-01_1430.apk) and the version the app shows.
+      - name: Stamp build date
+        run: |
+          echo "BUILD_STAMP=$(TZ=America/Vancouver date '+%Y-%m-%d %H:%M')" >> "$GITHUB_ENV"
+          echo "APK_NAME=MyNote-$(TZ=America/Vancouver date +%Y-%m-%d_%H%M).apk" >> "$GITHUB_ENV"
       - name: Build APK
         working-directory: android
         run: gradle assembleRelease --no-daemon
@@ -27,11 +32,9 @@ jobs:
       # so it is easy to tell apart from older APK files on the phone.
       - name: Name APK with build date
         run: |
-          APK_NAME="MyNote-$(TZ=America/Vancouver date +%Y-%m-%d_%H%M).apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$APK_NAME"
           # MyNote.apk stays in the release only so older installed apps can still find their update.
           cp android/app/build/outputs/apk/release/app-release.apk MyNote.apk
-          echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
       # Only builds from main become the public download; other branches just keep the APK as a test build.
       - if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2

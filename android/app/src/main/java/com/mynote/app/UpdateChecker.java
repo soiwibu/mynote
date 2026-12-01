@@ -46,17 +46,28 @@ final class UpdateChecker {
        because Android often keeps the app alive in the background instead of restarting it */
     private static long lastCheck;
     private static boolean busy;
-    static void check(Activity a) {
+
+    /* the page's "Kiểm tra cập nhật" button gets the outcome: found (the update dialog is showing), latest, busy or error */
+    interface Result { void done(String state, long latest); }
+
+    static void check(Activity a) { run(a, false, null); }
+
+    /* asked for by the person: skips the 10-minute wait and the "Để sau" snooze */
+    static void checkNow(Activity a, Result r) { run(a, true, r); }
+
+    private static void run(Activity a, boolean force, Result r) {
         long now = System.currentTimeMillis();
-        if (busy || now - lastCheck < 10L * 60 * 1000) return;
+        if (busy) { if (r != null) r.done("busy", 0); return; }
+        if (!force && now - lastCheck < 10L * 60 * 1000) return;
         lastCheck = now;
         new Thread(() -> {
+            String state = "error"; long found = 0;
             try {
                 long mine = installedVersion(a);
                 HttpURLConnection c = (HttpURLConnection) new URL(API).openConnection();
                 c.setConnectTimeout(8000); c.setReadTimeout(8000);
                 c.setRequestProperty("Accept", "application/vnd.github+json");
-                if (c.getResponseCode() != 200) return;
+                if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
                 InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream();
                 byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) > 0) out.write(buf, 0, n); in.close();
                 JSONObject rel = new JSONObject(out.toString("UTF-8"));
@@ -68,11 +79,13 @@ final class UpdateChecker {
                     if (nm.startsWith("MyNote-") && nm.endsWith(".apk") && u.startsWith("https://")) { apkUrl = u; break; }
                 }
                 long latest = Long.parseLong(tag.replaceAll("[^0-9]", "").isEmpty() ? "0" : tag.replaceAll("[^0-9]", ""));
-                if (latest <= mine) return;
+                found = latest;
                 SharedPreferences sp = a.getSharedPreferences("update", Context.MODE_PRIVATE);
-                if (sp.getLong("skipped", 0) == latest && System.currentTimeMillis() - sp.getLong("skippedAt", 0) < 24L * 3600 * 1000) return;
-                a.runOnUiThread(() -> { if (!busy) offer(a, latest); });
+                if (latest <= mine) state = "latest";
+                else if (!force && sp.getLong("skipped", 0) == latest && System.currentTimeMillis() - sp.getLong("skippedAt", 0) < 24L * 3600 * 1000) state = "skipped";
+                else { state = "found"; a.runOnUiThread(() -> { if (!busy) offer(a, latest); }); }
             } catch (Exception ignored) { }
+            if (r != null) { final String st = state; final long l = found; a.runOnUiThread(() -> r.done(st, l)); }
         }).start();
     }
 

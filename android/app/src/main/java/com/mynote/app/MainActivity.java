@@ -8,6 +8,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.IntentSender;
+import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Base64;
@@ -115,6 +116,25 @@ public class MainActivity extends Activity {
     /* Google sign-in for Drive. Google blocks its sign-in page inside a WebView, so the page asks
        the app, and the app uses Android's own account picker and Google authorization screen. */
     class Bridge {
+        /* for the page's version box: {"code":19,"name":"19 · 2026-12-01 15:30"} */
+        @JavascriptInterface
+        public String appVersion() {
+            try {
+                PackageInfo p = getPackageManager().getPackageInfo(getPackageName(), 0);
+                JSONObject o = new JSONObject();
+                o.put("code", UpdateChecker.installedVersion(MainActivity.this));
+                o.put("name", p.versionName);
+                return o.toString();
+            } catch (Exception e) { return "{}"; }
+        }
+
+        /* the page's "Kiểm tra cập nhật" button; the answer comes back as window.mynoteAppUpdate(state, latest) */
+        @JavascriptInterface
+        public void checkUpdate() {
+            runOnUiThread(() -> UpdateChecker.checkNow(MainActivity.this, (st, latest) ->
+                web.evaluateJavascript("window.mynoteAppUpdate&&window.mynoteAppUpdate('" + st + "'," + latest + ")", null)));
+        }
+
         @JavascriptInterface
         public void addAccount(String id) { runOnUiThread(() -> chooseAccount(id)); }
 
