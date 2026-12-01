@@ -1367,9 +1367,10 @@ function cancelErase() {
 }
 
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
-/* palm rejection: while the stylus hovers near the screen (or just lifted), fingers are ignored */
-const pen = { near:false, last:0, timer:0 };
-function penBlocksTouch() { return pen.near || performance.now() - pen.last < 450; }
+/* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
+   No reliance on a "pen left" event: fingers work again ~0.3s after the last pen signal. */
+const pen = { down:false, last:-1e9 };
+function penBlocksTouch() { return pen.down || performance.now() - pen.last < 300; }
 function dropTouchGestures() {
   if (!gesture.touches.size) return;
   if (gesture.drawing && gesture.drawing.type === 'touch') endStroke(true);
@@ -1381,15 +1382,11 @@ function dropTouchGestures() {
   gesture.tap = null; gesture.touches.clear();
   if (wasPinch) scheduleRez();
 }
-function penHere(e) {
-  if (e.pointerType !== 'pen') return;
-  pen.near = true; pen.last = performance.now(); dropTouchGestures();
-  clearTimeout(pen.timer); pen.timer = setTimeout(() => { pen.near = false; }, 4000); // fallback if the "pen left" event never arrives
-}
-function penGone(e) { if (e.pointerType !== 'pen') return; pen.near = false; pen.last = performance.now(); clearTimeout(pen.timer); }
+function penHere(e) { if (e.pointerType !== 'pen') return; pen.last = performance.now(); if (e.type === 'pointerdown') pen.down = true; dropTouchGestures(); }
+function penUp(e) { if (e.pointerType !== 'pen') return; pen.down = false; pen.last = performance.now(); }
 for (const t of ['pointerover', 'pointerenter', 'pointermove', 'pointerdown', 'pointerrawupdate']) document.addEventListener(t, penHere, { capture:true, passive:true });
-for (const t of ['pointerout', 'pointerleave']) document.addEventListener(t, e => { if (!e.relatedTarget) penGone(e); }, { capture:true, passive:true });
-document.addEventListener('pointerup', e => { if (e.pointerType === 'pen') pen.last = performance.now(); }, { capture:true, passive:true });
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, penUp, { capture:true, passive:true });
+for (const t of ['pointerout', 'pointerleave']) document.addEventListener(t, e => { if (e.pointerType === 'pen' && !e.relatedTarget && !pen.down) pen.last = performance.now() - 200; }, { capture:true, passive:true });
 function startPinch() {
   const [a, b] = [...gesture.touches.values()];
   gesture.pinch = { d0:Math.hypot(b.x - a.x, b.y - a.y) || 1, s0:ed.s, mx:(a.x + b.x)/2, my:(a.y + b.y)/2, tx0:ed.tx, ty0:ed.ty, t:performance.now(), moved:0 };
