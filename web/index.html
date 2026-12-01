@@ -122,6 +122,9 @@ svg{display:block}
 .pc-opt[aria-pressed="true"]{outline:3px solid var(--accent);outline-offset:2px}
 .sheet-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
 .menu-list{display:flex;flex-direction:column;gap:2px}
+.ver-box{background:var(--surface-2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.ver-row{display:flex;justify-content:space-between;gap:12px;font-size:14px}.ver-row b{font-weight:600;text-align:right}
+.ver-status{font-size:13px;min-height:1.4em}
 .menu-item{display:flex;align-items:center;gap:12px;padding:12px 10px;border-radius:12px;text-align:left;font-weight:500}
 .menu-item:hover{background:var(--surface-2)}
 .menu-item.danger{color:var(--danger)}
@@ -305,7 +308,7 @@ svg{display:block}
           <h1>MyNote</h1>
           <p id="libSub">Sổ tay viết tay của ông</p>
         </div>
-        <div class="head-actions"><span class="chip" id="syncChip" data-s="off"><i></i><span>Lưu trên máy này</span></span><button class="btn btn-ghost drive-btn" id="driveBtn" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M8.5 3.5h7l6 10.5-3.5 6h-12L2.5 14z"/><path d="M8.5 3.5l6 10.5h7M15.5 3.5L9.5 14 6 20M2.5 14h12"/></svg>Google Drive</button></div>
+        <div class="head-actions"><button class="icon-btn" id="verBtn" type="button" aria-label="Phiên bản và cập nhật"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button><span class="chip" id="syncChip" data-s="off"><i></i><span>Lưu trên máy này</span></span><button class="btn btn-ghost drive-btn" id="driveBtn" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M8.5 3.5h7l6 10.5-3.5 6h-12L2.5 14z"/><path d="M8.5 3.5l6 10.5h7M15.5 3.5L9.5 14 6 20M2.5 14h12"/></svg>Google Drive</button></div>
       </header>
       <div class="toolbar-row">
         <div class="crumb"><button class="icon-btn" id="folderBack" type="button" aria-label="Về kệ sách" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button><span class="section-label" id="shelfLabel">Kệ sách</span></div>
@@ -2098,6 +2101,57 @@ async function deletePage(i) {
   await goPage(Math.min(ed.idx > i ? ed.idx - 1 : ed.idx, ed.nb.pageIds.length - 1));
 }
 
+/* version box: the web build (notes and tools) and, inside the Android app, the app build, with one button that
+   checks both. Web: compares the server's index.html with the copy this page was opened from. App: asks the shell's
+   UpdateChecker, which shows its own "new version" dialog and reports back through window.mynoteAppUpdate. */
+const pageUrl = () => location.href.split('#')[0].split('?')[0];
+const sigOf = t => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return t.length + ':' + h; };
+let loadedWebSig = null;
+setTimeout(async () => { try { const m = 'caches' in window && await caches.match(pageUrl()); if (m) loadedWebSig = sigOf(await m.text()); } catch (e) {} }, 6000);
+async function checkWebUpdate() {
+  const r = await fetch(pageUrl(), { cache:'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status);
+  const t = await r.text(), b = (t.match(/const APP_BUILD = '([^']+)'/) || [])[1];
+  return (b && b !== APP_BUILD) || (loadedWebSig && sigOf(t) !== loadedWebSig) ? (b || 'mới') : null;
+}
+function appVersionInfo() {
+  const A = window.MyNoteAndroid; if (!A) return null;
+  if (!A.appVersion) return { old:true };
+  try { const v = JSON.parse(A.appVersion()); return { code:v.code, name:v.name }; } catch (e) { return { old:true }; }
+}
+function openVersionSheet() {
+  openSheet((s, close) => {
+    const app = appVersionInfo();
+    const status = el('p', { class:'ver-status', text:'' });
+    const reloadBtn = el('button', { class:'btn btn-primary', type:'button', text:'Tải lại để dùng bản mới', hidden:true, onclick:() => location.reload() });
+    const checkBtn = el('button', { class:'btn btn-primary', type:'button', text:'Kiểm tra cập nhật' });
+    const rows = [ el('div', { class:'ver-row' }, [ el('span', { text:'Bản web (ghi chú, công cụ)' }), el('b', { text:APP_BUILD }) ]) ];
+    if (app) rows.push(el('div', { class:'ver-row' }, [ el('span', { text:'Bản app Android' }), el('b', { text:app.old ? 'bản cũ' : app.name }) ]));
+    s.append(el('h2', { text:'Phiên bản' }), el('div', { class:'ver-box' }, [ ...rows, status ]));
+    s.append(el('div', { class:'sheet-actions' }, [ el('button', { class:'btn btn-ghost', type:'button', text:'Đóng', onclick:close }), reloadBtn, checkBtn ]));
+    checkBtn.onclick = async () => {
+      checkBtn.disabled = true; status.textContent = 'Đang kiểm tra…';
+      const msgs = [];
+      const appDone = new Promise(res => {
+        if (!app) return res();
+        if (app.old || !window.MyNoteAndroid.checkUpdate) { msgs.push('App Android: bản này chưa có nút kiểm tra. Tắt hẳn MyNote rồi mở lại, app sẽ tự báo nếu có bản mới.'); return res(); }
+        const t = setTimeout(() => { msgs.push('App Android: chưa hỏi được máy chủ, thử lại sau nha.'); res(); }, 15000);
+        window.mynoteAppUpdate = (st, latest) => {
+          clearTimeout(t); window.mynoteAppUpdate = null;
+          msgs.push(st === 'found' ? 'App Android: có bản mới (số ' + latest + '), bấm Cập nhật trên hộp thoại.' : st === 'latest' ? 'App Android: đang là bản mới nhất.' : st === 'busy' ? 'App Android: đang cập nhật rồi.' : 'App Android: chưa hỏi được máy chủ, kiểm tra mạng rồi thử lại.');
+          res();
+        };
+        window.MyNoteAndroid.checkUpdate();
+      });
+      let web = null;
+      try { web = await checkWebUpdate(); msgs.unshift(web ? 'Bản web: có bản mới (' + web + '), bấm Tải lại.' : 'Bản web: đang là bản mới nhất.'); }
+      catch (e) { msgs.unshift('Bản web: chưa kiểm tra được (cần có mạng).'); }
+      await appDone;
+      status.textContent = msgs.join(' '); reloadBtn.hidden = !web; checkBtn.disabled = false; checkBtn.textContent = 'Kiểm tra lại';
+    };
+  });
+}
+$('#verBtn').onclick = openVersionSheet;
+
 /* more menu */
 $('#moreBtn').onclick = () => openSheet((s, close) => {
   const sw = el('span', { class:'switch', 'data-on':ed.fingerDraw ? '1' : '0' });
@@ -2106,7 +2160,7 @@ $('#moreBtn').onclick = () => openSheet((s, close) => {
   s.append(el('div', { class:'menu-list' }, [
     el('button', { class:'menu-item', type:'button', onclick:() => { ed.fingerDraw = !ed.fingerDraw; sw.dataset.on = ed.fingerDraw ? '1' : '0'; savePrefs(); } }, [ el('span', { text:'Viết bằng ngón tay' }), sw ]),
     el('p', { style:'font-size:13px;padding:0 10px 8px', text:'Tắt khi dùng bút cảm ứng: ngón tay sẽ không vẽ, tránh lòng bàn tay vẽ bậy. Khi tắt: một ngón để lướt trang, hai ngón để phóng to. Bút ở gần màn hình thì ngón tay bị bỏ qua. Hai ngón chạm nhẹ một cái để hoàn tác.' }),
-    el('p', { style:'font-size:12px;opacity:.6;padding:0 10px 8px', text:'Phiên bản: ' + APP_BUILD }),
+    el('button', { class:'menu-item', type:'button', onclick:() => { close(); openVersionSheet(); } }, [ el('span', { text:'Phiên bản và kiểm tra cập nhật' }), el('span', { style:'margin-left:auto;font-size:12px;opacity:.6', text:APP_BUILD }) ]),
     el('button', { class:'menu-item', type:'button', text:'Vừa khung trang', onclick:() => { close(); fitPage(); } }),
     el('button', { class:'menu-item', type:'button', text:'✨ Gửi cho Claude tóm tắt', onclick:() => { close(); openSummarize(ed.nb, ed.idx); } }),
     el('button', { class:'menu-item', type:'button', text:'Lưu lên Google Drive', onclick:() => { close(); openNbDriveSheet(ed.nb); } }),

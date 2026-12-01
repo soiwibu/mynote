@@ -8,7 +8,8 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        // shown in the app's version box, e.g. "19 · 2026-12-01 15:30" (BUILD_STAMP is set by the build workflow, Vancouver time)
+        versionName = (System.getenv("GITHUB_RUN_NUMBER") ?: "0") + (System.getenv("BUILD_STAMP")?.let { " · $it" } ?: "")
     }
     signingConfigs {
         create("release") {
