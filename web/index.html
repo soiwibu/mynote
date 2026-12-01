@@ -179,7 +179,8 @@ svg{display:block}
 .pgsheet canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .pull-add{position:absolute;transform:translate(-50%,-50%);padding:8px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap;pointer-events:none;box-shadow:var(--shadow)}
 .pull-add[data-ready="1"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
-.paper canvas.pdfbg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.paper canvas.pdfbg,.pgsheet canvas.pdfbg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.paper canvas.pdftile{position:absolute;display:block}
 .page canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 .page canvas.ink{mix-blend-mode:multiply}
 .texts{position:absolute;inset:0;pointer-events:none}
@@ -886,6 +887,7 @@ function showPage(i) {
   if (ed.nb.lastIdx !== i) { ed.nb.lastIdx = i; store.putNotebook(ed.nb); }
   paperEl.style.cssText = pg.bg ? 'background:#fff' : paperCSS(pg.paper || ed.nb.paper, ed.nb.pc);
   pdfC.hidden = !pg.bg; if (!pg.bg) { pdfC.width = pdfC.height = 0; pdfC._key = ''; }
+  hidePdfTile();
   renderTexts(); renderImages();
   applyTransform(); resizeCanvases(); redrawInk(); updateChrome();
   if (prev && prev !== pg) { const sh = lay.sheets.get(prev.id); if (sh) paintSheet(sh); }
@@ -953,6 +955,7 @@ function applyTransform() {
   if (!docMoving) { docMoving = true; docEl.classList.add('mv'); }
   clearTimeout(docMoveT); docMoveT = setTimeout(() => { docMoving = false; docEl.classList.remove('mv'); }, 350);
   placeSelUI(); queueSheets(); placePull();
+  if (ed.page && ed.page.bg) schedulePdfTile();
 }
 let docMoving = false, docMoveT = 0;
 /* ---------------- Continuous pages ----------------
@@ -990,7 +993,7 @@ async function relayout() { if (!ed.nb) return; await syncLayout(); clampView();
 function dropSheet(id) { const sh = lay.sheets.get(id); if (!sh) return; sh.dead = true; paintQ.delete(sh); if (sh.cv) sh.cv.width = sh.cv.height = 0; sh.el.remove(); lay.sheets.delete(id); }
 function clearSheets() { for (const id of [...lay.sheets.keys()]) dropSheet(id); lay.ids = []; lay.pages = []; lay.tops = []; lay.H = 0; lay.view = -1; lay.pull = 0; pullEl.hidden = true; }
 const sheetW = () => Math.max(300, Math.min(1400, Math.round(PAGE_W * Math.min(ed.s * (window.devicePixelRatio || 1), 1.4) / 100) * 100));
-function refreshSheetRes() { const W = sheetW(); for (const sh of lay.sheets.values()) if (sh.W !== W) { sh.W = W; paintSoon(sh); } }
+function refreshSheetRes() { const W = sheetW(), BW = pdfViewW(); for (const sh of lay.sheets.values()) if (sh.W !== W || (sh.pg.bg && sh.bgW !== BW)) { sh.W = W; paintSoon(sh); } }
 // last page whose top is at or above doc y
 function pageIndexAt(y) { let lo = 0, hi = lay.tops.length - 1, r = 0; while (lo <= hi) { const m = (lo + hi) >> 1; if (lay.tops[m] <= y) { r = m; lo = m + 1; } else hi = m - 1; } return r; }
 function pageAtClient(cx, cy) {
@@ -1037,12 +1040,15 @@ function runPaint() {
 let sheetFont = '', pdfChain = Promise.resolve();
 function paintSheet(sh) {
   const pg = sh.pg, W = sh.W || sheetW(), H = Math.round(pgH(pg) * W / PAGE_W), k = W / PAGE_W;
-  if (pg.bg && sh.bgW !== W && !sh.bgBusy) {
+  // a PDF page sits on its own canvas under the ink, drawn at the screen's real resolution (sharper than the ink snapshot)
+  const BW = pdfViewW();
+  if (pg.bg && sh.bgW !== BW && !sh.bgBusy) {
     sh.bgBusy = true;
     pdfChain = pdfChain.then(async () => {
       if (sh.dead) return;
-      try { const cv = await renderPdfPage(pg.bg, W); if (!sh.dead) sh.bgc = cv; } catch (e) { console.warn('pdf sheet', e); }
-      sh.bgW = W; sh.bgBusy = false; if (!sh.dead) paintSoon(sh);
+      const want = pdfViewW();
+      try { const cv = await renderPdfPage(pg.bg, want); if (!sh.dead) { sh.bgc = cv; showSheetPdf(sh); } } catch (e) { console.warn('pdf sheet', e); }
+      sh.bgW = want; sh.bgBusy = false; if (!sh.dead && sh.bgW !== pdfViewW()) paintSoon(sh);
     });
   }
   if (pg === ed.page) return; // covered by the live page
@@ -1050,7 +1056,7 @@ function paintSheet(sh) {
   let cv = sh.cv; if (!cv) { cv = sh.cv = el('canvas'); sh.el.append(cv); }
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   const c = cv.getContext('2d'); c.setTransform(1,0,0,1,0,0); c.clearRect(0, 0, W, H);
-  if (pg.bg && sh.bgc) c.drawImage(sh.bgc, 0, 0, W, H);
+  cv.style.mixBlendMode = pg.bg ? 'multiply' : '';
   c.setTransform(k,0,0,k,0,0); drawImages(c, pg);
   if (!sheetFont) sheetFont = getComputedStyle(document.body).fontFamily;
   for (const t of pg.texts) { c.fillStyle = t.c; c.font = `${t.s}px ${sheetFont}`; String(t.txt).split('\n').forEach((ln, i) => c.fillText(ln, t.x + 6, t.y + 4 + t.s * (1.05 + i * 1.35))); }
@@ -2734,7 +2740,14 @@ async function exportPdfToDrive(nb) {
 /* ---------------- PDF: open a PDF, write on it, save it back as a real PDF ----------------
    The original file is kept (store 'pdfs'). Each PDF page becomes a notebook page with pg.bg = { pdf, n } and its own height pg.h.
    pdf.js draws the page under the ink; pdf-lib copies the original page (text and vectors stay sharp) and lays the notes on top. */
-const PDF_MAX = 2600;
+const PDF_MAX = 2400; // widest whole-page PDF picture; past that, only the part on screen is drawn sharper (pdfTile)
+// PDF picture width that matches the screen pixels at the current zoom
+const pdfViewW = () => Math.max(400, Math.min(PDF_MAX, Math.ceil(PAGE_W * ed.s * (window.devicePixelRatio || 1) / 100) * 100));
+function showSheetPdf(sh) {
+  if (!sh.pcv) { sh.pcv = el('canvas', { class:'pdfbg' }); sh.el.prepend(sh.pcv); }
+  const b = sh.bgc; if (sh.pcv.width !== b.width || sh.pcv.height !== b.height) { sh.pcv.width = b.width; sh.pcv.height = b.height; }
+  sh.pcv.getContext('2d').drawImage(b, 0, 0);
+}
 let pdfjsP = null, pdflibP = null;
 const loadScript = src => new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = () => { sc.remove(); rej({ code:'pdf_lib' }); }; document.head.append(sc); });
 function loadPdfJs() {
@@ -2772,8 +2785,8 @@ let pdfJob = 0, pdfWarned = false;
 async function renderPdfBg() {
   const pg = ed.page, bg = pg && pg.bg, my = ++pdfJob;
   if (!bg) return;
-  const k = Math.min(ed.s * (window.devicePixelRatio || 1), PDF_MAX / PAGE_W);
-  const W = Math.max(200, Math.round(PAGE_W * k / 100) * 100), id = bg.pdf + ':' + bg.n;
+  const W = pdfViewW(), id = bg.pdf + ':' + bg.n;
+  schedulePdfTile();
   if (pdfC._key === id + ':' + W) return;
   if (!(pdfC._key || '').startsWith(id + ':')) {
     const sh = lay.sheets.get(pg.id);
@@ -2786,7 +2799,40 @@ async function renderPdfBg() {
     const cv = await renderPdfPage(bg, W);
     if (my !== pdfJob || ed.page !== pg) return;
     pdfC.width = cv.width; pdfC.height = cv.height; pdfC.getContext('2d').drawImage(cv, 0, 0); pdfC._key = id + ':' + W;
+    const sh = lay.sheets.get(pg.id); if (sh && !sh.dead && (!sh.bgc || sh.bgW < W)) { sh.bgc = cv; sh.bgW = W; showSheetPdf(sh); }
   } catch (e) { console.warn('pdf page', e); if (!pdfWarned) { pdfWarned = true; toast(e && e.code === 'pdf_missing' ? 'Máy này không còn tệp PDF gốc của trang này (khôi phục bản sao lưu để lấy lại).' : 'Không vẽ được trang PDF này. Kiểm tra mạng (lần đầu cần tải bộ đọc PDF) rồi mở lại.'); } }
+}
+
+/* zoomed in past the whole-page picture: draw just the part of the page on screen at full sharpness, on top of it */
+const tileC = el('canvas', { class:'pdftile', hidden:'' }); paperEl.append(tileC);
+let tileT = 0, tileJob = 0;
+function schedulePdfTile() { clearTimeout(tileT); tileT = setTimeout(renderPdfTile, 180); }
+function hidePdfTile() { ++tileJob; clearTimeout(tileT); if (!tileC.hidden) { tileC.hidden = true; tileC.width = tileC.height = 0; tileC._key = ''; } }
+async function renderPdfTile() {
+  const pg = ed.page, bg = pg && pg.bg, my = ++tileJob;
+  if (!bg || (gesture && (gesture.drawing || gesture.pinch))) { if (!bg) hidePdfTile(); else schedulePdfTile(); return; }
+  const dpr = window.devicePixelRatio || 1, k = ed.s * dpr; // screen pixels per page unit
+  if (PAGE_W * k <= PDF_MAX * 1.02) { hidePdfTile(); return; }
+  const { w, h } = stageSize(), H = pgH(pg), mx = w * 0.25 / ed.s, my2 = h * 0.25 / ed.s;
+  const x0 = Math.max(0, -ed.tx / ed.s - mx), y0 = Math.max(0, -ed.ty / ed.s - my2);
+  const x1 = Math.min(PAGE_W, (w - ed.tx) / ed.s + mx), y1 = Math.min(H, (h - ed.ty) / ed.s + my2);
+  if (x1 <= x0 || y1 <= y0) return;
+  let kk = k; const area = (x1 - x0) * (y1 - y0) * kk * kk, MAXA = 14e6;
+  if (area > MAXA) kk *= Math.sqrt(MAXA / area);
+  const key = [bg.pdf, bg.n, Math.round(kk * 100), Math.round(x0), Math.round(y0), Math.round(x1), Math.round(y1)].join(':');
+  if (tileC._key === key && !tileC.hidden) return;
+  try {
+    const doc = await pdfDoc(bg.pdf), page = await doc.getPage(bg.n);
+    const s = PAGE_W * kk / page.getViewport({ scale:1 }).width;
+    const vp = page.getViewport({ scale:s, offsetX:-x0 * kk, offsetY:-y0 * kk });
+    const cv = document.createElement('canvas'); cv.width = Math.ceil((x1 - x0) * kk); cv.height = Math.ceil((y1 - y0) * kk);
+    const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
+    await page.render({ canvasContext:c, viewport:vp }).promise;
+    if (my !== tileJob || ed.page !== pg) return;
+    tileC.width = cv.width; tileC.height = cv.height; tileC.getContext('2d').drawImage(cv, 0, 0); cv.width = cv.height = 0;
+    Object.assign(tileC.style, { left:x0 + 'px', top:y0 + 'px', width:(x1 - x0) + 'px', height:(y1 - y0) + 'px' });
+    tileC._key = key; tileC.hidden = false;
+  } catch (e) { console.warn('pdf tile', e); }
 }
 
 function pdfOpenErr(e) {
