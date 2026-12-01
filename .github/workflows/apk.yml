@@ -23,18 +23,28 @@ jobs:
       - name: Build APK
         working-directory: android
         run: gradle assembleRelease --no-daemon
-      - run: cp android/app/build/outputs/apk/release/app-release.apk MyNote.apk
+      # Each APK file name carries its build date and time (Vancouver time), e.g. MyNote-2026-12-01_1430.apk,
+      # so it is easy to tell apart from older APK files on the phone.
+      - name: Name APK with build date
+        run: |
+          APK_NAME="MyNote-$(TZ=America/Vancouver date +%Y-%m-%d_%H%M).apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+          # MyNote.apk stays in the release only so older installed apps can still find their update.
+          cp android/app/build/outputs/apk/release/app-release.apk MyNote.apk
+          echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
       # Only builds from main become the public download; other branches just keep the APK as a test build.
       - if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: app-v${{ github.run_number }}
           name: MyNote ${{ github.run_number }}
-          body: Tải MyNote.apk bên dưới về điện thoại Android để cài.
-          files: MyNote.apk
+          body: Tải ${{ env.APK_NAME }} bên dưới về điện thoại Android để cài (tên file có ngày giờ tạo, giờ Vancouver).
+          files: |
+            ${{ env.APK_NAME }}
+            MyNote.apk
           make_latest: true
       - if: github.ref != 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: MyNote-test-apk
-          path: MyNote.apk
+          path: ${{ env.APK_NAME }}
