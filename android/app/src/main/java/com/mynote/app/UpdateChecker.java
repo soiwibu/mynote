@@ -16,6 +16,7 @@ import android.provider.Settings;
 import android.widget.ProgressBar;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -33,6 +34,8 @@ import java.net.URL;
 final class UpdateChecker {
     static final String API = "https://api.github.com/repos/soiwibu/mynote/releases/latest";
     static final String APK = "https://github.com/soiwibu/mynote/releases/latest/download/MyNote.apk";
+    /* the dated APK of the newest release (e.g. MyNote-2026-12-01_1430.apk), read from GitHub; APK is the fallback */
+    static volatile String apkUrl = APK;
     static final String ACTION_DONE = "com.mynote.app.INSTALL_DONE";
 
     /* set when the person was sent to the "install unknown apps" screen; MainActivity.onResume continues */
@@ -49,7 +52,14 @@ final class UpdateChecker {
                 if (c.getResponseCode() != 200) return;
                 InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream();
                 byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) > 0) out.write(buf, 0, n); in.close();
-                String tag = new JSONObject(out.toString("UTF-8")).optString("tag_name", "");
+                JSONObject rel = new JSONObject(out.toString("UTF-8"));
+                String tag = rel.optString("tag_name", "");
+                JSONArray assets = rel.optJSONArray("assets");
+                if (assets != null) for (int i = 0; i < assets.length(); i++) {
+                    JSONObject as = assets.optJSONObject(i); if (as == null) continue;
+                    String nm = as.optString("name", ""), u = as.optString("browser_download_url", "");
+                    if (nm.startsWith("MyNote-") && nm.endsWith(".apk") && u.startsWith("https://")) { apkUrl = u; break; }
+                }
                 long latest = Long.parseLong(tag.replaceAll("[^0-9]", "").isEmpty() ? "0" : tag.replaceAll("[^0-9]", ""));
                 if (latest <= mine) return;
                 SharedPreferences sp = a.getSharedPreferences("update", Context.MODE_PRIVATE);
@@ -86,7 +96,7 @@ final class UpdateChecker {
             File f = new File(a.getCacheDir(), "MyNote-update.apk");
             String err = null;
             try {
-                String url = APK; HttpURLConnection c = null;
+                String url = apkUrl; HttpURLConnection c = null;
                 for (int hop = 0; hop < 6; hop++) {
                     c = (HttpURLConnection) new URL(url).openConnection();
                     c.setInstanceFollowRedirects(false);
@@ -176,13 +186,13 @@ final class UpdateChecker {
         if (a.isFinishing()) return;
         new AlertDialog.Builder(a)
             .setTitle("Chưa cập nhật được")
-            .setMessage(msg + "\n\nÔng có thể tải bản mới bằng trình duyệt rồi mở tệp MyNote.apk để cài.")
+            .setMessage(msg + "\n\nÔng có thể tải bản mới bằng trình duyệt rồi mở tệp MyNote-….apk mới nhất (tên có ngày giờ) để cài.")
             .setPositiveButton("Tải bằng trình duyệt", (d, w) -> openInBrowser(a))
             .setNegativeButton("Đóng", null)
             .show();
     }
 
     static void openInBrowser(Activity a) {
-        try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(APK))); } catch (Exception ignored) { }
+        try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl))); } catch (Exception ignored) { }
     }
 }
