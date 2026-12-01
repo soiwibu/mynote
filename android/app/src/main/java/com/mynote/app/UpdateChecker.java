@@ -42,7 +42,14 @@ final class UpdateChecker {
     static boolean waitingForPermission;
     static File pendingApk;
 
+    /* checks run at launch and again whenever the app comes back to the screen (at most every 10 minutes),
+       because Android often keeps the app alive in the background instead of restarting it */
+    private static long lastCheck;
+    private static boolean busy;
     static void check(Activity a) {
+        long now = System.currentTimeMillis();
+        if (busy || now - lastCheck < 10L * 60 * 1000) return;
+        lastCheck = now;
         new Thread(() -> {
             try {
                 long mine = installedVersion(a);
@@ -64,7 +71,7 @@ final class UpdateChecker {
                 if (latest <= mine) return;
                 SharedPreferences sp = a.getSharedPreferences("update", Context.MODE_PRIVATE);
                 if (sp.getLong("skipped", 0) == latest && System.currentTimeMillis() - sp.getLong("skippedAt", 0) < 24L * 3600 * 1000) return;
-                a.runOnUiThread(() -> offer(a, latest));
+                a.runOnUiThread(() -> { if (!busy) offer(a, latest); });
             } catch (Exception ignored) { }
         }).start();
     }
@@ -77,7 +84,9 @@ final class UpdateChecker {
 
     static void offer(Activity a, long latest) {
         if (a.isFinishing()) return;
+        busy = true;
         new AlertDialog.Builder(a)
+            .setOnDismissListener(d -> busy = false)
             .setTitle("Có bản MyNote mới")
             .setMessage("Bản này cập nhật phần ứng dụng trên điện thoại. Ghi chú của ông vẫn giữ nguyên. Bấm Cập nhật, tải xong thì bấm Cập nhật/Cài đặt lần nữa trên màn hình của Android.")
             .setPositiveButton("Cập nhật", (d, w) -> download(a))
@@ -91,6 +100,7 @@ final class UpdateChecker {
         bar.setIndeterminate(true); bar.setMax(100);
         int pad = (int) (20 * a.getResources().getDisplayMetrics().density);
         bar.setPadding(pad, pad, pad, pad);
+        busy = true;
         AlertDialog dlg = new AlertDialog.Builder(a).setTitle("Đang tải bản cập nhật…").setView(bar).setCancelable(false).show();
         new Thread(() -> {
             File f = new File(a.getCacheDir(), "MyNote-update.apk");
@@ -119,6 +129,7 @@ final class UpdateChecker {
             final String fErr = err;
             a.runOnUiThread(() -> {
                 try { dlg.dismiss(); } catch (Exception ignored) { }
+                busy = false;
                 if (fErr != null) { failed(a, "Không tải được bản cập nhật (" + fErr + "). Kiểm tra mạng rồi thử lại."); return; }
                 pendingApk = f; install(a);
             });
@@ -154,7 +165,7 @@ final class UpdateChecker {
     }
 
     static void onResume(Activity a) {
-        if (!waitingForPermission) return;
+        if (!waitingForPermission) { check(a); return; }
         waitingForPermission = false;
         if (a.getPackageManager().canRequestPackageInstalls()) install(a);
         else failed(a, "Chưa bật quyền cài ứng dụng cho MyNote nên chưa cập nhật được.");
