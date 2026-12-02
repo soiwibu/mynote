@@ -33,6 +33,8 @@ import java.net.URL;
    need this: the app loads the web version, which updates on its own. */
 final class UpdateChecker {
     static final String API = "https://api.github.com/repos/soiwibu/mynote/releases/latest";
+    /* security: the update is only ever downloaded from MyNote's own GitHub releases, over HTTPS */
+    static final String RELEASES = "https://github.com/soiwibu/mynote/releases/download/";
     static final String APK = "https://github.com/soiwibu/mynote/releases/latest/download/MyNote.apk";
     /* the dated APK of the newest release (e.g. MyNote-2026-12-01_1430.apk), read from GitHub; APK is the fallback */
     static volatile String apkUrl = APK;
@@ -76,7 +78,7 @@ final class UpdateChecker {
                 if (assets != null) for (int i = 0; i < assets.length(); i++) {
                     JSONObject as = assets.optJSONObject(i); if (as == null) continue;
                     String nm = as.optString("name", ""), u = as.optString("browser_download_url", "");
-                    if (nm.startsWith("MyNote-") && nm.endsWith(".apk") && u.startsWith("https://")) { apkUrl = u; break; }
+                    if (nm.startsWith("MyNote-") && nm.endsWith(".apk") && u.startsWith(RELEASES)) { apkUrl = u; break; }
                 }
                 long latest = Long.parseLong(tag.replaceAll("[^0-9]", "").isEmpty() ? "0" : tag.replaceAll("[^0-9]", ""));
                 found = latest;
@@ -121,6 +123,7 @@ final class UpdateChecker {
             try {
                 String url = apkUrl; HttpURLConnection c = null;
                 for (int hop = 0; hop < 6; hop++) {
+                    if (!url.startsWith("https://")) throw new Exception("not https");
                     c = (HttpURLConnection) new URL(url).openConnection();
                     c.setInstanceFollowRedirects(false);
                     c.setConnectTimeout(15000); c.setReadTimeout(30000);
