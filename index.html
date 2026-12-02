@@ -93,6 +93,18 @@ svg{display:block}
 .color-opt{width:38px;height:38px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
 .color-opt[aria-pressed="true"]{outline:3px solid var(--accent);outline-offset:2px}
 .dot{width:14px;height:14px;border-radius:4px;flex:none}
+.shelf-sec{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:10px 0 2px;border-top:1px solid var(--line);margin-top:4px}
+.shelf>.shelf-sec:first-child{border-top:0;margin-top:0}
+.shelf-av{width:34px;height:34px;border-radius:50%;flex:none;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:700;object-fit:cover}
+.shelf-av.dev{background:var(--surface-2);color:var(--muted);border:1px solid var(--line)}
+.shelf-sec-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.shelf-sec-t b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shelf-sec-t span{font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shelf-sec-n{font-size:12px;font-weight:700;color:var(--muted);background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+.shelf-empty{grid-column:1/-1;margin:0;font-size:13px;color:var(--muted);padding:12px 14px;border:1.5px dashed var(--line);border-radius:12px;line-height:1.5}
+.seg{display:inline-flex;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:2px;gap:2px}
+.seg button{white-space:nowrap;padding:5px 11px;border-radius:8px;font-size:13px;font-weight:600;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .shelf .nb{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .shelf .nb.lift{opacity:.35}
 .shelf .nb.drop-on .fcover{transform:scale(1.06)}
@@ -653,6 +665,37 @@ function folderCard(f) {
     el('div', { class:'nb-meta' }, [ el('div', {}, [ el('b', { text:f.name }), el('span', { text:'Thư mục · ' + inside.length + ' cuốn' }) ]), more ]),
   ]);
 }
+/* Top shelf grouped by Google account: one section per connected Gmail (a new account gets its own section automatically),
+   holding the folders and loose notebooks that save to that account's Drive, then a section for what stays on this device. */
+function renderShelfByAccount(shelf, loose) {
+  const emailOf = x => (x.drive && (x.drive.id || x.drive.folder) && x.drive.email) || null;
+  const known = new Set(gacc.list.map(a => a.email));
+  const groups = new Map(gacc.list.map(a => [a.email, []]));
+  const local = [];
+  const put = (item, card) => { const e = emailOf(item); if (e && !known.has(e)) { groups.set(e, groups.get(e) || []); } (e ? groups.get(e) : local).push(card); };
+  for (const f of folders) put(f, folderCard(f));
+  for (const nb of loose) put(nb, nbCard(nb));
+  const head = (avatar, title, sub, n) => el('div', { class:'shelf-sec' }, [ avatar, el('div', { class:'shelf-sec-t' }, [ el('b', { text:title }), el('span', { text:sub }) ]), el('span', { class:'shelf-sec-n', text:String(n) }) ]);
+  for (const [email, cards] of groups) {
+    const a = gacc.list.find(x => x.email === email) || { email, name:email };
+    const av = a.pic ? el('img', { class:'shelf-av', src:a.pic, alt:'', referrerpolicy:'no-referrer' }) : el('span', { class:'shelf-av', text:(a.name || email).slice(0, 1).toUpperCase() });
+    shelf.append(head(av, a.name && a.name !== email ? a.name : email.split('@')[0], email + (known.has(email) ? '' : ' · chưa nối trên máy này'), cards.length));
+    if (cards.length) cards.forEach(c => shelf.append(c));
+    else shelf.append(el('p', { class:'shelf-empty', text:'Chưa có thư mục hay sổ nào lưu vào Gmail này. Bấm ⋯ ở một thư mục › “Lưu cả thư mục lên Google Drive” rồi chọn Gmail này.' }));
+  }
+  const dev = el('span', { class:'shelf-av dev' }); dev.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3" stroke-linecap="round"/></svg>';
+  shelf.append(head(dev, 'Chỉ lưu trên máy', 'Chưa lưu lên Google Drive', local.length));
+  const nc = shelf.querySelector('.new-card'); if (nc) shelf.append(nc); // new notebooks start here, on this device
+  local.forEach(c => shelf.append(c));
+}
+function drawShelfModeToggle(show, grouped) {
+  let t = $('#shelfMode');
+  if (!t) { t = el('div', { class:'seg', id:'shelfMode', role:'group', 'aria-label':'Cách xếp kệ sách' }); $('#shelfLabel').after(t); }
+  t.hidden = !show; t.textContent = '';
+  if (!show) return;
+  const b = (label, on, v) => el('button', { type:'button', 'aria-pressed':String(on), text:label, onclick:() => { lsSet('mynote.shelfByAccount', v); renderLibrary(); } });
+  t.append(b('Theo Gmail', grouped, true), b('Tất cả', !grouped, false));
+}
 async function renderLibrary() {
   await loadNotebooks(); await loadFolders();
   if (lib.folder && !folders.some(f => f.id === lib.folder)) lib.folder = null;
@@ -660,9 +703,11 @@ async function renderLibrary() {
   const shelf = $('#shelf'); shelf.textContent = '';
   const newCard = el('div', { class:'nb new-card' }, [ el('button', { class:'nb-open', type:'button', onclick:() => openCreate(), 'aria-label':'Tạo sổ mới' }, el('div', { class:'cover' }, [ (() => { const d = el('div', { class:'plus' }); d.innerHTML = ICON_PLUS; return d; })(), el('span', { text: cur ? 'Sổ mới trong thư mục' : 'Tạo sổ mới' }) ])), el('div', { class:'nb-meta' }, el('div', {}, [ el('b', { text:' ' }) ])) ]);
   shelf.append(newCard);
-  if (!cur) for (const f of folders) shelf.append(folderCard(f));
   const list = notebooks.filter(n => (n.folder || null) === (cur ? cur.id : null) || (!cur && n.folder && !folders.some(f => f.id === n.folder)));
-  for (const nb of list) shelf.append(nbCard(nb));
+  const grouped = !cur && gacc.list.length > 0 && lsGet('mynote.shelfByAccount', true) !== false;
+  if (grouped) renderShelfByAccount(shelf, list);
+  else { if (!cur) for (const f of folders) shelf.append(folderCard(f)); for (const nb of list) shelf.append(nbCard(nb)); }
+  drawShelfModeToggle(!cur && gacc.list.length > 0, grouped);
   $('#folderBack').hidden = !cur; $('#newFolderBtn').hidden = !!cur;
   $('#shelfLabel').textContent = cur ? `${cur.name} · ${list.length} cuốn` : (notebooks.length || folders.length ? `Kệ sách · ${notebooks.length} cuốn` + (folders.length ? `, ${folders.length} thư mục` : '') : 'Kệ sách');
 }
