@@ -1653,7 +1653,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-02 h';
+const APP_BUILD = '2026-12-02 i';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function dropTouchGestures() {
@@ -2399,6 +2399,27 @@ function appVersionInfo() {
   if (!A.appVersion) return { old:true };
   try { const v = JSON.parse(A.appVersion()); return { code:v.code, name:v.name }; } catch (e) { return { old:true }; }
 }
+// checks the web app and (inside the APK) the Android shell; returns readable lines and whether a newer web build exists
+async function runUpdateCheck() {
+  const app = appVersionInfo();
+  const msgs = [];
+  const appDone = new Promise(res => {
+    if (!app) return res();
+    if (app.old || !window.MyNoteAndroid.checkUpdate) { msgs.push('App Android: bản này chưa có nút kiểm tra. Tắt hẳn MyNote rồi mở lại, app sẽ tự báo nếu có bản mới.'); return res(); }
+    const t = setTimeout(() => { msgs.push('App Android: chưa hỏi được máy chủ, thử lại sau nha.'); res(); }, 15000);
+    window.mynoteAppUpdate = (st, latest) => {
+      clearTimeout(t); window.mynoteAppUpdate = null;
+      msgs.push(st === 'found' ? 'App Android: có bản mới (số ' + latest + '), bấm Cập nhật trên hộp thoại.' : st === 'latest' ? 'App Android: đang là bản mới nhất.' : st === 'busy' ? 'App Android: đang cập nhật rồi.' : 'App Android: chưa hỏi được máy chủ, kiểm tra mạng rồi thử lại.');
+      res();
+    };
+    window.MyNoteAndroid.checkUpdate();
+  });
+  let web = null;
+  try { web = await checkWebUpdate(); msgs.unshift(web ? 'Bản web: có bản mới (' + web + '), bấm Tải lại.' : 'Bản web: đang là bản mới nhất.'); }
+  catch (e) { msgs.unshift('Bản web: chưa kiểm tra được (cần có mạng).'); }
+  await appDone;
+  return { msgs, web };
+}
 function openVersionSheet() {
   openSheet((s, close) => {
     const app = appVersionInfo();
@@ -2411,23 +2432,8 @@ function openVersionSheet() {
     s.append(el('div', { class:'sheet-actions' }, [ el('button', { class:'btn btn-ghost', type:'button', text:'Đóng', onclick:close }), reloadBtn, checkBtn ]));
     checkBtn.onclick = async () => {
       checkBtn.disabled = true; status.textContent = 'Đang kiểm tra…';
-      const msgs = [];
-      const appDone = new Promise(res => {
-        if (!app) return res();
-        if (app.old || !window.MyNoteAndroid.checkUpdate) { msgs.push('App Android: bản này chưa có nút kiểm tra. Tắt hẳn MyNote rồi mở lại, app sẽ tự báo nếu có bản mới.'); return res(); }
-        const t = setTimeout(() => { msgs.push('App Android: chưa hỏi được máy chủ, thử lại sau nha.'); res(); }, 15000);
-        window.mynoteAppUpdate = (st, latest) => {
-          clearTimeout(t); window.mynoteAppUpdate = null;
-          msgs.push(st === 'found' ? 'App Android: có bản mới (số ' + latest + '), bấm Cập nhật trên hộp thoại.' : st === 'latest' ? 'App Android: đang là bản mới nhất.' : st === 'busy' ? 'App Android: đang cập nhật rồi.' : 'App Android: chưa hỏi được máy chủ, kiểm tra mạng rồi thử lại.');
-          res();
-        };
-        window.MyNoteAndroid.checkUpdate();
-      });
-      let web = null;
-      try { web = await checkWebUpdate(); msgs.unshift(web ? 'Bản web: có bản mới (' + web + '), bấm Tải lại.' : 'Bản web: đang là bản mới nhất.'); }
-      catch (e) { msgs.unshift('Bản web: chưa kiểm tra được (cần có mạng).'); }
-      await appDone;
-      status.textContent = msgs.join(' '); reloadBtn.hidden = !web; checkBtn.disabled = false; checkBtn.textContent = 'Kiểm tra lại';
+      const r = await runUpdateCheck();
+      status.textContent = r.msgs.join(' '); reloadBtn.hidden = !r.web; checkBtn.disabled = false; checkBtn.textContent = 'Kiểm tra lại';
     };
   });
 }
@@ -3018,12 +3024,22 @@ $('#driveBtn').onclick = openDriveSheet;
 function openSettings() {
   openSheet((s, close) => {
     const n = gacc.list.length, side = 'margin-left:auto;font-size:13px;color:var(--muted)';
+    const chk = el('button', { class:'btn btn-ghost', type:'button', style:'margin-left:auto;padding:7px 12px;font-size:13px', text:'Kiểm tra cập nhật' });
+    const verRow = el('div', { class:'menu-item', style:'cursor:default' }, [ el('span', { text:'Phiên bản' }), el('span', { style:'font-size:13px;color:var(--muted);margin-left:6px', text:APP_BUILD }), chk ]);
+    const verStatus = el('div', { class:'ver-status', hidden:'', style:'padding:4px 10px 6px 44px;font-size:13.5px;color:var(--muted);display:flex;flex-direction:column;align-items:flex-start' });
     const seg = el('span', { class:'lang-btn', style:'margin-left:auto;padding:0' }, [ el('span', { class:LANG === 'vi' ? 'on' : '', text:'VI' }), el('span', { class:LANG === 'en' ? 'on' : '', text:'EN' }) ]);
     s.append(el('h2', { text:'Cài đặt' }), el('div', { class:'menu-list' }, [
       el('button', { class:'menu-item', type:'button', onclick:() => { close(); setLang(LANG === 'en' ? 'vi' : 'en'); } }, [ el('span', { text:'Ngôn ngữ' }), seg ]),
       el('button', { class:'menu-item', type:'button', onclick:() => { close(); openDriveSheet(); } }, [ el('span', { text:'Google Drive' }), el('span', { style:side, text:n ? n + ' tài khoản' : 'Chưa nối' }) ]),
-      el('button', { class:'menu-item', type:'button', onclick:() => { close(); openVersionSheet(); } }, [ el('span', { text:'Phiên bản và kiểm tra cập nhật' }), el('span', { style:side, text:APP_BUILD }) ]),
-    ]));
+      verRow,
+    ]), verStatus);
+    chk.onclick = async () => {
+      chk.disabled = true; chk.textContent = 'Đang kiểm tra…'; verStatus.hidden = true;
+      const r = await runUpdateCheck();
+      verStatus.textContent = ''; verStatus.append(el('span', { text:r.msgs.join(' ') }));
+      if (r.web) verStatus.append(el('button', { class:'btn btn-primary', type:'button', style:'margin-top:10px', text:'Tải lại để dùng bản mới', onclick:() => location.reload() }));
+      verStatus.hidden = false; chk.disabled = false; chk.textContent = 'Kiểm tra lại';
+    };
   });
 }
 $('#setBtn').onclick = openSettings;
