@@ -185,6 +185,9 @@ svg{display:block}
 .page canvas.ink{mix-blend-mode:multiply}
 .page canvas.inklo{display:none}
 #doc.mv .page.tiled canvas.inklo{display:block}
+#doc:not(.mv) .page.tiled canvas#ink,#doc:not(.mv) .page.tiled canvas#live,#doc:not(.mv) canvas.inktile{image-rendering:pixelated}
+.pgsheet canvas.inktile{position:absolute;inset:auto;display:block}
+#doc:not(.mv) .pgsheet.tiled canvas.sheetcv{visibility:hidden}
 .texts{position:absolute;inset:0;pointer-events:none}
 .tb{position:absolute;min-width:24px;max-width:calc(100% - 20px);outline:none;white-space:pre-wrap;word-break:break-word;line-height:1.35;font-family:var(--f-body);padding:4px 6px;border-radius:4px;cursor:text;pointer-events:none}
 .text-mode .tb{pointer-events:auto;box-shadow:0 0 0 1.5px rgba(43,84,217,.25)}
@@ -958,7 +961,7 @@ function applyTransform() {
   // while the pages are moving, keep them on their own GPU layer so each frame is just a move, not a repaint of every page;
   // a moment after they stop, the layer is dropped again so paper lines and typed text get redrawn sharp at the new zoom
   if (!docMoving) { docMoving = true; docEl.classList.add('mv'); }
-  clearTimeout(docMoveT); docMoveT = setTimeout(() => { if (ed.tiled || ed.s * (window.devicePixelRatio || 1) > MAX_BACKING / PAGE_W) { if (gesture.drawing) ed.rezLater = true; else resizeCanvases(); } docMoving = false; docEl.classList.remove('mv'); }, 350);
+  clearTimeout(docMoveT); docMoveT = setTimeout(() => { if (gesture.drawing) ed.rezLater = true; else resizeCanvases(); docMoving = false; renderSheetTiles(); docEl.classList.remove('mv'); }, 350);
   placeSelUI(); queueSheets(); placePull();
   schedulePdfTile();
 }
@@ -995,7 +998,7 @@ async function doSyncLayout() {
   lay.view = -1; queueSheets();
 }
 async function relayout() { if (!ed.nb) return; await syncLayout(); clampView(); applyTransform(); updateChrome(); }
-function dropSheet(id) { const sh = lay.sheets.get(id); if (!sh) return; sh.dead = true; paintQ.delete(sh); if (sh.cv) sh.cv.width = sh.cv.height = 0; sh.el.remove(); lay.sheets.delete(id); }
+function dropSheet(id) { const sh = lay.sheets.get(id); if (!sh) return; sh.dead = true; paintQ.delete(sh); if (sh.cv) sh.cv.width = sh.cv.height = 0; if (sh.tile) sh.tile.width = sh.tile.height = 0; sh.el.remove(); lay.sheets.delete(id); }
 function clearSheets() { for (const id of [...lay.sheets.keys()]) dropSheet(id); lay.ids = []; lay.pages = []; lay.tops = []; lay.H = 0; lay.view = -1; lay.pull = 0; pullEl.hidden = true; }
 const sheetW = () => Math.max(300, Math.min(1400, Math.round(PAGE_W * Math.min(ed.s * (window.devicePixelRatio || 1), 1.4) / 100) * 100));
 function refreshSheetRes() { const W = sheetW(), BW = pdfViewW(); for (const sh of lay.sheets.values()) if (sh.W !== W || (sh.pg.bg && sh.bgW !== BW)) { sh.W = W; paintSoon(sh); } }
@@ -1058,14 +1061,47 @@ function paintSheet(sh) {
   }
   if (pg === ed.page) return; // covered by the live page
   if (!sh.imgP && pg.images.length) sh.imgP = preloadImages(pg).then(() => { if (!sh.dead) paintSoon(sh); });
-  let cv = sh.cv; if (!cv) { cv = sh.cv = el('canvas'); sh.el.append(cv); }
+  let cv = sh.cv; if (!cv) { cv = sh.cv = el('canvas', { class:'sheetcv' }); sh.el.append(cv); }
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   const c = cv.getContext('2d'); c.setTransform(1,0,0,1,0,0); c.clearRect(0, 0, W, H);
   cv.style.mixBlendMode = pg.bg ? 'multiply' : '';
-  c.setTransform(k,0,0,k,0,0); drawImages(c, pg);
+  c.setTransform(k,0,0,k,0,0); drawSheetContent(c, pg);
+  dropInkTile(sh); scheduleSheetTiles();
+}
+function drawSheetContent(c, pg, clip) {
+  drawImages(c, pg);
   if (!sheetFont) sheetFont = getComputedStyle(document.body).fontFamily;
   for (const t of pg.texts) { c.fillStyle = t.c; c.font = `${t.s}px ${sheetFont}`; String(t.txt).split('\n').forEach((ln, i) => c.fillText(ln, t.x + 6, t.y + 4 + t.s * (1.05 + i * 1.35))); }
-  for (const s of pg.strokes) drawStroke(c, s);
+  for (const s of pg.strokes) { const b = s.bb; if (clip && b && (b[2] < clip[0] || b[0] > clip[2] || b[3] < clip[1] || b[1] > clip[3])) continue; drawStroke(c, s); }
+}
+/* Other pages on screen: once the view stops, the visible part of each is drawn again at exactly the screen's pixels on
+   top of its whole-page snapshot (which is capped in size and so a bit soft); the snapshot only shows while moving. */
+let sheetTileT = 0;
+function scheduleSheetTiles() { clearTimeout(sheetTileT); sheetTileT = setTimeout(renderSheetTiles, 60); }
+function dropInkTile(sh) { if (sh.tile) { sh.tile.width = sh.tile.height = 0; sh.tile.remove(); sh.tile = null; sh.tileKey = ''; } sh.el.classList.remove('tiled'); }
+function renderSheetTiles() {
+  if (!ed.nb || !lay.pages.length) return;
+  if (gesture.pinch || docMoving) { scheduleSheetTiles(); return; }
+  const dpr = window.devicePixelRatio || 1, s = ed.s, k = s * dpr, r = sRect(), { w, h } = stageSize(), oy = docOy();
+  for (const sh of lay.sheets.values()) {
+    const pg = sh.pg, i = lay.pages.indexOf(pg);
+    if (sh.dead || pg === ed.page || i < 0 || !sh.cv || !sh.cv.width) { if (!sh.dead) dropInkTile(sh); continue; }
+    const top = lay.tops[i], H = pgH(pg);
+    const X = x => (r.left + ed.tx + x * s) * dpr, Y = y => (r.top + oy + (top + y) * s) * dpr;
+    const dx0 = Math.floor(Math.max(X(0), r.left * dpr)), dx1 = Math.ceil(Math.min(X(PAGE_W), (r.left + w) * dpr));
+    const dy0 = Math.floor(Math.max(Y(0), r.top * dpr)), dy1 = Math.ceil(Math.min(Y(H), (r.top + h) * dpr));
+    if (dx1 - dx0 < 4 || dy1 - dy0 < 4) { dropInkTile(sh); continue; }
+    const cw = dx1 - dx0, ch = dy1 - dy0, x0 = (dx0 / dpr - r.left - ed.tx) / s, y0 = (dy0 / dpr - r.top - oy) / s - top;
+    const key = [k.toFixed(4), x0.toFixed(2), y0.toFixed(2), cw, ch].join(':');
+    if (sh.tile && sh.tileKey === key) continue;
+    const cv = sh.tile || el('canvas', { class:'inktile' });
+    cv.width = cw; cv.height = ch;
+    Object.assign(cv.style, { left:x0 + 'px', top:y0 + 'px', width:(cw / k) + 'px', height:(ch / k) + 'px', mixBlendMode:pg.bg ? 'multiply' : '' });
+    const c = cv.getContext('2d'); c.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
+    drawSheetContent(c, pg, [x0, y0, x0 + cw / k, y0 + ch / k]);
+    if (!sh.tile) { sh.el.append(cv); sh.tile = cv; }
+    sh.tileKey = key; sh.el.classList.add('tiled');
+  }
 }
 function placePull() {
   const p = lay.pull; if (p < 4 || !ed.nb) { if (!pullEl.hidden) pullEl.hidden = true; return; }
@@ -1117,7 +1153,7 @@ function showZoom() { const b = $('#zoomBadge'); b.textContent = Math.round(ed.s
 function resizeCanvases() {
   const dpr = window.devicePixelRatio || 1, want = ed.s * dpr, cap = MAX_BACKING / PAGE_W;
   renderPdfBg();
-  if (want <= cap * 1.02 || !ed.page) {
+  if (!ed.page) {
     const k = Math.min(want, cap), W = Math.round(PAGE_W * k), H = Math.round(curH() * k);
     const was = ed.tiled;
     if (was) { ed.tiled = false; ed.tileKey = ''; pageEl.classList.remove('tiled'); inkC.style.cssText = liveC.style.cssText = ''; inkLo.width = inkLo.height = 0; }
@@ -1430,7 +1466,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-02 b';
+const APP_BUILD = '2026-12-02 c';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function dropTouchGestures() {
