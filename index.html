@@ -39,7 +39,7 @@ svg{display:block}
 
 /* ---------- Library ---------- */
 .lib{overflow-y:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px}
-.lib-inner{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+.lib-inner{width:100%;box-sizing:border-box;max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
 .lib-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .brand{display:flex;flex-direction:column;gap:4px}
 .brand h1{font-family:var(--f-display);font-size:34px;line-height:1;margin:0;letter-spacing:-.02em;text-wrap:balance}
@@ -1653,7 +1653,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-02 i';
+const APP_BUILD = '2026-12-02 j';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function dropTouchGestures() {
