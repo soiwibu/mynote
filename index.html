@@ -147,6 +147,8 @@ svg{display:block}
 .drive-btn{height:36px;padding:0 12px;font-size:13.5px}
 .drive-status{font-size:13px;color:var(--muted);line-height:1.5}
 .drive-status.err{color:var(--danger)}
+.drive-hint{font-size:12.5px;color:var(--muted);line-height:1.45}
+select.input{appearance:auto;padding-right:10px}
 .bk-list{display:flex;flex-direction:column;gap:6px;max-height:280px;overflow-y:auto}
 .bk-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;text-align:left;background:var(--surface-2)}
 .bk-item b{font-weight:600;font-size:14px}
@@ -721,11 +723,14 @@ function folderSheet(existing, then) {
     const row = el('div', { class:'color-row', role:'radiogroup', 'aria-label':'Màu thư mục' });
     for (const k in COVERS) row.append(el('button', { class:'color-opt', type:'button', style:'background:' + COVERS[k].bg, 'aria-label':COVERS[k].name, 'aria-pressed':String(k === pick.color), onclick:e => { pick.color = k; [...row.children].forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } }));
     s.append(el('div', { class:'field' }, [ el('span', { class:'lbl', text:'Màu' }), row ]));
+    const dpick = !existing && typeof driveAccountField === 'function' ? driveAccountField('Lưu thư mục này lên Google Drive') : null;
+    if (dpick) s.append(dpick.field);
     const go = async () => {
       const name = input.value.trim() || 'Thư mục chưa đặt tên';
       let f = existing;
       if (f) Object.assign(f, { name, color:pick.color, upd:now() }); else f = { id:uid(), name, color:pick.color, created:now(), upd:now() };
       await store.putFolder(f); close(); await renderLibrary(); then && then(f);
+      if (dpick && dpick.value()) chooseFolderLocation(f, null, dpick.value());
     };
     input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
     s.append(el('div', { class:'sheet-actions' }, [ el('button', { class:'btn btn-ghost', type:'button', text:'Huỷ', onclick:close }), el('button', { class:'btn btn-primary', type:'button', text: existing ? 'Lưu' : 'Tạo thư mục', onclick:go }) ]));
@@ -859,11 +864,14 @@ function openCreate(existing) {
     s.append(el('div', { class:'field' }, [ el('span', { class:'lbl', text: editing ? 'Loại giấy cho trang mới' : 'Loại giấy' }), paperRow ]));
     s.append(el('div', { class:'field' }, [ el('span', { class:'lbl', text:'Màu giấy' }), pcRow ]));
     refreshPapers();
+    const dpick = !editing && typeof driveAccountField === 'function' ? driveAccountField('Lưu sổ này lên Google Drive') : null;
+    if (dpick) s.append(dpick.field);
     const go = async () => {
       const title = input.value.trim() || 'Sổ chưa đặt tên';
       if (editing) { Object.assign(existing, { title, cover:pick.cover, paper:pick.paper, pc:pick.pc, upd:now() }); await store.putNotebook(existing); queueCloud('nb-' + existing.id, () => nbToCloud(existing)); close(); renderLibrary(); return; }
       const nb = await createNotebook(title, pick.cover, pick.paper, pick.pc);
-      close(); openNotebook(nb.id);
+      close(); await openNotebook(nb.id);
+      if (dpick && dpick.value()) chooseLocation(nb, null, dpick.value());
     };
     input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
     s.append(el('div', { class:'sheet-actions' }, [ el('button', { class:'btn btn-ghost', type:'button', text:'Huỷ', onclick:close }), el('button', { class:'btn btn-primary', type:'button', text: editing ? 'Lưu' : 'Tạo sổ', onclick:go }) ]));
@@ -2657,9 +2665,31 @@ function openFolderPicker(initial, onPick) {
     show();
   });
 }
-function chooseLocation(nb, then) {
+// Dropdown on the "new folder / new notebook" sheets: which Google account to save to (or only this device).
+// After creating, MyNote opens the folder browser for that account so the place is chosen right away.
+function driveAccountField(label) {
+  if (!driveReady()) return null;
+  const inDriveFolder = lib.folder && folders.some(f => f.id === lib.folder && f.drive && f.drive.id);
+  if (inDriveFolder) { const f = folders.find(x => x.id === lib.folder); return { field:el('p', { class:'drive-status', text:'Sổ này nằm trong thư mục “' + f.name + '” nên tự lưu lên Drive cùng thư mục (' + f.drive.email + ').' }), value:() => null }; }
+  const sel = el('select', { class:'input', id:'newDriveAcc' });
+  const fill = chosen => {
+    sel.textContent = '';
+    sel.append(el('option', { value:'', text:'Chỉ lưu trên máy' }));
+    for (const a of gacc.list) sel.append(el('option', { value:a.email, text:'Google Drive · ' + a.email }));
+    sel.append(el('option', { value:'+', text:'+ Thêm Gmail khác…' }));
+    sel.value = chosen && gacc.list.some(a => a.email === chosen) ? chosen : '';
+  };
+  fill(lsGet('mynote.newDriveAcc', ''));
+  let last = sel.value;
+  sel.addEventListener('change', async () => {
+    if (sel.value === '+') { try { const a = await addAccount(); fill(a.email); } catch (e) { fill(last); toast(gErrText(e)); } }
+    last = sel.value; lsSet('mynote.newDriveAcc', sel.value);
+  });
+  return { field:el('div', { class:'field' }, [ el('label', { for:'newDriveAcc', text:label }), sel, el('span', { class:'drive-hint', text:'Chọn một Gmail thì sau khi tạo, MyNote mở Drive của Gmail đó để ông chọn chỗ lưu luôn.' }) ]), value:() => (sel.value && sel.value !== '+' ? sel.value : null) };
+}
+function chooseLocation(nb, then, email) {
   if (!driveReady()) { toast(gErrText({ code:'no_client' })); return; }
-  openFolderPicker(nb.drive, async loc => {
+  openFolderPicker(email ? { email } : nb.drive, async loc => {
     await setNbDrive(nb, { ...loc, auto:nb.drive ? nb.drive.auto !== false : true });
     toast('Sổ “' + nb.title + '” sẽ lưu vào ' + locText(loc) + ' (' + loc.email + ').');
     if (!ed.nb) renderLibrary();
@@ -2730,9 +2760,9 @@ async function backupFolder(folder, interactive, say) {
   }
   return { ok, total:nbs.length, bad };
 }
-function chooseFolderLocation(folder, then) {
+function chooseFolderLocation(folder, then, email) {
   if (!driveReady()) { toast(gErrText({ code:'no_client' })); return; }
-  openFolderPicker(folder.drive ? { email:folder.drive.email } : null, async loc => {
+  openFolderPicker(email ? { email } : folder.drive ? { email:folder.drive.email } : null, async loc => {
     toast('Đang tạo thư mục “' + folder.name + '” trên Drive…');
     try {
       // reuse the Drive folder made for this bookshelf folder before, if it is still there
