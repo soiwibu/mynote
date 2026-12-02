@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- Security: the page may only load code from MyNote itself and Google sign-in, and may only send data to Google (Drive, sign-in). Blocks injected scripts from sending notes or tokens anywhere else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' data: blob: https://www.googleapis.com https://accounts.google.com https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://accounts.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' data: blob: https://www.googleapis.com https://accounts.google.com https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://accounts.google.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ECEEF2">
 <link rel="manifest" href="manifest.webmanifest">
@@ -87,6 +87,53 @@ svg{display:block}
 .fcover .ffront{position:absolute;left:0;right:0;bottom:0;top:36%;border-radius:10px 10px 12px 12px;box-shadow:0 -1px 0 rgba(255,255,255,.25) inset,var(--shadow);display:flex;flex-direction:column;justify-content:flex-end;padding:10px 12px;color:#fff;gap:2px}
 .fcover .ffront b{font-family:var(--f-display);font-size:15px;line-height:1.15;word-break:break-word;text-shadow:0 1px 2px rgba(0,0,0,.25)}
 .fcover .ffront span{font-size:12px;opacity:.9}
+.cloud-bar{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:2px;font-size:13px;color:var(--muted)}
+.cloud-bar>button:not(.icon-btn){padding:5px 7px;border-radius:8px;font-weight:600;color:var(--accent);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cloud-bar>button:not(.icon-btn):last-of-type{color:var(--ink)}
+.cloud-refresh{margin-left:auto}
+.cloud-acc{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);text-align:left;box-shadow:var(--shadow)}
+.cloud-go{color:var(--muted);display:flex}
+.fcover.cloud .ftab,.fcover.cloud .fback{background:#5B7FB8}
+.fcover.cloud .ffront{background:#7FA2D9}
+.cloud-ic{display:flex;margin-bottom:auto;opacity:.9}
+.cover.pdf-sheet{background:#fff;border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px;color:#C93A3A}
+.cover.pdf-sheet .pdf-ic svg{width:40px;height:40px}
+.cover.pdf-sheet.any .pdf-ic{opacity:.85}
+.fbadge{font-size:11px;font-weight:800;letter-spacing:.06em;padding:2px 7px;border-radius:6px;color:#fff;background:var(--fb,#5D6470)}
+.fviewer .fv-title{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.fv-status{padding:10px 16px;font-size:14px;color:var(--ink-2)}
+.fv-status.err{color:var(--danger)}
+.fv-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:14px max(14px,env(safe-area-inset-right,0px)) calc(30px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px))}
+.fv-empty{max-width:480px;margin:40px auto;display:flex;flex-direction:column;gap:8px;text-align:center;align-items:center}
+.fv-empty span,.fv-hint{color:var(--ink-2);font-size:13px}
+.fv-hint{text-align:center;margin:10px 0}
+.fv-imgwrap{display:flex;justify-content:center}
+.fv-img{max-width:100%;max-height:calc(100vh - 140px);object-fit:contain;border-radius:8px;background:#fff;cursor:zoom-in}
+.fv-imgwrap.full{display:block}.fv-imgwrap.full .fv-img{max-width:none;max-height:none;cursor:zoom-out}
+.fv-mediawrap{display:flex;justify-content:center}
+.fv-video{max-width:100%;max-height:calc(100vh - 120px);background:#000;border-radius:8px}
+.fv-audio{width:100%;max-width:560px;margin-top:30px}
+.fv-text{white-space:pre-wrap;word-break:break-word;font:13px/1.55 ui-monospace,Menlo,Consolas,monospace;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;margin:0;user-select:text;-webkit-user-select:text}
+.fv-tablewrap{overflow:auto;border:1px solid var(--line);border-radius:10px;background:#fff;max-height:calc(100vh - 150px)}
+.fv-table{border-collapse:collapse;font-size:13px;color:#1A1D23}
+.fv-table td,.fv-table th{border:1px solid #E2E5EA;padding:4px 8px;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.fv-table th{background:#F3F4F6;color:#5D6470;font-weight:600;position:sticky;top:0}
+.fv-table tbody th{position:sticky;left:0;top:auto}
+.fv-tabs{margin-bottom:10px;overflow-x:auto;max-width:100%}
+.fv-doc{max-width:820px;margin:0 auto;background:#fff;color:#1A1D23;border-radius:10px;padding:28px 24px;box-shadow:0 1px 3px rgba(0,0,0,.08);line-height:1.6;font-size:15px;word-break:break-word;user-select:text;-webkit-user-select:text}
+.fv-doc img{max-width:100%;height:auto}
+.fv-doc table{border-collapse:collapse;margin:10px 0;display:block;overflow-x:auto}
+.fv-doc td,.fv-doc th{border:1px solid #D4D8DE;padding:4px 8px}
+.fv-pages{display:flex;flex-direction:column;align-items:center;gap:12px}
+.fv-page{width:100%;max-width:900px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.fv-page canvas{width:100%;height:100%;display:block}
+.fv-slides{display:flex;flex-direction:column;gap:14px;max-width:820px;margin:0 auto}
+.fv-slide{background:#fff;color:#1A1D23;border-radius:10px;padding:18px 20px;box-shadow:0 1px 3px rgba(0,0,0,.08);user-select:text;-webkit-user-select:text}
+.fv-slide-n{font-size:12px;color:#8A919C;font-weight:600;margin-bottom:6px}
+.fv-slide-t{margin:0 0 8px;font-size:19px}
+.fv-slide-p{margin:4px 0;line-height:1.5}
+.fv-slide-img{max-width:100%;max-height:420px;display:block;margin:10px auto;border-radius:6px}
+.pdf-t{color:#1A1D23;font-size:12.5px;font-weight:600;text-align:center;word-break:break-word;line-height:1.25;max-height:4.2em;overflow:hidden}
 .drv-badge{position:absolute;top:7px;right:7px;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#2E9E62;color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);z-index:2;pointer-events:none}
 .fcover .drv-badge{top:calc(9% + 7px)}
 .drv-badge[data-s="wait"]{background:#fff;color:#8A909C}
@@ -416,7 +463,7 @@ const el = (tag, attrs = {}, kids = []) => { const n = document.createElement(ta
    The app is written in Vietnamese. In English mode a watcher translates every piece of UI text as it appears
    (exact phrases first, then numbered patterns, then known phrase fragments). Typed notes are never touched. */
 const LANG = (() => { try { return (JSON.parse(localStorage.getItem('somuc.prefs')) || {}).lang === 'en' ? 'en' : 'vi'; } catch { return 'vi'; } })();
-const EN = {" (Tài khoản trường đôi khi bị nhà trường chặn app ngoài.)": " (School accounts sometimes block outside apps.)", " (đang ở đây)": " (you are here)", " Chưa được: ": " Not done: ", " rồi dán lời nhờ đã chép sẵn.": " and paste the request that was already copied.", " sổ": " notebooks", " trang thành PDF…": " pages into a PDF…", " trang từ “": " pages from “", " trang). Viết thoải mái, xong bấm ⋯ để lưu ra PDF.": " pages). Write freely, then tap ⋯ to save it as a PDF.", " · Drive lỗi": " · Drive error", " · chưa nối trên máy này": " · not connected on this device", " · cần đăng nhập lại": " · needs sign-in again", "), bấm Cập nhật trên hộp thoại.": "), tap Update in the dialog.", "), bấm Tải lại.": "), tap Reload.", "+ Thêm Gmail khác…": "+ Add another Gmail…", "+ Thêm tài khoản": "+ Add account", "+ Thêm tài khoản Google": "+ Add Google account", ". Giữ lâu để đổi màu này": ". Long-press to change this color", "5–10 ý chính, đọc trong 1 phút.": "5–10 key points, a 1-minute read.", "App Android: bản này chưa có nút kiểm tra. Tắt hẳn MyNote rồi mở lại, app sẽ tự báo nếu có bản mới.": "Android app: this version can't check yet. Close MyNote fully and reopen it; the app will tell you if there is a new version.", "App Android: chưa hỏi được máy chủ, kiểm tra mạng rồi thử lại.": "Android app: couldn't reach the server. Check your connection and try again.", "App Android: chưa hỏi được máy chủ, thử lại sau nha.": "Android app: couldn't reach the server. Try again later.", "App Android: có bản mới (số ": "Android app: a new version is available (no. ", "App Android: đang cập nhật rồi.": "Android app: already updating.", "App Android: đang là bản mới nhất.": "Android app: up to date.", "Bìa": "Cover", "Bìa sổ": "Notebook cover", "Bút": "Pen", "Bút dạ quang": "Highlighter", "Bản app Android": "Android app version", "Bản web (ghi chú, công cụ)": "Web version (notes, tools)", "Bản web: chưa kiểm tra được (cần có mạng).": "Web version: couldn't check (needs internet).", "Bản web: có bản mới (": "Web version: a new version is available (", "Bản web: đang là bản mới nhất.": "Web version: up to date.", "Bỏ chọn": "Deselect", "Bộ câu hỏi kèm đáp án để tự kiểm tra.": "A set of questions with answers to test yourself.", "Bộ nhớ sao lưu đã đầy. Ghi chú vẫn lưu trên máy này.": "Backup storage is full. Your notes are still saved on this device.", "Chi tiết": "Detailed", "Chia theo từng phần, giữ định nghĩa, công thức, ví dụ.": "Split by section, keeping definitions, formulas and examples.", "Chuyển vào thư mục…": "Move to folder…", "Chuyển “": "Move “", "Chào ông! Đây là sổ mẫu.": "Hi there! This is a sample notebook.", "Chèn hình ảnh": "Insert image", "Chèn trang từ tệp PDF": "Insert pages from a PDF", "Chưa có thư mục hay sổ nào lưu vào Gmail này. Bấm ⋯ ở một thư mục › “Lưu cả thư mục lên Google Drive” rồi chọn Gmail này.": "No folders or notebooks save to this Gmail yet. Tap ⋯ on a folder › “Save whole folder to Google Drive” and pick this Gmail.", "Chưa lưu lên Google Drive": "Not saved to Google Drive", "Chưa nối tài khoản Google nào. Ông nối được nhiều tài khoản, vd Gmail trường cho sổ học, Gmail riêng cho việc cá nhân.": "No Google account connected yet. You can connect several, e.g. a school Gmail for class notes and a personal Gmail for personal ones.", "Chưa sao lưu lần nào từ máy này.": "Never backed up from this device.", "Chưa sổ nào có chỗ lưu trên Drive. Bấm dấu ba chấm ở một sổ › “Lưu lên Google Drive” để chọn.": "No notebook has a Drive location yet. Tap the three dots on a notebook › “Save to Google Drive” to pick one.", "Chưa thấy bản sao lưu MyNote nào trong Drive của tài khoản này.": "No MyNote backups found in this account's Drive.", "Chạm vào nét nào là xoá nguyên nét đó.": "Touch a stroke to erase the whole stroke.", "Chấm": "Dotted", "Chỉ lưu trên máy": "Saved on this device only", "Chỉ tẩy bút dạ quang": "Erase highlighter only", "Chỉ xoá phần nét mà tẩy đi qua.": "Erase only the part of the stroke the eraser passes over.", "Chọn PDF trong điện thoại": "Choose a PDF on this device", "Chọn PDF trên Google Drive": "Choose a PDF on Google Drive", "Chọn PDF từ Google Drive": "Choose a PDF from Google Drive", "Chọn bản muốn lấy về (mới nhất ở trên):": "Choose the backup to restore (newest first):", "Chọn chỗ lưu": "Choose location", "Chọn chỗ lưu trên Drive": "Choose a location on Drive", "Chọn chỗ lưu trên Drive cho sổ này trước nha.": "Choose a Drive location for this notebook first.", "Chọn loại giấy cho trang mới. Trang sẽ được thêm vào cuối sổ.": "Choose the paper for the new page. It will be added at the end of the notebook.", "Chọn màu tuỳ ý": "Custom color", "Chọn một Gmail thì sau khi tạo, MyNote mở Drive của Gmail đó để ông chọn chỗ lưu luôn.": "Pick a Gmail and, after creating, MyNote opens that Gmail's Drive so you can choose where to save.", "Chọn một chỗ, hoặc giữ nút chấm ⠿ ở đầu thanh công cụ rồi kéo nó tới bất kỳ đâu trên màn hình. Thả sát mép thì nó dính vào mép đó.": "Pick a spot, or hold the ⠿ handle at the start of the toolbar and drag it anywhere on screen. Drop it near an edge and it sticks to that edge.", "Chọn trang": "Choose pages", "Chọn tài khoản Google và chỗ để đặt thư mục. MyNote sẽ tạo trên Drive một thư mục tên “": "Choose a Google account and where to put the folder. MyNote will create a Drive folder named “", "Các trang của tệp PDF sẽ được chèn ngay sau trang đang mở.": "The PDF's pages will be inserted right after the current page.", "Cách xếp kệ sách": "Shelf layout", "Có lỗi với Google Drive": "Google Drive error", "Cả sổ (": "Whole notebook (", "Cần cập nhật app MyNote bản mới để chọn PDF trong máy (mở lại app sẽ có thông báo cập nhật). Tạm thời chọn PDF từ Google Drive được nha.": "Update the MyNote app to pick PDFs on this device (reopen the app to see the update prompt). For now you can pick a PDF from Google Drive.", "Cần cập nhật app MyNote bản mới để gửi cho Claude. Mở lại app sẽ có thông báo cập nhật nha.": "Update the MyNote app to send to Claude. Reopen the app to see the update prompt.", "Cần cập nhật app MyNote bản mới để lưu PDF vào máy (mở lại app sẽ có thông báo cập nhật). Tạm thời ông lưu lên Google Drive được nha.": "Update the MyNote app to save PDFs to this device (reopen the app to see the update prompt). For now you can save to Google Drive.", "Cần đăng nhập lại Google": "Google sign-in needed again", "Cỡ chữ ": "Text size ", "Cỡ tẩy ": "Eraser size ", "Drive của tôi": "My Drive", "Drive: bấm để đăng nhập lại": "Drive: tap to sign in again", "Dưới": "Bottom", "Dời lên trước một trang": "Move up one page", "Dời ra sau một trang": "Move down one page", "Dời thanh công cụ (kéo đi, hoặc bấm để chọn vị trí)": "Move toolbar (drag, or tap to choose a position)", "Dụng cụ": "Tools", "Giấy ": "Paper ", "Giữ bút để nắn hình (thẳng, tròn, vuông…)": "Hold the pen to snap shapes (lines, circles, squares…)", "Giữ một trang rồi kéo để đổi thứ tự (chuột thì kéo luôn). Bấm dấu ba chấm để nhân bản, dời hoặc xoá trang.": "Hold a page and drag to reorder (with a mouse, just drag). Tap the three dots to duplicate, move or delete a page.", "Google Drive từ chối": "Google Drive refused", "Gõ chữ": "Text", "Gạch nung": "Brick", "Gỡ": "Remove", "Gỡ ": "Remove ", "Gửi cho Claude": "Send to Claude", "Gửi cho Claude tóm tắt": "Send to Claude to summarize", "Gửi phần nào": "What to send", "Hoàn tác": "Undo", "Huỷ": "Cancel", "Hỏi–đáp ôn thi": "Exam Q&A", "Hồng đào": "Peach", "Khoanh vùng (lasso)": "Lasso select", "Không có mạng, chưa gửi lên Drive được. Có mạng lại thì thử lại nha.": "No internet, couldn't upload to Drive. Try again when you're back online.", "Không có thư mục nào được chia sẻ với tài khoản này.": "No folders are shared with this account.", "Không gửi được cho Claude. Thử lại nha.": "Couldn't send to Claude. Please try again.", "Không lưu được tệp vào máy. Thử lại hoặc lưu lên Google Drive nha.": "Couldn't save the file to this device. Try again or save to Google Drive.", "Không mở được hình này. Thử ảnh JPG hoặc PNG nha.": "Couldn't open this image. Try a JPG or PNG.", "Không mở được tệp này. Có thể nó không phải PDF hoặc đã bị hỏng.": "Couldn't open this file. It may not be a PDF, or it may be damaged.", "Không thấy PDF nào có tên như vậy.": "No PDF with that name.", "Không tìm thấy thư mục hoặc tệp trên Drive (có thể đã bị xoá). Chọn lại chỗ lưu nha.": "Folder or file not found on Drive (it may have been deleted). Please choose the location again.", "Không tạo được PDF. Thử lại nha.": "Couldn't create the PDF. Please try again.", "Không tải được bộ tạo PDF. Kiểm tra mạng rồi thử lại.": "Couldn't load the PDF maker. Check your connection and try again.", "Không tải được bộ đọc PDF. Kiểm tra mạng rồi thử lại.": "Couldn't load the PDF reader. Check your connection and try again.", "Không tải được phần đăng nhập Google. Kiểm tra mạng rồi thử lại.": "Couldn't load Google sign-in. Check your connection and try again.", "Không vẽ được trang PDF này. Kiểm tra mạng (lần đầu cần tải bộ đọc PDF) rồi mở lại.": "Couldn't draw this PDF page. Check your connection (the PDF reader downloads the first time) and reopen.", "Kiểm tra cập nhật": "Check for updates", "Kiểm tra lại": "Check again", "Kiểu tóm tắt": "Summary style", "Kiểu tẩy": "Eraser type", "Kéo thêm để thêm trang mới": "Pull more to add a new page", "Kéo trang": "Pan", "Kéo để di chuyển": "Drag to move", "Kéo để đổi cỡ": "Drag to resize", "Kẻ dòng": "Lined", "Kệ sách": "Bookshelf", "Kệ sách (ngoài thư mục)": "Bookshelf (outside folders)", "Loại giấy": "Paper", "Loại giấy cho trang ": "Paper for page ", "Loại giấy cho trang mới": "Paper for the new page", "Làm lại": "Redo", "Lúc đăng nhập ông chưa cho phép Google Drive. Thử lại và nhớ tích ô Drive nha.": "Google Drive access wasn't allowed at sign-in. Try again and remember to tick the Drive box.", "Lưu": "Save", "Lưu PDF lên Drive ngay": "Save PDF to Drive now", "Lưu cả thư mục lên Google Drive": "Save whole folder to Google Drive", "Lưu lên Google Drive": "Save to Google Drive", "Lưu lên Google Drive bị lỗi": "Saving to Google Drive failed", "Lưu ra tệp PDF trong máy": "Save as a PDF on this device", "Lưu sổ này lên Google Drive": "Save this notebook to Google Drive", "Lưu sổ này ra tệp PDF trong máy": "Save this notebook as a PDF on this device", "Lưu thư mục này lên Google Drive": "Save this folder to Google Drive", "Lưu trên máy này": "Saved on this device", "Lưu vào đây": "Save here", "Lấy bản này về máy?": "Restore this backup?", "Lấy sổ từ Drive về": "Restore notebooks from Drive", "Lấy về": "Restore", "Lần sao lưu gần nhất: ": "Last backup: ", "Lần tự sao lưu trước bị lỗi: ": "Last automatic backup failed: ", "MyNote chưa được cài mã đăng nhập Google, nên chưa dùng Drive được.": "MyNote has no Google sign-in key set up yet, so Drive can't be used.", "MyNote gói các trang thành một tệp PDF rồi mở app Claude. Lời nhờ tóm tắt đã được chép sẵn: nếu ô chat còn trống, ông giữ tay vào ô chat và chọn Dán là xong.": "MyNote packs the pages into a PDF and opens the Claude app. The summary request is already copied: if the chat box is empty, long-press it and choose Paste.", "MyNote sẽ thôi dùng tài khoản này trên máy này. Sổ và các bản trên Drive vẫn còn nguyên. Những sổ đang lưu vào tài khoản này sẽ ngưng tự sao lưu cho tới khi ông nối lại.": "MyNote will stop using this account on this device. Your notebooks and the copies on Drive stay as they are. Notebooks saving to this account will pause automatic backup until you reconnect it.", "Màu": "Color", "Màu ": "Color ", "Màu giấy": "Paper color", "Màu hay dùng": "Favorite colors", "Màu khác": "More colors", "Màu nhanh": "Quick colors", "Màu thư mục": "Folder color", "Màu và cỡ nét": "Color and size", "Máy này không còn tệp PDF gốc của trang này (khôi phục bản sao lưu để lấy lại).": "This device no longer has the original PDF for this page (restore a backup to get it back).", "Mù tạt": "Mustard", "Mận chín": "Plum", "Mẹo: giữ lâu một ô màu trên thanh công cụ để thay nó bằng màu ông hay dùng.": "Tip: long-press a color on the toolbar to replace it with one you use often.", "Mọi thứ trên trang này sẽ mất và không lấy lại được.": "Everything on this page will be lost and can't be recovered.", "Mỗi sổ là một file PDF trong thư mục này, mở bằng app nào cũng đọc được. MyNote vẫn lấy PDF đó về để viết tiếp được.": "Each notebook is a PDF in this folder that any app can open. MyNote can still bring that PDF back so you can keep writing.", "Mỗi sổ lưu vào một tài khoản và thư mục riêng do ông chọn: bấm dấu ba chấm ở sổ › “Lưu lên Google Drive”. Sổ có chỗ lưu sẽ tự sao lưu khi ông viết thêm.": "Each notebook saves to an account and folder you choose: tap the three dots on a notebook › “Save to Google Drive”. Notebooks with a location back up automatically as you write.", "Mỗi trang PDF thành một trang trong sổ mới để ông viết, tô, gõ chữ lên. Xong thì lưu lại thành tệp PDF (chữ gốc vẫn sắc nét).": "Each PDF page becomes a page in a new notebook you can write, highlight and type on. Then save it back as a PDF (the original text stays crisp).", "Một trang quá dày để sao lưu lên mạng, nhưng vẫn lưu an toàn trên máy này.": "One page is too heavy to back up online, but it is still saved safely on this device.", "Mở PDF": "Open PDF", "Mở sổ": "Open notebook", "Mở sổ ": "Open notebook ", "Mở thư mục": "Open folder", "Mở thư mục ": "Open folder ", "Mở thư mục trên Drive": "Open folder on Drive", "Mở trang ": "Open page ", "Mở trang này": "Open this page", "Mở tệp PDF": "Open a PDF", "Ngắn gọn": "Short", "Nhân bản": "Duplicate", "Nhân bản trang này": "Duplicate this page", "Nổi dọc": "Floating, vertical", "Nổi ngang": "Floating, horizontal", "PDF gần đây": "Recent PDFs", "PDF mở gần đây": "Recently opened PDFs", "PDF này có mật khẩu. Ông mở khoá nó trước (bỏ mật khẩu) rồi thử lại nha.": "This PDF has a password. Unlock it first (remove the password) and try again.", "Phiên bản": "Version", "Phiên bản và cập nhật": "Version and updates", "Phiên bản và kiểm tra cập nhật": "Version and update check", "Phải": "Right", "Phần lưu cả thư mục lên Drive đang được làm, sắp có nha.": "Saving whole folders to Drive is being built and coming soon.", "Rừng thông": "Pine", "Sao lưu chưa trọn": "Backup incomplete", "Sao lưu cả thư mục ngay": "Back up whole folder now", "Sao lưu mọi sổ ngay": "Back up all notebooks now", "Sổ": "Notebook", "Sổ chưa đặt tên": "Untitled notebook", "Sổ mới": "New notebook", "Sổ mới trong thư mục": "New notebook in folder", "Sổ này chưa chọn chỗ lưu trên Drive.": "This notebook has no Drive location yet.", "Sổ này chưa có chỗ lưu. Chọn tài khoản Google và thư mục, MyNote sẽ cất sổ vào đó và tự sao lưu mỗi khi ông viết thêm.": "This notebook has no save location yet. Choose a Google account and folder, and MyNote will keep it there and back it up whenever you write.", "Sổ này chỉ còn lưu trên máy. Các bản đã có trên Drive vẫn còn nguyên.": "This notebook is now saved on this device only. Copies already on Drive stay as they are.", "Sổ này nằm trong thư mục “": "This notebook is in the folder “", "Sổ tay viết tay của ông": "Your handwritten notebooks", "Sổ trong bản sao lưu này sẽ thay cho sổ cùng tên đang có trên máy (nếu có). Muốn chắc ăn thì sao lưu sổ hiện tại trước.": "Notebooks in this backup will replace notebooks with the same name on this device (if any). To be safe, back up your current notebooks first.", "Sổ đầu tiên": "First notebook", "Sổ “": "Notebook “", "Sửa sổ": "Edit notebook", "Sửa thư mục": "Edit folder", "Than chì": "Graphite", "Thêm một tài khoản Google ở trên trước nha.": "Add a Google account above first.", "Thêm một tài khoản Google ở trên để chọn PDF.": "Add a Google account above to choose a PDF.", "Thêm một tài khoản Google ở trên để chọn chỗ lưu.": "Add a Google account above to choose a location.", "Thêm trang": "Add page", "Thêm trang mới": "Add a new page", "Thêm trang trống phía sau": "Add a blank page after", "Thêm tuỳ chọn": "More options", "Thôi lưu sổ này lên Drive": "Stop saving this notebook to Drive", "Thôi lưu thư mục này lên Drive": "Stop saving this folder to Drive", "Thư mục chưa đặt tên": "Untitled folder", "Thư mục mới": "New folder", "Thư mục này chưa có PDF, mở thư mục con để tìm tiếp.": "No PDFs in this folder yet; open a subfolder to keep looking.", "Thư mục này chưa có thư mục con. Bấm “Lưu vào đây” để lưu ngay tại đây.": "This folder has no subfolders. Tap “Save here” to save right here.", "Thư mục này chỉ còn lưu trên máy. Những gì đã có trên Drive vẫn còn nguyên.": "This folder is now saved on this device only. What's already on Drive stays as it is.", "Thư mục · ": "Folder · ", "Thư mục đang trống.": "This folder is empty.", "Thư mục “": "Folder “", "Thư viện sổ tay": "Notebook library", "Thả tay để thêm trang mới": "Release to add a new page", "Thả vào đây để đưa ra kệ sách": "Drop here to move to the bookshelf", "Trang này": "This page", "Trang trước": "Previous page", "Trang sau": "Next page", "Trang viết": "Page", "Trái": "Left", "Trên": "Top", "Trình duyệt chặn cửa sổ đăng nhập Google. Bấm lại nút một lần nữa nha.": "The browser blocked the Google sign-in window. Tap the button once more.", "Trình duyệt này không cho lưu lâu dài. Ghi chú sẽ được sao lưu lên mạng nếu có thể.": "This browser doesn't allow long-term storage. Notes will be backed up online when possible.", "Trơn": "Plain", "Trả về màu mặc định": "Reset to default colors", "Trắng": "White", "Trống": "Empty", "Trời trong": "Sky", "Tuỳ chọn": "Options", "Tuỳ chọn sổ ": "Notebook options ", "Tuỳ chọn thư mục ": "Folder options ", "Tuỳ chọn trang ": "Page options ", "Tuỳ chọn trang này (nhân bản, dời, đổi giấy…)": "Options for this page (duplicate, move, change paper…)", "Tài khoản Google": "Google account", "Tài khoản Google của chỗ lưu này chưa được nối trên máy này. Vào nút bánh răng › Google Drive để thêm tài khoản.": "The Google account for this location isn't connected on this device. Open the gear button › Google Drive to add it.", "Tài khoản đã nối": "Connected accounts", "Tên sổ": "Notebook name", "Tên thư mục": "Folder name", "Tên thư mục mới": "New folder name", "Tìm PDF theo tên…": "Search PDFs by name…", "Tóm tắt ngắn gọn thành 5–10 ý chính.": "Summarize briefly in 5–10 key points.", "Tạo": "Create", "Tạo sổ": "Create notebook", "Tạo sổ mới": "Create a new notebook", "Tạo thư mục": "Create folder", "Tạo thư mục mới rồi chuyển vào": "Create a new folder and move it there", "Tải lại để dùng bản mới": "Reload to use the new version", "Tất cả": "All", "Tất cả trang": "All pages", "Tẩy": "Eraser", "Tẩy cả nét": "Stroke eraser", "Tẩy từng phần": "Partial eraser", "Tắt khi dùng bút cảm ứng: ngón tay sẽ không vẽ, tránh lòng bàn tay vẽ bậy. Khi tắt: một ngón để lướt trang, hai ngón để phóng to. Bút ở gần màn hình thì ngón tay bị bỏ qua. Hai ngón chạm nhẹ một cái để hoàn tác.": "Turn off when using a stylus: fingers won't draw, so your palm can't make stray marks. When off: one finger scrolls, two fingers zoom. Fingers are ignored while the pen is near the screen. Tap with two fingers to undo.", "Tệp PDF": "PDF file", "Tệp này không phải bản sao lưu của MyNote, hoặc đã bị hỏng.": "This file isn't a MyNote backup, or it is damaged.", "Tệp này không phải hình ảnh.": "This file isn't an image.", "Từ trang": "From page", "Tự động sao lưu khi có thay đổi": "Back up automatically on changes", "Viết bằng ngón tay": "Draw with finger", "Ví dụ: Ghi chú Toán": "e.g. Math notes", "Ví dụ: Học kỳ 1": "e.g. Semester 1", "Vùng đã chọn": "Selection", "Về kệ sách": "Back to bookshelf", "Vị trí thanh công cụ": "Toolbar position", "Vừa khung trang": "Fit page", "Xanh bạc hà": "Mint", "Xanh mực": "Ink blue", "Xem tất cả trang": "All pages", "Xoay thanh công cụ (ngang/dọc)": "Rotate toolbar (horizontal/vertical)", "Xoá": "Delete", "Xoá hết nét trên trang này": "Clear this page", "Xoá sổ": "Delete notebook", "Xoá sổ này": "Delete this notebook", "Xoá sổ “": "Delete notebook “", "Xoá thư mục": "Delete folder", "Xoá thư mục “": "Delete folder “", "Xoá trang": "Delete page", "Xoá trang ": "Delete page ", "Xoá trang này": "Delete this page", "Xoá ô chữ": "Delete text box", "Xuất PDF lên Google Drive": "Export PDF to Google Drive", "Xuất sổ này ra PDF lên Google Drive": "Export this notebook as a PDF to Google Drive", "bản cũ": "older", "không đọc được email": "couldn't read email", "mới": "new", "Ô vuông": "Grid", "Ông đã huỷ, chưa lưu tệp nào.": "Cancelled; no file was saved.", "Ông đã đóng cửa sổ đăng nhập Google, chưa làm gì cả.": "You closed the Google sign-in window; nothing was changed.", "Đang chờ lưu lên Google Drive": "Waiting to save to Google Drive", "Đang có một cửa sổ đăng nhập Google mở rồi.": "A Google sign-in window is already open.", "Đang gói ": "Packing ", "Đang gửi lên Drive…": "Uploading to Drive…", "Đang kiểm tra…": "Checking…", "Đang mở thư mục…": "Opening folder…", "Đang mở “": "Opening “", "Đang sao lưu…": "Backing up…", "Đang tìm các bản sao lưu…": "Looking for backups…", "Đang tìm…": "Searching…", "Đang tạo PDF cho “": "Creating PDF for “", "Đang tạo thư mục “": "Creating folder “", "Đang tải bản sao lưu…": "Downloading backup…", "Đang tải “": "Downloading “", "Đang đồng bộ…": "Syncing…", "Đã chuyển vào “": "Moved to “", "Đã chèn ": "Inserted ", "Đã chèn hình. Kéo hình để dời chỗ, kéo chấm tròn ở góc để đổi cỡ.": "Image inserted. Drag it to move; drag the corner dot to resize.", "Đã lưu lên Google Drive": "Saved to Google Drive", "Đã lưu “": "Saved “", "Đã mở “": "Opened “", "Đã nhân bản trang ": "Duplicated page ", "Đã nhận bút cảm ứng. Giờ bút để viết, ngón tay để lướt trang. Khi bút ở gần màn hình thì ngón tay bị bỏ qua.": "Stylus detected. Now the pen writes and fingers scroll. Fingers are ignored while the pen is near the screen.", "Đã nối ": "Connected ", "Đã sao lưu": "Backed up", "Đã thêm trang ": "Added page ", "Đã tải “": "Downloaded “", "Đã xoá sổ": "Notebook deleted", "Đã xoá thư mục": "Folder deleted", "Đã xoá trang. Bấm Hoàn tác nếu lỡ tay.": "Page deleted. Tap Undo if that was a mistake.", "Đã đưa ra kệ sách": "Moved to the bookshelf", "Đóng": "Close", "Đăng nhập Google không được": "Google sign-in failed", "Đăng nhập lại": "Sign in again", "Được chia sẻ với tôi": "Shared with me", "Để sau": "Later", "Đổi chỗ lưu": "Change location", "Đổi loại giấy trang này": "Change this page's paper", "Đổi màu vùng chọn": "Recolor selection", "Đổi tên và bìa": "Rename and cover", "Đổi tên và bìa sổ": "Rename and change cover", "Đổi tên và màu": "Rename and color", "Đổi ô màu": "Change color slot", "Đổi ô màu số ": "Change color slot ", "Độ dày ": "Size ", "Độ dày nét": "Stroke size", "đến": "to", "Ở đây không có PDF hay thư mục nào.": "No PDFs or folders here.", "” lên Drive lúc ": "” to Drive at ", "” nên tự lưu lên Drive cùng thư mục (": "” so it saves to Drive with that folder (", "” rồi sao lưu mọi sổ trong thư mục này vào đó. Sổ ông bỏ thêm vào sau cũng tự lên Drive luôn.": "” and back up every notebook in this folder there. Notebooks you add later go to Drive too.", "” sẽ lưu vào ": "” will save to ", "” trên Drive": "” on Drive", "” trên Drive…": "” on Drive…", "” từ Google Drive…": "” from Google Drive…", "” vào ": "” to ", "” vào máy.": "” to this device.", "” vào…": "” to…", "” về máy.": "” to this device.", "” về máy. Mở claude.ai, đính kèm tệp này": "” to this device. Open claude.ai, attach this file", "› Tìm “": "› Search “", "✨ Gửi cho Claude tóm tắt": "✨ Send to Claude to summarize", "Hai ngón tay để phóng to, kéo trang.": "Two fingers to zoom and pan.", "Ngôn ngữ: Tiếng Việt": "Language: Vietnamese", "Ngôn ngữ": "Language", "Cài đặt": "Settings", "Vàng": "Yellow", "Kem": "Cream", "Giấy Vàng": "Yellow paper", "Chưa nối": "Not connected"};
+const EN = {"Xem": "View", "Xem ": "View ", "Vẫn mở": "Open anyway", "Đang tải từ Google Drive… ": "Downloading from Google Drive… ", "Tệp này lớn quá (": "This file is too large (", ") để mở trong app.": ") to open in the app.", "Tệp này nặng ": "This file is ", "Video được tải hết về bộ nhớ máy rồi mới phát, nên tốn dung lượng mạng và có thể chậm.": "The video is downloaded fully into memory before it plays, so it uses data and may be slow.", "Không mở được tệp này. Có thể nó bị hỏng hoặc là định dạng app chưa đọc được.": "Couldn't open this file. It may be damaged or in a format the app can't read yet.", "Đây là định dạng Office đời cũ (.doc, .xls, .ppt…), app chưa đọc được. Mở bằng Word/Excel/PowerPoint rồi lưu lại thành .docx, .xlsx hoặc .pptx là đọc được trong MyNote.": "This is an old Office format (.doc, .xls, .ppt…) the app can't read yet. Open it in Word/Excel/PowerPoint and save it as .docx, .xlsx or .pptx to read it in MyNote.", "Loại tệp Google này (biểu mẫu, bản đồ…) chỉ mở được trong app của Google.": "This kind of Google file (forms, maps…) only opens in Google's apps.", "MyNote chưa đọc được loại tệp này.": "MyNote can't read this kind of file yet.", "Máy này chưa đọc được ảnh HEIC. Trên điện thoại, chỉnh Camera chụp ở định dạng JPG (“Tương thích nhất”) là xem được.": "This device can't read HEIC photos. Set your camera to JPG (“Most compatible”) to view them.", "Không hiện được hình này.": "Couldn't show this image.", "Chạm vào hình để xem cỡ thật, kéo để xem các góc.": "Tap the image to see full size, then drag to look around.", "Máy này không phát được định dạng này (": "This device can't play this format (", "). MP4 và WebM thì chắc chắn được.": "). MP4 and WebM always work.", "Tệp dài quá, chỉ hiện phần đầu.": "The file is very long; only the beginning is shown.", "Bảng lớn quá, chỉ hiện ": "The table is very large; showing only the first ", " dòng và ": " rows and ", " cột đầu.": " columns.", "Đang mở tệp Word…": "Opening Word file…", "(Tệp Word này không có chữ.)": "(This Word file has no text.)", "Đang mở tệp Excel…": "Opening Excel file…", "Trang tính này trống.": "This sheet is empty.", "Đang mở tệp PowerPoint…": "Opening PowerPoint file…", "Bản trình chiếu này không có trang nào.": "This presentation has no slides.", "(Trang này chỉ có hình vẽ hoặc biểu đồ, app chưa vẽ lại được.)": "(This slide only has drawings or charts the app can't redraw yet.)", "Bảng tính": "Spreadsheet", "Hình ảnh": "Image", "Âm thanh": "Audio", "Văn bản": "Text", "Office cũ": "Old Office", "Tệp": "File", "Google Tài liệu": "Google Docs", "Google Trang tính": "Google Sheets", "Google Trang trình bày": "Google Slides", "Google Bản vẽ": "Google Drawings", "Đang tải từ Google Drive…": "Loading from Google Drive…", "Cloud": "Cloud", "Cloud · Google Drive": "Cloud · Google Drive", "Làm mới": "Refresh", "Chọn một Gmail để mở Drive của nó. Ở đây ông tạo thư mục, chuyển, đổi tên, thêm sổ hay mở PDF là làm thẳng trên Google Drive.": "Pick a Gmail to open its Drive. Here, creating folders, moving, renaming, adding notebooks or opening PDFs happens directly on Google Drive.", "Đang tải từ Google Drive…": "Loading from Google Drive…", "Không có gì được chia sẻ với Gmail này.": "Nothing is shared with this Gmail.", "Thư mục này đang trống. Bấm “Sổ mới”, “Mở PDF” hoặc “Thư mục mới” ở trên, nó sẽ được tạo ngay trong thư mục này trên Drive.": "This folder is empty. Tap “New notebook”, “Open PDF” or “New folder” above and it will be created right in this Drive folder.", "Thư mục trên Drive": "Drive folder", "Sổ MyNote": "MyNote notebook", "PDF": "PDF", "Thư mục mới trên Drive": "New folder on Drive", "Tên": "Name", "Đổi tên": "Rename", "Mở để viết": "Open to write", "Chuyển tới thư mục khác…": "Move to another folder…", "Xoá khỏi Drive": "Delete from Drive", "Chỉ chuyển được trong cùng một Gmail. Mỗi Drive giữ riêng nha.": "You can only move within the same Gmail. Each Drive stays separate.", "Đã đổi tên trên Drive.": "Renamed on Drive.", "Đã bỏ vào thùng rác của Drive.": "Moved to the Drive bin.", "Thư mục và mọi thứ bên trong sẽ vào thùng rác của Drive (lấy lại được trong 30 ngày).": "The folder and everything inside will go to the Drive bin (recoverable for 30 days).", "Tệp sẽ vào thùng rác của Drive (lấy lại được trong 30 ngày).": "The file will go to the Drive bin (recoverable for 30 days).", " Sổ trên máy vẫn còn, chỉ thôi lưu lên Drive.": " The notebook stays on this device; it just stops saving to Drive.", "Đã tạo thư mục “": "Created folder “", "” trên Drive.": "” on Drive.", "Đã chuyển “": "Moved “", "” tới ": "” to ", "Sẽ lưu vào ": "Will save to ", "” khỏi Drive?": "” from Drive?", "Xoá “": "Delete “", "Mở ": "Open ", "Tuỳ chọn ": "Options ", " (Tài khoản trường đôi khi bị nhà trường chặn app ngoài.)": " (School accounts sometimes block outside apps.)", " (đang ở đây)": " (you are here)", " Chưa được: ": " Not done: ", " rồi dán lời nhờ đã chép sẵn.": " and paste the request that was already copied.", " sổ": " notebooks", " trang thành PDF…": " pages into a PDF…", " trang từ “": " pages from “", " trang). Viết thoải mái, xong bấm ⋯ để lưu ra PDF.": " pages). Write freely, then tap ⋯ to save it as a PDF.", " · Drive lỗi": " · Drive error", " · chưa nối trên máy này": " · not connected on this device", " · cần đăng nhập lại": " · needs sign-in again", "), bấm Cập nhật trên hộp thoại.": "), tap Update in the dialog.", "), bấm Tải lại.": "), tap Reload.", "+ Thêm Gmail khác…": "+ Add another Gmail…", "+ Thêm tài khoản": "+ Add account", "+ Thêm tài khoản Google": "+ Add Google account", ". Giữ lâu để đổi màu này": ". Long-press to change this color", "5–10 ý chính, đọc trong 1 phút.": "5–10 key points, a 1-minute read.", "App Android: bản này chưa có nút kiểm tra. Tắt hẳn MyNote rồi mở lại, app sẽ tự báo nếu có bản mới.": "Android app: this version can't check yet. Close MyNote fully and reopen it; the app will tell you if there is a new version.", "App Android: chưa hỏi được máy chủ, kiểm tra mạng rồi thử lại.": "Android app: couldn't reach the server. Check your connection and try again.", "App Android: chưa hỏi được máy chủ, thử lại sau nha.": "Android app: couldn't reach the server. Try again later.", "App Android: có bản mới (số ": "Android app: a new version is available (no. ", "App Android: đang cập nhật rồi.": "Android app: already updating.", "App Android: đang là bản mới nhất.": "Android app: up to date.", "Bìa": "Cover", "Bìa sổ": "Notebook cover", "Bút": "Pen", "Bút dạ quang": "Highlighter", "Bản app Android": "Android app version", "Bản web (ghi chú, công cụ)": "Web version (notes, tools)", "Bản web: chưa kiểm tra được (cần có mạng).": "Web version: couldn't check (needs internet).", "Bản web: có bản mới (": "Web version: a new version is available (", "Bản web: đang là bản mới nhất.": "Web version: up to date.", "Bỏ chọn": "Deselect", "Bộ câu hỏi kèm đáp án để tự kiểm tra.": "A set of questions with answers to test yourself.", "Bộ nhớ sao lưu đã đầy. Ghi chú vẫn lưu trên máy này.": "Backup storage is full. Your notes are still saved on this device.", "Chi tiết": "Detailed", "Chia theo từng phần, giữ định nghĩa, công thức, ví dụ.": "Split by section, keeping definitions, formulas and examples.", "Chuyển vào thư mục…": "Move to folder…", "Chuyển “": "Move “", "Chào ông! Đây là sổ mẫu.": "Hi there! This is a sample notebook.", "Chèn hình ảnh": "Insert image", "Chèn trang từ tệp PDF": "Insert pages from a PDF", "Chưa có thư mục hay sổ nào lưu vào Gmail này. Bấm ⋯ ở một thư mục › “Lưu cả thư mục lên Google Drive” rồi chọn Gmail này.": "No folders or notebooks save to this Gmail yet. Tap ⋯ on a folder › “Save whole folder to Google Drive” and pick this Gmail.", "Chưa lưu lên Google Drive": "Not saved to Google Drive", "Chưa nối tài khoản Google nào. Ông nối được nhiều tài khoản, vd Gmail trường cho sổ học, Gmail riêng cho việc cá nhân.": "No Google account connected yet. You can connect several, e.g. a school Gmail for class notes and a personal Gmail for personal ones.", "Chưa sao lưu lần nào từ máy này.": "Never backed up from this device.", "Chưa sổ nào có chỗ lưu trên Drive. Bấm dấu ba chấm ở một sổ › “Lưu lên Google Drive” để chọn.": "No notebook has a Drive location yet. Tap the three dots on a notebook › “Save to Google Drive” to pick one.", "Chưa thấy bản sao lưu MyNote nào trong Drive của tài khoản này.": "No MyNote backups found in this account's Drive.", "Chạm vào nét nào là xoá nguyên nét đó.": "Touch a stroke to erase the whole stroke.", "Chấm": "Dotted", "Chỉ lưu trên máy": "Saved on this device only", "Chỉ tẩy bút dạ quang": "Erase highlighter only", "Chỉ xoá phần nét mà tẩy đi qua.": "Erase only the part of the stroke the eraser passes over.", "Chọn PDF trong điện thoại": "Choose a PDF on this device", "Chọn PDF trên Google Drive": "Choose a PDF on Google Drive", "Chọn PDF từ Google Drive": "Choose a PDF from Google Drive", "Chọn bản muốn lấy về (mới nhất ở trên):": "Choose the backup to restore (newest first):", "Chọn chỗ lưu": "Choose location", "Chọn chỗ lưu trên Drive": "Choose a location on Drive", "Chọn chỗ lưu trên Drive cho sổ này trước nha.": "Choose a Drive location for this notebook first.", "Chọn loại giấy cho trang mới. Trang sẽ được thêm vào cuối sổ.": "Choose the paper for the new page. It will be added at the end of the notebook.", "Chọn màu tuỳ ý": "Custom color", "Chọn một Gmail thì sau khi tạo, MyNote mở Drive của Gmail đó để ông chọn chỗ lưu luôn.": "Pick a Gmail and, after creating, MyNote opens that Gmail's Drive so you can choose where to save.", "Chọn một chỗ, hoặc giữ nút chấm ⠿ ở đầu thanh công cụ rồi kéo nó tới bất kỳ đâu trên màn hình. Thả sát mép thì nó dính vào mép đó.": "Pick a spot, or hold the ⠿ handle at the start of the toolbar and drag it anywhere on screen. Drop it near an edge and it sticks to that edge.", "Chọn trang": "Choose pages", "Chọn tài khoản Google và chỗ để đặt thư mục. MyNote sẽ tạo trên Drive một thư mục tên “": "Choose a Google account and where to put the folder. MyNote will create a Drive folder named “", "Các trang của tệp PDF sẽ được chèn ngay sau trang đang mở.": "The PDF's pages will be inserted right after the current page.", "Cách xếp kệ sách": "Shelf layout", "Có lỗi với Google Drive": "Google Drive error", "Cả sổ (": "Whole notebook (", "Cần cập nhật app MyNote bản mới để chọn PDF trong máy (mở lại app sẽ có thông báo cập nhật). Tạm thời chọn PDF từ Google Drive được nha.": "Update the MyNote app to pick PDFs on this device (reopen the app to see the update prompt). For now you can pick a PDF from Google Drive.", "Cần cập nhật app MyNote bản mới để gửi cho Claude. Mở lại app sẽ có thông báo cập nhật nha.": "Update the MyNote app to send to Claude. Reopen the app to see the update prompt.", "Cần cập nhật app MyNote bản mới để lưu PDF vào máy (mở lại app sẽ có thông báo cập nhật). Tạm thời ông lưu lên Google Drive được nha.": "Update the MyNote app to save PDFs to this device (reopen the app to see the update prompt). For now you can save to Google Drive.", "Cần đăng nhập lại Google": "Google sign-in needed again", "Cỡ chữ ": "Text size ", "Cỡ tẩy ": "Eraser size ", "Drive của tôi": "My Drive", "Drive: bấm để đăng nhập lại": "Drive: tap to sign in again", "Dưới": "Bottom", "Dời lên trước một trang": "Move up one page", "Dời ra sau một trang": "Move down one page", "Dời thanh công cụ (kéo đi, hoặc bấm để chọn vị trí)": "Move toolbar (drag, or tap to choose a position)", "Dụng cụ": "Tools", "Giấy ": "Paper ", "Giữ bút để nắn hình (thẳng, tròn, vuông…)": "Hold the pen to snap shapes (lines, circles, squares…)", "Giữ một trang rồi kéo để đổi thứ tự (chuột thì kéo luôn). Bấm dấu ba chấm để nhân bản, dời hoặc xoá trang.": "Hold a page and drag to reorder (with a mouse, just drag). Tap the three dots to duplicate, move or delete a page.", "Google Drive từ chối": "Google Drive refused", "Gõ chữ": "Text", "Gạch nung": "Brick", "Gỡ": "Remove", "Gỡ ": "Remove ", "Gửi cho Claude": "Send to Claude", "Gửi cho Claude tóm tắt": "Send to Claude to summarize", "Gửi phần nào": "What to send", "Hoàn tác": "Undo", "Huỷ": "Cancel", "Hỏi–đáp ôn thi": "Exam Q&A", "Hồng đào": "Peach", "Khoanh vùng (lasso)": "Lasso select", "Không có mạng, chưa gửi lên Drive được. Có mạng lại thì thử lại nha.": "No internet, couldn't upload to Drive. Try again when you're back online.", "Không có thư mục nào được chia sẻ với tài khoản này.": "No folders are shared with this account.", "Không gửi được cho Claude. Thử lại nha.": "Couldn't send to Claude. Please try again.", "Không lưu được tệp vào máy. Thử lại hoặc lưu lên Google Drive nha.": "Couldn't save the file to this device. Try again or save to Google Drive.", "Không mở được hình này. Thử ảnh JPG hoặc PNG nha.": "Couldn't open this image. Try a JPG or PNG.", "Không mở được tệp này. Có thể nó không phải PDF hoặc đã bị hỏng.": "Couldn't open this file. It may not be a PDF, or it may be damaged.", "Không thấy PDF nào có tên như vậy.": "No PDF with that name.", "Không tìm thấy thư mục hoặc tệp trên Drive (có thể đã bị xoá). Chọn lại chỗ lưu nha.": "Folder or file not found on Drive (it may have been deleted). Please choose the location again.", "Không tạo được PDF. Thử lại nha.": "Couldn't create the PDF. Please try again.", "Không tải được bộ tạo PDF. Kiểm tra mạng rồi thử lại.": "Couldn't load the PDF maker. Check your connection and try again.", "Không tải được bộ đọc PDF. Kiểm tra mạng rồi thử lại.": "Couldn't load the PDF reader. Check your connection and try again.", "Không tải được phần đăng nhập Google. Kiểm tra mạng rồi thử lại.": "Couldn't load Google sign-in. Check your connection and try again.", "Không vẽ được trang PDF này. Kiểm tra mạng (lần đầu cần tải bộ đọc PDF) rồi mở lại.": "Couldn't draw this PDF page. Check your connection (the PDF reader downloads the first time) and reopen.", "Kiểm tra cập nhật": "Check for updates", "Kiểm tra lại": "Check again", "Kiểu tóm tắt": "Summary style", "Kiểu tẩy": "Eraser type", "Kéo thêm để thêm trang mới": "Pull more to add a new page", "Kéo trang": "Pan", "Kéo để di chuyển": "Drag to move", "Kéo để đổi cỡ": "Drag to resize", "Kẻ dòng": "Lined", "Kệ sách": "Bookshelf", "Kệ sách (ngoài thư mục)": "Bookshelf (outside folders)", "Loại giấy": "Paper", "Loại giấy cho trang ": "Paper for page ", "Loại giấy cho trang mới": "Paper for the new page", "Làm lại": "Redo", "Lúc đăng nhập ông chưa cho phép Google Drive. Thử lại và nhớ tích ô Drive nha.": "Google Drive access wasn't allowed at sign-in. Try again and remember to tick the Drive box.", "Lưu": "Save", "Lưu PDF lên Drive ngay": "Save PDF to Drive now", "Lưu cả thư mục lên Google Drive": "Save whole folder to Google Drive", "Lưu lên Google Drive": "Save to Google Drive", "Lưu lên Google Drive bị lỗi": "Saving to Google Drive failed", "Lưu ra tệp PDF trong máy": "Save as a PDF on this device", "Lưu sổ này lên Google Drive": "Save this notebook to Google Drive", "Lưu sổ này ra tệp PDF trong máy": "Save this notebook as a PDF on this device", "Lưu thư mục này lên Google Drive": "Save this folder to Google Drive", "Lưu trên máy này": "Saved on this device", "Lưu vào đây": "Save here", "Lấy bản này về máy?": "Restore this backup?", "Lấy sổ từ Drive về": "Restore notebooks from Drive", "Lấy về": "Restore", "Lần sao lưu gần nhất: ": "Last backup: ", "Lần tự sao lưu trước bị lỗi: ": "Last automatic backup failed: ", "MyNote chưa được cài mã đăng nhập Google, nên chưa dùng Drive được.": "MyNote has no Google sign-in key set up yet, so Drive can't be used.", "MyNote gói các trang thành một tệp PDF rồi mở app Claude. Lời nhờ tóm tắt đã được chép sẵn: nếu ô chat còn trống, ông giữ tay vào ô chat và chọn Dán là xong.": "MyNote packs the pages into a PDF and opens the Claude app. The summary request is already copied: if the chat box is empty, long-press it and choose Paste.", "MyNote sẽ thôi dùng tài khoản này trên máy này. Sổ và các bản trên Drive vẫn còn nguyên. Những sổ đang lưu vào tài khoản này sẽ ngưng tự sao lưu cho tới khi ông nối lại.": "MyNote will stop using this account on this device. Your notebooks and the copies on Drive stay as they are. Notebooks saving to this account will pause automatic backup until you reconnect it.", "Màu": "Color", "Màu ": "Color ", "Màu giấy": "Paper color", "Màu hay dùng": "Favorite colors", "Màu khác": "More colors", "Màu nhanh": "Quick colors", "Màu thư mục": "Folder color", "Màu và cỡ nét": "Color and size", "Máy này không còn tệp PDF gốc của trang này (khôi phục bản sao lưu để lấy lại).": "This device no longer has the original PDF for this page (restore a backup to get it back).", "Mù tạt": "Mustard", "Mận chín": "Plum", "Mẹo: giữ lâu một ô màu trên thanh công cụ để thay nó bằng màu ông hay dùng.": "Tip: long-press a color on the toolbar to replace it with one you use often.", "Mọi thứ trên trang này sẽ mất và không lấy lại được.": "Everything on this page will be lost and can't be recovered.", "Mỗi sổ là một file PDF trong thư mục này, mở bằng app nào cũng đọc được. MyNote vẫn lấy PDF đó về để viết tiếp được.": "Each notebook is a PDF in this folder that any app can open. MyNote can still bring that PDF back so you can keep writing.", "Mỗi sổ lưu vào một tài khoản và thư mục riêng do ông chọn: bấm dấu ba chấm ở sổ › “Lưu lên Google Drive”. Sổ có chỗ lưu sẽ tự sao lưu khi ông viết thêm.": "Each notebook saves to an account and folder you choose: tap the three dots on a notebook › “Save to Google Drive”. Notebooks with a location back up automatically as you write.", "Mỗi trang PDF thành một trang trong sổ mới để ông viết, tô, gõ chữ lên. Xong thì lưu lại thành tệp PDF (chữ gốc vẫn sắc nét).": "Each PDF page becomes a page in a new notebook you can write, highlight and type on. Then save it back as a PDF (the original text stays crisp).", "Một trang quá dày để sao lưu lên mạng, nhưng vẫn lưu an toàn trên máy này.": "One page is too heavy to back up online, but it is still saved safely on this device.", "Mở PDF": "Open PDF", "Mở sổ": "Open notebook", "Mở sổ ": "Open notebook ", "Mở thư mục": "Open folder", "Mở thư mục ": "Open folder ", "Mở thư mục trên Drive": "Open folder on Drive", "Mở trang ": "Open page ", "Mở trang này": "Open this page", "Mở tệp PDF": "Open a PDF", "Ngắn gọn": "Short", "Nhân bản": "Duplicate", "Nhân bản trang này": "Duplicate this page", "Nổi dọc": "Floating, vertical", "Nổi ngang": "Floating, horizontal", "PDF gần đây": "Recent PDFs", "PDF mở gần đây": "Recently opened PDFs", "PDF này có mật khẩu. Ông mở khoá nó trước (bỏ mật khẩu) rồi thử lại nha.": "This PDF has a password. Unlock it first (remove the password) and try again.", "Phiên bản": "Version", "Phiên bản và cập nhật": "Version and updates", "Phiên bản và kiểm tra cập nhật": "Version and update check", "Phải": "Right", "Phần lưu cả thư mục lên Drive đang được làm, sắp có nha.": "Saving whole folders to Drive is being built and coming soon.", "Rừng thông": "Pine", "Sao lưu chưa trọn": "Backup incomplete", "Sao lưu cả thư mục ngay": "Back up whole folder now", "Sao lưu mọi sổ ngay": "Back up all notebooks now", "Sổ": "Notebook", "Sổ chưa đặt tên": "Untitled notebook", "Sổ mới": "New notebook", "Sổ mới trong thư mục": "New notebook in folder", "Sổ này chưa chọn chỗ lưu trên Drive.": "This notebook has no Drive location yet.", "Sổ này chưa có chỗ lưu. Chọn tài khoản Google và thư mục, MyNote sẽ cất sổ vào đó và tự sao lưu mỗi khi ông viết thêm.": "This notebook has no save location yet. Choose a Google account and folder, and MyNote will keep it there and back it up whenever you write.", "Sổ này chỉ còn lưu trên máy. Các bản đã có trên Drive vẫn còn nguyên.": "This notebook is now saved on this device only. Copies already on Drive stay as they are.", "Sổ này nằm trong thư mục “": "This notebook is in the folder “", "Sổ tay viết tay của ông": "Your handwritten notebooks", "Sổ trong bản sao lưu này sẽ thay cho sổ cùng tên đang có trên máy (nếu có). Muốn chắc ăn thì sao lưu sổ hiện tại trước.": "Notebooks in this backup will replace notebooks with the same name on this device (if any). To be safe, back up your current notebooks first.", "Sổ đầu tiên": "First notebook", "Sổ “": "Notebook “", "Sửa sổ": "Edit notebook", "Sửa thư mục": "Edit folder", "Than chì": "Graphite", "Thêm một tài khoản Google ở trên trước nha.": "Add a Google account above first.", "Thêm một tài khoản Google ở trên để chọn PDF.": "Add a Google account above to choose a PDF.", "Thêm một tài khoản Google ở trên để chọn chỗ lưu.": "Add a Google account above to choose a location.", "Thêm trang": "Add page", "Thêm trang mới": "Add a new page", "Thêm trang trống phía sau": "Add a blank page after", "Thêm tuỳ chọn": "More options", "Thôi lưu sổ này lên Drive": "Stop saving this notebook to Drive", "Thôi lưu thư mục này lên Drive": "Stop saving this folder to Drive", "Thư mục chưa đặt tên": "Untitled folder", "Thư mục mới": "New folder", "Thư mục này chưa có PDF, mở thư mục con để tìm tiếp.": "No PDFs in this folder yet; open a subfolder to keep looking.", "Thư mục này chưa có thư mục con. Bấm “Lưu vào đây” để lưu ngay tại đây.": "This folder has no subfolders. Tap “Save here” to save right here.", "Thư mục này chỉ còn lưu trên máy. Những gì đã có trên Drive vẫn còn nguyên.": "This folder is now saved on this device only. What's already on Drive stays as it is.", "Thư mục · ": "Folder · ", "Thư mục đang trống.": "This folder is empty.", "Thư mục “": "Folder “", "Thư viện sổ tay": "Notebook library", "Thả tay để thêm trang mới": "Release to add a new page", "Thả vào đây để đưa ra kệ sách": "Drop here to move to the bookshelf", "Trang này": "This page", "Trang trước": "Previous page", "Trang sau": "Next page", "Trang viết": "Page", "Trái": "Left", "Trên": "Top", "Trình duyệt chặn cửa sổ đăng nhập Google. Bấm lại nút một lần nữa nha.": "The browser blocked the Google sign-in window. Tap the button once more.", "Trình duyệt này không cho lưu lâu dài. Ghi chú sẽ được sao lưu lên mạng nếu có thể.": "This browser doesn't allow long-term storage. Notes will be backed up online when possible.", "Trơn": "Plain", "Trả về màu mặc định": "Reset to default colors", "Trắng": "White", "Trống": "Empty", "Trời trong": "Sky", "Tuỳ chọn": "Options", "Tuỳ chọn sổ ": "Notebook options ", "Tuỳ chọn thư mục ": "Folder options ", "Tuỳ chọn trang ": "Page options ", "Tuỳ chọn trang này (nhân bản, dời, đổi giấy…)": "Options for this page (duplicate, move, change paper…)", "Tài khoản Google": "Google account", "Tài khoản Google của chỗ lưu này chưa được nối trên máy này. Vào nút bánh răng › Google Drive để thêm tài khoản.": "The Google account for this location isn't connected on this device. Open the gear button › Google Drive to add it.", "Tài khoản đã nối": "Connected accounts", "Tên sổ": "Notebook name", "Tên thư mục": "Folder name", "Tên thư mục mới": "New folder name", "Tìm PDF theo tên…": "Search PDFs by name…", "Tóm tắt ngắn gọn thành 5–10 ý chính.": "Summarize briefly in 5–10 key points.", "Tạo": "Create", "Tạo sổ": "Create notebook", "Tạo sổ mới": "Create a new notebook", "Tạo thư mục": "Create folder", "Tạo thư mục mới rồi chuyển vào": "Create a new folder and move it there", "Tải lại để dùng bản mới": "Reload to use the new version", "Tất cả": "All", "Tất cả trang": "All pages", "Tẩy": "Eraser", "Tẩy cả nét": "Stroke eraser", "Tẩy từng phần": "Partial eraser", "Tắt khi dùng bút cảm ứng: ngón tay sẽ không vẽ, tránh lòng bàn tay vẽ bậy. Khi tắt: một ngón để lướt trang, hai ngón để phóng to. Bút ở gần màn hình thì ngón tay bị bỏ qua. Hai ngón chạm nhẹ một cái để hoàn tác.": "Turn off when using a stylus: fingers won't draw, so your palm can't make stray marks. When off: one finger scrolls, two fingers zoom. Fingers are ignored while the pen is near the screen. Tap with two fingers to undo.", "Tệp PDF": "PDF file", "Tệp này không phải bản sao lưu của MyNote, hoặc đã bị hỏng.": "This file isn't a MyNote backup, or it is damaged.", "Tệp này không phải hình ảnh.": "This file isn't an image.", "Từ trang": "From page", "Tự động sao lưu khi có thay đổi": "Back up automatically on changes", "Viết bằng ngón tay": "Draw with finger", "Ví dụ: Ghi chú Toán": "e.g. Math notes", "Ví dụ: Học kỳ 1": "e.g. Semester 1", "Vùng đã chọn": "Selection", "Về kệ sách": "Back to bookshelf", "Vị trí thanh công cụ": "Toolbar position", "Vừa khung trang": "Fit page", "Xanh bạc hà": "Mint", "Xanh mực": "Ink blue", "Xem tất cả trang": "All pages", "Xoay thanh công cụ (ngang/dọc)": "Rotate toolbar (horizontal/vertical)", "Xoá": "Delete", "Xoá hết nét trên trang này": "Clear this page", "Xoá sổ": "Delete notebook", "Xoá sổ này": "Delete this notebook", "Xoá sổ “": "Delete notebook “", "Xoá thư mục": "Delete folder", "Xoá thư mục “": "Delete folder “", "Xoá trang": "Delete page", "Xoá trang ": "Delete page ", "Xoá trang này": "Delete this page", "Xoá ô chữ": "Delete text box", "Xuất PDF lên Google Drive": "Export PDF to Google Drive", "Xuất sổ này ra PDF lên Google Drive": "Export this notebook as a PDF to Google Drive", "bản cũ": "older", "không đọc được email": "couldn't read email", "mới": "new", "Ô vuông": "Grid", "Ông đã huỷ, chưa lưu tệp nào.": "Cancelled; no file was saved.", "Ông đã đóng cửa sổ đăng nhập Google, chưa làm gì cả.": "You closed the Google sign-in window; nothing was changed.", "Đang chờ lưu lên Google Drive": "Waiting to save to Google Drive", "Đang có một cửa sổ đăng nhập Google mở rồi.": "A Google sign-in window is already open.", "Đang gói ": "Packing ", "Đang gửi lên Drive…": "Uploading to Drive…", "Đang kiểm tra…": "Checking…", "Đang mở thư mục…": "Opening folder…", "Đang mở “": "Opening “", "Đang sao lưu…": "Backing up…", "Đang tìm các bản sao lưu…": "Looking for backups…", "Đang tìm…": "Searching…", "Đang tạo PDF cho “": "Creating PDF for “", "Đang tạo thư mục “": "Creating folder “", "Đang tải bản sao lưu…": "Downloading backup…", "Đang tải “": "Downloading “", "Đang đồng bộ…": "Syncing…", "Đã chuyển vào “": "Moved to “", "Đã chèn ": "Inserted ", "Đã chèn hình. Kéo hình để dời chỗ, kéo chấm tròn ở góc để đổi cỡ.": "Image inserted. Drag it to move; drag the corner dot to resize.", "Đã lưu lên Google Drive": "Saved to Google Drive", "Đã lưu “": "Saved “", "Đã mở “": "Opened “", "Đã nhân bản trang ": "Duplicated page ", "Đã nhận bút cảm ứng. Giờ bút để viết, ngón tay để lướt trang. Khi bút ở gần màn hình thì ngón tay bị bỏ qua.": "Stylus detected. Now the pen writes and fingers scroll. Fingers are ignored while the pen is near the screen.", "Đã nối ": "Connected ", "Đã sao lưu": "Backed up", "Đã thêm trang ": "Added page ", "Đã tải “": "Downloaded “", "Đã xoá sổ": "Notebook deleted", "Đã xoá thư mục": "Folder deleted", "Đã xoá trang. Bấm Hoàn tác nếu lỡ tay.": "Page deleted. Tap Undo if that was a mistake.", "Đã đưa ra kệ sách": "Moved to the bookshelf", "Đóng": "Close", "Đăng nhập Google không được": "Google sign-in failed", "Đăng nhập lại": "Sign in again", "Được chia sẻ với tôi": "Shared with me", "Để sau": "Later", "Đổi chỗ lưu": "Change location", "Đổi loại giấy trang này": "Change this page's paper", "Đổi màu vùng chọn": "Recolor selection", "Đổi tên và bìa": "Rename and cover", "Đổi tên và bìa sổ": "Rename and change cover", "Đổi tên và màu": "Rename and color", "Đổi ô màu": "Change color slot", "Đổi ô màu số ": "Change color slot ", "Độ dày ": "Size ", "Độ dày nét": "Stroke size", "đến": "to", "Ở đây không có PDF hay thư mục nào.": "No PDFs or folders here.", "” lên Drive lúc ": "” to Drive at ", "” nên tự lưu lên Drive cùng thư mục (": "” so it saves to Drive with that folder (", "” rồi sao lưu mọi sổ trong thư mục này vào đó. Sổ ông bỏ thêm vào sau cũng tự lên Drive luôn.": "” and back up every notebook in this folder there. Notebooks you add later go to Drive too.", "” sẽ lưu vào ": "” will save to ", "” trên Drive": "” on Drive", "” trên Drive…": "” on Drive…", "” từ Google Drive…": "” from Google Drive…", "” vào ": "” to ", "” vào máy.": "” to this device.", "” vào…": "” to…", "” về máy.": "” to this device.", "” về máy. Mở claude.ai, đính kèm tệp này": "” to this device. Open claude.ai, attach this file", "› Tìm “": "› Search “", "✨ Gửi cho Claude tóm tắt": "✨ Send to Claude to summarize", "Hai ngón tay để phóng to, kéo trang.": "Two fingers to zoom and pan.", "Ngôn ngữ: Tiếng Việt": "Language: Vietnamese", "Ngôn ngữ": "Language", "Cài đặt": "Settings", "Vàng": "Yellow", "Kem": "Cream", "Giấy Vàng": "Yellow paper", "Chưa nối": "Not connected"};
 const EN_RX = [
   [/^Trang (\d+)$/, 'Page $1'], [/^Cả sổ \((\d+) trang\)$/, 'Whole notebook ($1 pages)'],
   [/^Đang gói (\d+) trang thành PDF…$/, 'Packing $1 pages into a PDF…'],
@@ -444,7 +491,7 @@ function tr(s, exactOnly) {
 const I18N_ATTRS = ['aria-label', 'placeholder', 'title'];
 function trOne(n) {
   if (n.nodeType === 3) {
-    const p = n.parentElement; if (!p || p.isContentEditable || p.closest('script,style,textarea,.tb')) return;
+    const p = n.parentElement; if (!p || p.isContentEditable || p.closest('script,style,textarea,.tb,[translate=no]')) return;
     const v = tr(n.data, !!p.closest('b,h2,.plate')); if (v !== n.data) n.data = v;
   } else if (n.nodeType === 1) {
     for (const a of I18N_ATTRS) { const v = n.getAttribute(a); if (v && VI_CH.test(v)) { const t = tr(v); if (t !== v) n.setAttribute(a, t); } }
@@ -452,9 +499,9 @@ function trOne(n) {
 }
 function trTree(root) {
   if (root.nodeType === 3) { trOne(root); return; }
-  if (root.nodeType !== 1 || root.matches('script,style,canvas')) return;
+  if (root.nodeType !== 1 || root.matches('script,style,canvas,[translate=no]')) return;
   trOne(root);
-  const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode:n => n.nodeType === 1 && (n.isContentEditable || n.matches('canvas,script,style,.tb')) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode:n => n.nodeType === 1 && (n.isContentEditable || n.matches('canvas,script,style,.tb,[translate=no]')) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
   while (w.nextNode()) trOne(w.currentNode);
 }
 
@@ -817,13 +864,13 @@ function renderShelfByAccount(shelf, loose) {
   if (nc) shelf.append(nc); // new notebooks start here, on this device
   local.forEach(c => shelf.append(c));
 }
-function drawShelfModeToggle(show, grouped) {
+function drawShelfModeToggle(show, mode) {
   let t = $('#shelfMode');
   if (!t) { t = el('div', { class:'seg', id:'shelfMode', role:'group', 'aria-label':'Cách xếp kệ sách' }); $('#shelfLabel').after(t); }
   t.hidden = !show; t.textContent = '';
   if (!show) return;
-  const b = (label, on, v) => el('button', { type:'button', 'aria-pressed':String(on), text:label, onclick:() => { lsSet('mynote.shelfByAccount', v); renderLibrary(); } });
-  t.append(b('Theo Gmail', grouped, true), b('Tất cả', !grouped, false));
+  const b = (label, v) => el('button', { type:'button', 'aria-pressed':String(mode === v), text:label, onclick:() => { lsSet('mynote.shelfMode', v); if (v !== 'cloud') lsSet('mynote.shelfByAccount', v === 'gmail'); renderLibrary(); } });
+  t.append(b('Theo Gmail', 'gmail'), b('Tất cả', 'all'), b('Cloud', 'cloud'));
 }
 async function renderLibrary() {
   await loadNotebooks(); await loadFolders();
@@ -833,10 +880,17 @@ async function renderLibrary() {
   const newCard = el('div', { class:'nb new-card' }, [ el('button', { class:'nb-open', type:'button', onclick:() => openCreate(), 'aria-label':'Tạo sổ mới' }, el('div', { class:'cover' }, [ (() => { const d = el('div', { class:'plus' }); d.innerHTML = ICON_PLUS; return d; })(), el('span', { text: cur ? 'Sổ mới trong thư mục' : 'Tạo sổ mới' }) ])), el('div', { class:'nb-meta' }, el('div', {}, [ el('b', { text:' ' }) ])) ]);
   shelf.append(newCard);
   const list = notebooks.filter(n => (n.folder || null) === (cur ? cur.id : null) || (!cur && n.folder && !folders.some(f => f.id === n.folder)));
-  const grouped = !cur && gacc.list.length > 0 && lsGet('mynote.shelfByAccount', true) !== false;
+  const mode = gacc.list.length > 0 ? shelfMode() : 'all';
+  if (!cur && mode === 'cloud') {
+    shelf.textContent = ''; renderCloud(shelf); drawShelfModeToggle(true, mode);
+    $('#folderBack').hidden = true; $('#newFolderBtn').hidden = false;
+    $('#shelfLabel').textContent = 'Cloud · Google Drive';
+    return;
+  }
+  const grouped = !cur && mode === 'gmail';
   if (grouped) renderShelfByAccount(shelf, list);
   else { if (!cur) for (const f of folders) shelf.append(folderCard(f)); for (const nb of list) shelf.append(nbCard(nb)); }
-  drawShelfModeToggle(!cur && gacc.list.length > 0, grouped);
+  drawShelfModeToggle(!cur && gacc.list.length > 0, grouped ? 'gmail' : 'all');
   $('#folderBack').hidden = !cur; $('#newFolderBtn').hidden = !!cur;
   $('#shelfLabel').textContent = cur ? `${cur.name} · ${list.length} cuốn` : (notebooks.length || folders.length ? `Kệ sách · ${notebooks.length} cuốn` + (folders.length ? `, ${folders.length} thư mục` : '') : 'Kệ sách');
 }
@@ -884,7 +938,7 @@ async function deleteFolder(f) {
 async function moveNotebookTo(nb, folderId) {
   nb.folder = folderId || null; nb.upd = now(); await store.putNotebook(nb); queueCloud('nb-' + nb.id, () => nbToCloud(nb));
   if (ed.nb && ed.nb.id === nb.id) ed.nb.folder = nb.folder;
-  renderLibrary();
+  renderLibrary(); runAutoBackups();
   const f = folders.find(x => x.id === folderId); toast(f ? 'Đã chuyển vào “' + f.name + '”' : 'Đã đưa ra kệ sách');
 }
 function moveToFolderSheet(nb) {
@@ -1018,6 +1072,7 @@ async function createNotebook(title, cover, paper, pc) {
   nb.pageIds.push(pg.id);
   await store.putPage(pg); await store.putNotebook(nb);
   queueCloud('pg-' + pg.id, () => pageToCloud(pg)); queueCloud('nb-' + nb.id, () => nbToCloud(nb));
+  if (typeof cloudAdopt === 'function' && cloudHere()) await cloudAdopt(nb);
   return nb;
 }
 
@@ -2549,14 +2604,14 @@ async function addAccount() {
   gacc.tokens.set(email, t); saveTokens(); gacc.needLogin.delete(email);
   const a = { email, name:p.name || email, pic:/^https:\/\//.test(p.picture || '') ? p.picture : '' };
   const i = gacc.list.findIndex(x => x.email === email); if (i >= 0) gacc.list[i] = a; else gacc.list.push(a);
-  saveAccounts(); updateDriveChip();
+  saveAccounts(); updateDriveChip(); renderLibrary();
   return a;
 }
 function removeAccount(email) {
   const t = gacc.tokens.get(email);
   if (t && !isApk() && window.google && google.accounts && google.accounts.oauth2) { try { google.accounts.oauth2.revoke(t.token, () => {}); } catch {} }
   gacc.tokens.delete(email); saveTokens(); gacc.needLogin.delete(email);
-  gacc.list = gacc.list.filter(a => a.email !== email); saveAccounts(); updateDriveChip();
+  gacc.list = gacc.list.filter(a => a.email !== email); saveAccounts(); updateDriveChip(); if (cloudNav.email === email) cloudNav.email = null; renderLibrary();
 }
 async function getToken(email, interactive) {
   if (!hasAccount(email)) throw { code:'no_account', email };
@@ -2581,7 +2636,7 @@ async function gfetch(email, url, opts = {}, interactive) {
     return r;
   }
 }
-const FILE_FIELDS = 'id,name,mimeType,modifiedTime,createdTime,size,properties';
+const FILE_FIELDS = 'id,name,mimeType,modifiedTime,createdTime,size,properties,parents';
 async function gList(email, q, extra = {}, interactive, cap = 1000) {
   const out = []; let pageToken = '';
   do {
@@ -2803,6 +2858,8 @@ function openFolderPicker(initial, onPick) {
 // After creating, MyNote opens the folder browser for that account so the place is chosen right away.
 function driveAccountField(label) {
   if (!driveReady()) return null;
+  const ch = cloudHere();
+  if (ch) return { field:el('p', { class:'drive-status', text:'Sẽ lưu vào ' + cloudPath().join(' › ') + ' (' + cloudNav.email + ') trên Drive.' }), value:() => null };
   const inDriveFolder = lib.folder && folders.some(f => f.id === lib.folder && f.drive && f.drive.id);
   if (inDriveFolder) { const f = folders.find(x => x.id === lib.folder); return { field:el('p', { class:'drive-status', text:'Sổ này nằm trong thư mục “' + f.name + '” nên tự lưu lên Drive cùng thư mục (' + f.drive.email + ').' }), value:() => null }; }
   const sel = el('select', { class:'input', id:'newDriveAcc' });
@@ -2870,7 +2927,15 @@ async function syncFolderDrive(interactive) {
   for (const nb of (await store.allNotebooks()).filter(n => !n.deleted)) {
     const fd = nb.folder ? byId.get(nb.folder) : null;
     const via = nb.drive && nb.drive.viaFolder;
-    if (fd && (!nb.drive || (via && (via !== fd.id || nb.drive.folder !== fd.drive.id || nb.drive.email !== fd.drive.email)))) await setNbDrive(nb, folderLink(fd));
+    if (fd && (!nb.drive || (via && (via !== fd.id || nb.drive.folder !== fd.drive.id || nb.drive.email !== fd.drive.email)))) {
+      const st = dstate(nb.id), old = nb.drive;
+      if (old && st.pdfId && old.email === fd.drive.email && hasAccount(old.email) && old.folder !== fd.drive.id) {
+        try { await gMove(old.email, st.pdfId, fd.drive.id, old.folder); await relinkNb(nb, folderLink(fd), st.pdfId); continue; }
+        catch (e) { if (e && e.code === 'need_login') { gacc.needLogin.add(old.email); continue; } if (!(e && e.status === 404)) { console.warn('move on Drive', e); continue; } }
+      }
+      if (old && st.pdfId && old.email !== fd.drive.email && hasAccount(old.email)) gTrash(old.email, st.pdfId).catch(() => {});
+      await setNbDrive(nb, folderLink(fd));
+    }
     else if (via && !fd) await setNbDrive(nb, null);
   }
   // keep the Drive folder's name in step with the bookshelf folder's name
@@ -2942,6 +3007,519 @@ function openFolderDriveSheet(folder) {
       el('button', { class:'menu-item', type:'button', text:'Đổi chỗ lưu', onclick:() => { close(); chooseFolderLocation(folder, () => openFolderDriveSheet(folder)); } }),
       el('button', { class:'menu-item danger', type:'button', text:'Thôi lưu thư mục này lên Drive', onclick:async () => { close(); await setFolderDrive(folder, null); await syncFolderDrive(); toast('Thư mục này chỉ còn lưu trên máy. Những gì đã có trên Drive vẫn còn nguyên.'); if (!ed.nb) renderLibrary(); } }),
     ]), status, el('div', { class:'sheet-actions' }, [ el('button', { class:'btn btn-ghost', type:'button', text:'Đóng', onclick:close }), nowBtn ]));
+  });
+}
+/* ---------------- Cloud tab: each Google Drive, live, as the file system ----------------
+   The shelf's third view. It lists the real folders and PDFs of one account's Drive, and every action acts on Drive:
+   new folder, rename, move, delete, and new notebooks / opened PDFs land in the folder being viewed. Tapping a PDF opens it
+   for writing; saving writes back to that same file. Nothing here changes the other two shelf views. */
+const cloudNav = { email:null, stack:[], seq:0, cache:new Map() };
+const shelfMode = () => { const m = lsGet('mynote.shelfMode', null); if (m === 'cloud' || m === 'gmail' || m === 'all') return m; return lsGet('mynote.shelfByAccount', true) !== false ? 'gmail' : 'all'; };
+const cloudCur = () => cloudNav.stack[cloudNav.stack.length - 1] || null;
+const cloudActive = () => !lib.folder && gacc.list.length > 0 && shelfMode() === 'cloud' && !!cloudNav.email && hasAccount(cloudNav.email);
+const cloudHere = () => { const c = cloudCur(); return cloudActive() && c && !c.virtual ? c : null; };
+const cloudPath = () => cloudNav.stack.map(f => f.name);
+const ICON_CLOUD = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 18.5h10.5a4 4 0 00.6-7.95A6 6 0 006.4 9.2 4.7 4.7 0 007 18.5z"/></svg>';
+const ICON_REFRESH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
+function cloudGo(email, stack) { cloudNav.email = email; cloudNav.stack = stack; renderLibrary(); $('#libView').scrollTop = 0; }
+function cloudBack() {
+  if (!(shelfMode() === 'cloud' && !lib.folder && cloudNav.email && gacc.list.length)) return false;
+  if (cloudNav.stack.length) cloudNav.stack.pop(); else cloudNav.email = null;
+  renderLibrary(); return true;
+}
+const localNbForFile = f => notebooks.find(n => (f.properties && f.properties.mynoteNb === n.id) || dstate(n.id).pdfId === f.id) || null;
+// point a local notebook at an existing Drive file without re-uploading it
+async function relinkNb(nb, drive, fileId) {
+  const fresh = (await store.allNotebooks()).find(n => n.id === nb.id) || nb;
+  for (const o of new Set([nb, fresh, ed.nb && ed.nb.id === nb.id ? ed.nb : null])) if (o) o.drive = drive;
+  await store.putNotebook(ed.nb && ed.nb.id === nb.id ? ed.nb : fresh);
+  const st = dstate(nb.id); if (fileId) { st.pdfId = fileId; st.fmt = 'pdf3'; st.lastBackup = Math.max(st.lastBackup || 0, fresh.upd || 0); } st.err = ''; saveDstate();
+}
+// a notebook that sits in a bookshelf folder synced to this Drive folder keeps following that folder
+function driveLinkFor(email, folderId, path) {
+  const lf = folders.find(f => f.drive && f.drive.id === folderId && f.drive.email === email);
+  return lf ? { link:folderLink(lf), localFolder:lf.id } : { link:{ email, folder:folderId, path, auto:true }, localFolder:null };
+}
+async function setNbLocalFolder(nb, fid) {
+  const fresh = (await store.allNotebooks()).find(n => n.id === nb.id) || nb;
+  for (const o of new Set([nb, fresh, ed.nb && ed.nb.id === nb.id ? ed.nb : null])) if (o) o.folder = fid;
+  await store.putNotebook(ed.nb && ed.nb.id === nb.id ? ed.nb : fresh);
+}
+async function gParents(email, id) { return ((await (await gfetch(email, GAPI + '/files/' + encodeURIComponent(id) + '?supportsAllDrives=true&fields=parents', {}, true)).json()).parents) || []; }
+async function gMove(email, id, to, from) {
+  const old = from ? [from] : await gParents(email, id);
+  await gfetch(email, GAPI + '/files/' + encodeURIComponent(id) + '?supportsAllDrives=true&fields=id&addParents=' + encodeURIComponent(to) + (old.length ? '&removeParents=' + encodeURIComponent(old.join(',')) : ''), { method:'PATCH', headers:{ 'Content-Type':'application/json; charset=UTF-8' }, body:'{}' }, true);
+}
+async function gRename(email, id, name) {
+  await gfetch(email, GAPI + '/files/' + encodeURIComponent(id) + '?supportsAllDrives=true&fields=id', { method:'PATCH', headers:{ 'Content-Type':'application/json; charset=UTF-8' }, body:JSON.stringify({ name }) }, true);
+}
+// a new notebook (or an opened PDF) made while standing in a Drive folder in the Cloud tab is saved there right away
+async function cloudAdopt(nb) {
+  const c = cloudHere(); if (!c) return;
+  const { link, localFolder } = driveLinkFor(cloudNav.email, c.id, cloudPath());
+  if (localFolder) await setNbLocalFolder(nb, localFolder);
+  await setNbDrive(nb, link);
+  const fresh = (await store.allNotebooks()).find(n => n.id === nb.id) || nb;
+  backupNotebook(fresh, true).then(() => cloudNav.cache.clear()).catch(e => toast(gErrText(e)));
+}
+async function openCloudFile(f, parentId) {
+  const email = cloudNav.email, path = cloudPath();
+  const parent = parentId || (f.parents && f.parents[0]) || null;
+  let nb = localNbForFile(f);
+  try {
+    if (nb) {
+      if (parent && (!nb.drive || nb.drive.email !== email || nb.drive.folder !== parent)) { const { link, localFolder } = driveLinkFor(email, parent, path); await relinkNb(nb, link, f.id); if (localFolder) await setNbLocalFolder(nb, localFolder); }
+      else if (dstate(nb.id).pdfId !== f.id) await relinkNb(nb, nb.drive, f.id);
+      await openNotebook(nb.id); return;
+    }
+    toast('Đang tải “' + f.name + '” từ Google Drive…');
+    const bytes = await (await gfetch(email, GAPI + '/files/' + encodeURIComponent(f.id) + '?alt=media&supportsAllDrives=true', {}, true)).arrayBuffer();
+    // a PDF that MyNote saved carries the notebook inside it: bring that back so the writing stays editable
+    let data = null;
+    try { const doc = await openPdfJs(bytes); try { const att = await doc.getAttachments(); const a = att && Object.values(att).find(x => x && x.filename === BACKUP_ATTACH); if (a) data = JSON.parse(new TextDecoder().decode(a.content)); } finally { try { doc.destroy(); } catch {} } } catch {}
+    if (data && data.notebooks && data.notebooks[0]) {
+      await applyBackup(data); await loadNotebooks();
+      nb = notebooks.find(n => n.id === data.notebooks[0].id);
+    } else nb = await importPdf(bytes, f.name, null, true);
+    if (!nb) return;
+    if (parent) { const { link, localFolder } = driveLinkFor(email, parent, path); await relinkNb(nb, link, f.id); if (localFolder) await setNbLocalFolder(nb, localFolder); }
+    if (!ed.nb || ed.nb.id !== nb.id) await openNotebook(nb.id);
+  } catch (e) { console.warn(e); toast(e && e.code ? gErrText(e) : pdfOpenErr(e)); }
+}
+function cloudNameSheet(title, value, okLabel, onOk) {
+  openSheet((s, close) => {
+    const input = el('input', { class:'input', id:'cloudName', type:'text', maxlength:'100', value:value || '', autocomplete:'off' });
+    const go = async () => { const v = input.value.trim(); if (!v) return; close(); await onOk(v); };
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    s.append(el('h2', { text:title }), el('div', { class:'field' }, [ el('label', { for:'cloudName', text:'Tên' }), input ]),
+      el('div', { class:'sheet-actions' }, [ el('button', { class:'btn btn-ghost', type:'button', text:'Huỷ', onclick:close }), el('button', { class:'btn btn-primary', type:'button', text:okLabel, onclick:go }) ]));
+    setTimeout(() => input.focus(), 60);
+  });
+}
+function cloudNewFolder() {
+  const c = cloudHere(); if (!c) return;
+  cloudNameSheet('Thư mục mới trên Drive', '', 'Tạo', async name => {
+    try { await gCreateFolder(cloudNav.email, c.id, name, true); cloudNav.cache.clear(); renderLibrary(); toast('Đã tạo thư mục “' + name + '” trên Drive.'); }
+    catch (e) { toast(gErrText(e)); }
+  });
+}
+function cloudItemMenu(f, parentId, inViewer) {
+  const email = cloudNav.email, isFolder = f.mimeType === FOLDER_MIME, isPdf = !isFolder && fileKind(f) === 'pdf', nb = isPdf ? localNbForFile(f) : null;
+  const done = (msg, gone) => { if (inViewer && gone) closeViewer(); cloudNav.cache.clear(); renderLibrary(); if (msg) toast(msg); };
+  openSheet((s, close) => {
+    s.append(el('h2', { text:f.name }));
+    const items = [];
+    if (isPdf) items.push(el('button', { class:'menu-item', type:'button', text:'Mở để viết', onclick:() => { close(); openCloudFile(f, parentId); } }));
+    else if (!isFolder && !inViewer) items.push(el('button', { class:'menu-item', type:'button', text:'Xem', onclick:() => { close(); openViewer(f, parentId); } }));
+    items.push(el('button', { class:'menu-item', type:'button', text:'Đổi tên', onclick:() => { close(); cloudNameSheet('Đổi tên', isPdf ? f.name.replace(/\.pdf$/i, '') : f.name, 'Lưu', async name => {
+      try {
+        const full = isPdf ? name.replace(/\.pdf$/i, '') + '.pdf' : name;
+        await gRename(email, f.id, full);
+        if (isFolder) { for (const lf of folders.filter(x => x.drive && x.drive.id === f.id)) { lf.name = name; lf.drive.name = name; lf.upd = now(); await store.putFolder(lf); } }
+        else if (nb) { const fresh = (await store.allNotebooks()).find(n => n.id === nb.id) || nb; fresh.title = name.replace(/\.pdf$/i, '').slice(0, 60); await store.putNotebook(fresh); queueCloud('nb-' + fresh.id, () => nbToCloud(fresh)); }
+        if (inViewer && viewer.el) { f.name = full; const h = viewer.el.querySelector('.fv-title'); if (h) h.textContent = full; }
+        done('Đã đổi tên trên Drive.');
+      } catch (e) { toast(gErrText(e)); }
+    }); } }));
+    items.push(el('button', { class:'menu-item', type:'button', text:'Chuyển tới thư mục khác…', onclick:() => { close(); openFolderPicker({ email }, async loc => {
+      if (loc.email !== email) { toast('Chỉ chuyển được trong cùng một Gmail. Mỗi Drive giữ riêng nha.'); return; }
+      if (loc.folder === f.id) return;
+      try {
+        await gMove(email, f.id, loc.folder, parentId && parentId !== 'shared' ? parentId : null);
+        if (isFolder) { for (const lf of folders.filter(x => x.drive && x.drive.id === f.id)) { lf.drive.parent = loc.folder; lf.drive.parentPath = loc.path; await store.putFolder(lf); } }
+        else if (nb) { const { link, localFolder } = driveLinkFor(email, loc.folder, loc.path); await relinkNb(nb, link, f.id); await setNbLocalFolder(nb, localFolder); }
+        done('Đã chuyển “' + f.name + '” tới ' + locText(loc) + '.', true);
+      } catch (e) { toast(gErrText(e)); }
+    }); } }));
+    items.push(el('button', { class:'menu-item danger', type:'button', text:'Xoá khỏi Drive', onclick:() => { close(); confirmSheet('Xoá “' + f.name + '” khỏi Drive?', isFolder ? 'Thư mục và mọi thứ bên trong sẽ vào thùng rác của Drive (lấy lại được trong 30 ngày).' : 'Tệp sẽ vào thùng rác của Drive (lấy lại được trong 30 ngày).' + (nb ? ' Sổ trên máy vẫn còn, chỉ thôi lưu lên Drive.' : ''), 'Xoá', async () => {
+      try {
+        await gTrash(email, f.id);
+        if (isFolder) { for (const lf of folders.filter(x => x.drive && x.drive.id === f.id)) await setFolderDrive(lf, null); }
+        else if (nb) await setNbDrive(nb, null);
+        done('Đã bỏ vào thùng rác của Drive.', true);
+      } catch (e) { toast(gErrText(e)); }
+    }); } }));
+    s.append(el('div', { class:'menu-list' }, items));
+  });
+}
+function cloudFolderCard(name, onclick, menu, icon) {
+  const fc = el('div', { class:'fcover cloud' }, [ el('div', { class:'ftab' }), el('div', { class:'fback' }) ]);
+  const front = el('div', { class:'ffront' }, [ el('b', { text:name }) ]);
+  if (icon) { const i = el('span', { class:'cloud-ic' }); i.innerHTML = icon; front.prepend(i); }
+  fc.append(front);
+  const kids = [ el('button', { class:'nb-open', type:'button', onclick, 'aria-label':'Mở thư mục ' + name }, fc) ];
+  const meta = [ el('div', {}, [ el('b', { text:name }), el('span', { text:'Thư mục trên Drive' }) ]) ];
+  if (menu) { const more = el('button', { class:'icon-btn sm', type:'button', 'aria-label':'Tuỳ chọn thư mục ' + name, onclick:menu }); more.innerHTML = ICON_MORE; meta.push(more); }
+  kids.push(el('div', { class:'nb-meta' }, meta));
+  return el('div', { class:'nb' }, kids);
+}
+function cloudFileCard(f, parentId) {
+  const kind = fileKind(f);
+  if (kind !== 'pdf') {
+    const c = el('div', { class:'cover pdf-sheet any', style:'color:' + KIND_COLOR[kind] + ';--fb:' + KIND_COLOR[kind] }, [ el('div', { class:'pdf-ic' }), el('div', { class:'fbadge', text:fileBadge(f) }), el('div', { class:'pdf-t', text:f.name }) ]); c.firstChild.innerHTML = ICON_PDF;
+    const mo = el('button', { class:'icon-btn sm', type:'button', 'aria-label':'Tuỳ chọn ' + f.name, onclick:() => cloudItemMenu(f, parentId) }); mo.innerHTML = ICON_MORE;
+    return el('div', { class:'nb' }, [
+      el('button', { class:'nb-open', type:'button', onclick:() => openViewer(f, parentId), 'aria-label':'Xem ' + f.name }, c),
+      el('div', { class:'nb-meta' }, [ el('div', {}, [ el('b', { text:f.name }), el('span', { text:[KIND_LABEL[kind], fmtSize(f.size), f.modifiedTime ? fmtDate(Date.parse(f.modifiedTime)) : ''].filter(Boolean).join(' · ') }) ]), mo ]),
+    ]);
+  }
+  const nb = localNbForFile(f);
+  const title = f.name.replace(/\.pdf$/i, '');
+  const cover = nb ? el('div', { class:'cover', style:coverStyle(nb.cover) }, [ el('div', { class:'elastic' }), el('div', { class:'plate', text:title }), driveBadge(nbDriveState(nb)) ])
+    : (() => { const c = el('div', { class:'cover pdf-sheet' }, [ el('div', { class:'pdf-ic' }), el('div', { class:'pdf-t', text:title }) ]); c.firstChild.innerHTML = ICON_PDF; return c; })();
+  const more = el('button', { class:'icon-btn sm', type:'button', 'aria-label':'Tuỳ chọn ' + f.name, onclick:() => cloudItemMenu(f, parentId) }); more.innerHTML = ICON_MORE;
+  const when = f.modifiedTime ? fmtDate(Date.parse(f.modifiedTime)) : '';
+  return el('div', { class:'nb' }, [
+    el('button', { class:'nb-open', type:'button', onclick:() => openCloudFile(f, parentId), 'aria-label':'Mở ' + f.name }, cover),
+    el('div', { class:'nb-meta' }, [ el('div', {}, [ el('b', { text:title }), el('span', { text:[nb ? 'Sổ MyNote' : 'PDF', when].filter(Boolean).join(' · ') }) ]), more ]),
+  ]);
+}
+function renderCloud(shelf) {
+  const my = ++cloudNav.seq;
+  if (cloudNav.email && !hasAccount(cloudNav.email)) { cloudNav.email = null; cloudNav.stack = []; }
+  const bar = el('div', { class:'cloud-bar' });
+  const crumb = (text, onclick) => el('button', { type:'button', text, onclick });
+  bar.append(crumb('Cloud', () => cloudGo(null, [])));
+  if (cloudNav.email) {
+    bar.append(el('span', { text:'›' }), crumb(cloudNav.email, () => cloudGo(cloudNav.email, [])));
+    cloudNav.stack.forEach((f, i) => bar.append(el('span', { text:'›' }), crumb(f.name, () => cloudGo(cloudNav.email, cloudNav.stack.slice(0, i + 1)))));
+    const rf = el('button', { class:'icon-btn sm cloud-refresh', type:'button', 'aria-label':'Làm mới', onclick:() => { cloudNav.cache.clear(); renderLibrary(); } }); rf.innerHTML = ICON_REFRESH; bar.append(rf);
+  }
+  shelf.append(bar);
+  if (!cloudNav.email) {
+    shelf.append(el('p', { class:'shelf-empty', text:'Chọn một Gmail để mở Drive của nó. Ở đây ông tạo thư mục, chuyển, đổi tên, thêm sổ hay mở PDF là làm thẳng trên Google Drive.' }));
+    for (const a of gacc.list) {
+      const av = a.pic ? el('img', { class:'shelf-av', src:a.pic, alt:'', referrerpolicy:'no-referrer' }) : el('span', { class:'shelf-av', text:(a.name || a.email).slice(0, 1).toUpperCase() });
+      shelf.append(el('button', { class:'cloud-acc', type:'button', onclick:() => cloudGo(a.email, []) }, [ av, el('div', { class:'shelf-sec-t' }, [ el('b', { text:a.name && a.name !== a.email ? a.name : a.email.split('@')[0] }), el('span', { text:a.email }) ]), (() => { const i = el('span', { class:'cloud-go' }); i.innerHTML = ICON_NEXT; return i; })() ]));
+    }
+    return;
+  }
+  const email = cloudNav.email, c = cloudCur();
+  if (!c) {
+    shelf.append(cloudFolderCard('Drive của tôi', () => cloudGo(email, [{ id:'root', name:'Drive của tôi' }]), null, ICON_DRIVE));
+    shelf.append(cloudFolderCard('Được chia sẻ với tôi', () => cloudGo(email, [{ id:'shared', name:'Được chia sẻ với tôi', virtual:true }]), null, ICON_FOLDER));
+    gSharedDrives(email, false).then(ds => { if (my !== cloudNav.seq) return; for (const d of ds) shelf.append(cloudFolderCard(d.name, () => cloudGo(email, [{ id:d.id, name:d.name }]), null, ICON_DRIVE)); }).catch(() => {});
+    return;
+  }
+  const key = email + '|' + c.id;
+  const status = el('p', { class:'shelf-empty', text:'Đang tải từ Google Drive…' });
+  const draw = files => {
+    if (my !== cloudNav.seq) return;
+    status.remove(); shelf.querySelectorAll('.cloud-item').forEach(n => n.remove());
+    const fs = files.filter(f => f.mimeType === FOLDER_MIME), ps = files.filter(f => f.mimeType !== FOLDER_MIME && f.mimeType !== 'application/vnd.google-apps.shortcut');
+    for (const f of fs) { const card = cloudFolderCard(f.name, () => cloudGo(email, [...cloudNav.stack, { id:f.id, name:f.name }]), () => cloudItemMenu(f, c.id)); card.classList.add('cloud-item'); shelf.append(card); }
+    for (const f of ps) { const card = cloudFileCard(f, c.virtual ? null : c.id); card.classList.add('cloud-item'); shelf.append(card); }
+    if (!files.length) { const p = el('p', { class:'shelf-empty cloud-item', text:c.virtual ? 'Không có gì được chia sẻ với Gmail này.' : 'Thư mục này đang trống. Bấm “Sổ mới”, “Mở PDF” hoặc “Thư mục mới” ở trên, nó sẽ được tạo ngay trong thư mục này trên Drive.' }); shelf.append(p); }
+  };
+  const cached = cloudNav.cache.get(key);
+  if (cached) draw(cached); else shelf.append(status);
+  const q = c.id === 'shared' ? `sharedWithMe = true and trashed = false` : `'${dq(c.id)}' in parents and trashed = false`;
+  gList(email, q, { orderBy:'folder,name' }, true, 1000).then(files => { cloudNav.cache.set(key, files); draw(files); })
+    .catch(e => { if (my !== cloudNav.seq) return; status.textContent = gErrText(e); status.classList.add('err'); if (!status.isConnected) shelf.append(status); });
+}
+// the toolbar's "Thư mục mới" acts on Drive while the Cloud tab is open on a Drive folder
+{ const btn = $('#newFolderBtn'), orig = btn.onclick; btn.onclick = e => { if (cloudHere()) cloudNewFolder(); else if (orig) orig.call(btn, e); }; }
+/* ---------------- File viewer: read any Drive file inside MyNote ----------------
+   Images, video, audio, text, Word (.docx), Excel (.xlsx/.csv), PowerPoint (.pptx) and Google Docs/Sheets/Slides.
+   Privacy: the file comes straight from Google over HTTPS into memory on this device and is drawn here with libraries
+   that ship inside the app (lib/). Nothing is sent anywhere else, nothing is cached or stored, and the memory is freed when
+   the viewer closes. Content from a file is never inserted as HTML: Word text is rebuilt tag by tag from a short safe list,
+   so a file can't run scripts or load anything from the internet. */
+const GOOGLE_EXPORT = { 'application/vnd.google-apps.document':'Google Tài liệu', 'application/vnd.google-apps.spreadsheet':'Google Trang tính', 'application/vnd.google-apps.presentation':'Google Trang trình bày', 'application/vnd.google-apps.drawing':'Google Bản vẽ' };
+const TEXT_EXT = 'txt md markdown json log csv tsv xml yaml yml ini cfg conf toml sql py js mjs ts jsx tsx java c h cpp hpp cs go rs rb php sh bat ps1 css html htm tex r m swift kt dart lua pl srt vtt'.split(' ');
+function fileKind(f) {
+  const m = (f.mimeType || '').toLowerCase(), ext = ((f.name || '').match(/\.([a-z0-9]+)$/i) || [])[1];
+  const e = (ext || '').toLowerCase();
+  if (m === 'application/pdf' || e === 'pdf') return 'pdf';
+  if (GOOGLE_EXPORT[m]) return 'gexport';
+  if (m.startsWith('application/vnd.google-apps.')) return 'gother';
+  if (e === 'docx' || m === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') return 'docx';
+  if (['xlsx', 'xlsm'].includes(e) || m === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') return 'xlsx';
+  if (e === 'pptx' || m === 'application/vnd.openxmlformats-officedocument.presentationml.presentation') return 'pptx';
+  if (['doc', 'xls', 'ppt', 'rtf', 'odt', 'ods', 'odp'].includes(e)) return 'old';
+  if (['csv', 'tsv'].includes(e) || m === 'text/csv' || m === 'text/tab-separated-values') return 'csv';
+  if (m.startsWith('image/') || ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif', 'heic', 'heif', 'svg', 'ico'].includes(e)) return 'image';
+  if (m.startsWith('video/') || ['mp4', 'webm', 'mov', 'm4v', 'mkv', '3gp'].includes(e)) return 'video';
+  if (m.startsWith('audio/') || ['mp3', 'm4a', 'aac', 'wav', 'ogg', 'oga', 'opus', 'flac', 'amr'].includes(e)) return 'audio';
+  if (m.startsWith('text/') || /json|xml|javascript|x-sh|x-python|yaml|x-tex|sql/.test(m) || TEXT_EXT.includes(e)) return 'text';
+  return 'other';
+}
+const KIND_LABEL = { pdf:'PDF', gexport:'Google', docx:'Word', xlsx:'Excel', pptx:'PowerPoint', csv:'Bảng tính', image:'Hình ảnh', video:'Video', audio:'Âm thanh', text:'Văn bản', old:'Office cũ', gother:'Google', other:'Tệp' };
+const KIND_COLOR = { pdf:'#C93A3A', gexport:'#1A73E8', docx:'#2B579A', xlsx:'#217346', pptx:'#C43E1C', csv:'#217346', image:'#8E44AD', video:'#D35400', audio:'#16A085', text:'#5D6470', old:'#5D6470', gother:'#1A73E8', other:'#5D6470' };
+function fileBadge(f) {
+  const k = fileKind(f), e = ((f.name || '').match(/\.([a-z0-9]{1,5})$/i) || [])[1];
+  return (e ? e.toUpperCase() : KIND_LABEL[k]);
+}
+const fmtSize = n => { n = +n || 0; if (!n) return ''; const u = ['B', 'KB', 'MB', 'GB']; let i = 0; while (n >= 1024 && i < 3) { n /= 1024; i++; } return (i ? n.toFixed(n < 10 ? 1 : 0) : n) + ' ' + u[i]; };
+
+const viewer = { el:null, urls:[], seq:0, abort:null };
+function closeViewer() {
+  if (!viewer.el) return false;
+  viewer.seq++; if (viewer.abort) { try { viewer.abort.abort(); } catch {} viewer.abort = null; }
+  viewer.el.querySelectorAll('video,audio').forEach(v => { try { v.pause(); v.removeAttribute('src'); v.load(); } catch {} });
+  viewer.el.remove(); viewer.el = null;
+  for (const u of viewer.urls) URL.revokeObjectURL(u); viewer.urls = [];
+  return true;
+}
+const viewerUrl = blob => { const u = URL.createObjectURL(blob); viewer.urls.push(u); return u; };
+// download one Drive file into memory, showing progress
+async function gDownloadBytes(email, f, onProg, exportMime) {
+  const url = GAPI + '/files/' + encodeURIComponent(f.id) + (exportMime ? '/export?mimeType=' + encodeURIComponent(exportMime) : '?alt=media&supportsAllDrives=true');
+  const ac = new AbortController(); viewer.abort = ac;
+  const res = await gfetch(email, url, { signal:ac.signal }, true);
+  const total = +f.size || +res.headers.get('content-length') || 0;
+  if (!res.body || !res.body.getReader) return new Uint8Array(await res.arrayBuffer());
+  const rd = res.body.getReader(), parts = []; let got = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onProg && onProg(got, total); }
+  const out = new Uint8Array(got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+const MEDIA_WARN = 300 * 1024 * 1024, DOC_MAX = 80 * 1024 * 1024;
+
+function openViewer(f, parentId) {
+  closeViewer();
+  const my = ++viewer.seq, email = cloudNav.email, kind = fileKind(f);
+  const back = el('button', { class:'icon-btn', type:'button', 'aria-label':'Đóng', onclick:closeViewer }); back.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>';
+  const more = el('button', { class:'icon-btn', type:'button', 'aria-label':'Tuỳ chọn ' + f.name, onclick:() => cloudItemMenu(f, parentId, true) }); more.innerHTML = ICON_MORE;
+  const body = el('div', { class:'fv-body' });
+  const status = el('div', { class:'fv-status', role:'status', 'aria-live':'polite' });
+  const ov = el('div', { class:'ov fviewer', role:'dialog', 'aria-label':f.name }, [ el('div', { class:'ov-head' }, [ back, el('h2', { class:'fv-title', translate:'no', text:f.name }), el('span', { class:'chip', text:fileBadge(f) }), more ]), status, body ]);
+  document.body.append(ov); viewer.el = ov;
+  const alive = () => my === viewer.seq;
+  const say = (t, err) => { status.textContent = t || ''; status.hidden = !t; status.classList.toggle('err', !!err); };
+  const prog = (got, total) => { if (alive()) say('Đang tải từ Google Drive… ' + (total ? Math.min(99, Math.floor(got * 100 / total)) + '%' : fmtSize(got))); };
+  const run = async () => {
+    try {
+      if (kind === 'pdf') { closeViewer(); openCloudFile(f, parentId); return; }
+      if (kind === 'old' || kind === 'gother' || kind === 'other') { say(''); body.append(viewerUnsupported(f, kind)); return; }
+      const size = +f.size || 0;
+      if (['docx', 'xlsx', 'pptx', 'csv', 'text'].includes(kind) && size > DOC_MAX) { say('Tệp này lớn quá (' + fmtSize(size) + ') để mở trong app.', true); return; }
+      if ((kind === 'video' || kind === 'audio') && size > MEDIA_WARN) await new Promise(res => { const box = el('div', { class:'fv-empty' }, [ el('b', { text:'Tệp này nặng ' + fmtSize(size) }), el('p', { text:'Video được tải hết về bộ nhớ máy rồi mới phát, nên tốn dung lượng mạng và có thể chậm.' }), el('button', { class:'btn btn-primary', type:'button', text:'Vẫn mở', onclick:() => { box.remove(); res(); } }) ]); body.append(box); });
+      if (!alive()) return;
+      say('Đang tải từ Google Drive…');
+      const bytes = await gDownloadBytes(email, f, prog, kind === 'gexport' ? 'application/pdf' : null);
+      if (!alive()) return;
+      say('');
+      if (kind === 'image') return viewImage(body, bytes, f, say);
+      if (kind === 'video' || kind === 'audio') return viewMedia(body, bytes, f, kind, say);
+      if (kind === 'text') return viewText(body, bytes);
+      if (kind === 'csv') return viewCsv(body, bytes, f);
+      if (kind === 'gexport') return viewPdfPages(body, bytes, alive);
+      if (kind === 'docx') return await viewDocx(body, bytes, say, alive);
+      if (kind === 'xlsx') return await viewXlsx(body, bytes, say, alive);
+      if (kind === 'pptx') return await viewPptx(body, bytes, say, alive);
+    } catch (e) {
+      if (!alive() || (e && e.name === 'AbortError')) return;
+      console.warn(e); say(e && e.code ? gErrText(e) : 'Không mở được tệp này. Có thể nó bị hỏng hoặc là định dạng app chưa đọc được.', true);
+    }
+  };
+  run();
+}
+function viewerUnsupported(f, kind) {
+  const msg = kind === 'old' ? 'Đây là định dạng Office đời cũ (.doc, .xls, .ppt…), app chưa đọc được. Mở bằng Word/Excel/PowerPoint rồi lưu lại thành .docx, .xlsx hoặc .pptx là đọc được trong MyNote.'
+    : kind === 'gother' ? 'Loại tệp Google này (biểu mẫu, bản đồ…) chỉ mở được trong app của Google.'
+    : 'MyNote chưa đọc được loại tệp này.';
+  return el('div', { class:'fv-empty' }, [ el('b', { text:f.name }), el('span', { text:[fileBadge(f), fmtSize(f.size)].filter(Boolean).join(' · ') }), el('p', { text:msg }) ]);
+}
+const IMG_MIME = { png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', gif:'image/gif', webp:'image/webp', bmp:'image/bmp', avif:'image/avif', svg:'image/svg+xml', ico:'image/x-icon', heic:'image/heic', heif:'image/heif' };
+function viewImage(body, bytes, f, say) {
+  const e = ((f.name || '').match(/\.([a-z0-9]+)$/i) || [])[1];
+  const type = (f.mimeType && f.mimeType.startsWith('image/')) ? f.mimeType : IMG_MIME[(e || '').toLowerCase()] || 'image/*';
+  const img = el('img', { class:'fv-img', alt:f.name, src:viewerUrl(new Blob([bytes], { type })) });
+  img.addEventListener('error', () => say(/hei[cf]/i.test(type) ? 'Máy này chưa đọc được ảnh HEIC. Trên điện thoại, chỉnh Camera chụp ở định dạng JPG (“Tương thích nhất”) là xem được.' : 'Không hiện được hình này.', true));
+  const wrap = el('div', { class:'fv-imgwrap' }, img);
+  img.addEventListener('click', () => wrap.classList.toggle('full'));
+  body.append(wrap, el('p', { class:'fv-hint', text:'Chạm vào hình để xem cỡ thật, kéo để xem các góc.' }));
+}
+function viewMedia(body, bytes, f, kind, say) {
+  const m = el(kind, { class:'fv-' + kind, controls:'', playsinline:'', preload:'metadata', src:viewerUrl(new Blob([bytes], { type:f.mimeType || '' })) });
+  m.addEventListener('error', () => say('Máy này không phát được định dạng này (' + fileBadge(f) + '). MP4 và WebM thì chắc chắn được.', true));
+  body.append(el('div', { class:'fv-mediawrap' }, m));
+}
+const decodeText = bytes => { let s = new TextDecoder('utf-8').decode(bytes); if (s.charCodeAt(0) === 0xFEFF) s = s.slice(1); return s; };
+function viewText(body, bytes) {
+  const MAX = 2000000; let s = decodeText(bytes); const cut = s.length > MAX; if (cut) s = s.slice(0, MAX);
+  body.append(el('pre', { class:'fv-text', translate:'no', text:s }));
+  if (cut) body.append(el('p', { class:'fv-hint', text:'Tệp dài quá, chỉ hiện phần đầu.' }));
+}
+function parseCsv(s, sep) {
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (q) { if (ch === '"') { if (s[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === sep) { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && s[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; if (rows.length > 5000) break; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+const ROW_MAX = 2000, COL_MAX = 60;
+function gridTable(rows) {
+  const t = el('table', { class:'fv-table' }), tb = el('tbody');
+  const ncol = Math.min(COL_MAX, rows.reduce((m, r) => Math.max(m, r.length), 0));
+  const head = el('tr', {}, [ el('th', { class:'fv-corner' }) ]);
+  for (let c = 0; c < ncol; c++) head.append(el('th', { text:colName(c) }));
+  t.append(el('thead', {}, head));
+  rows.slice(0, ROW_MAX).forEach((r, i) => { const tr = el('tr', {}, [ el('th', { text:String(r.__n || i + 1) }) ]); for (let c = 0; c < ncol; c++) tr.append(el('td', { text:r[c] == null ? '' : String(r[c]) })); tb.append(tr); });
+  t.append(tb);
+  const box = el('div', { class:'fv-tablewrap', translate:'no' }, t);
+  return rows.length > ROW_MAX || rows.some(r => r.length > COL_MAX) ? [ box, el('p', { class:'fv-hint', text:'Bảng lớn quá, chỉ hiện ' + ROW_MAX + ' dòng và ' + COL_MAX + ' cột đầu.' }) ] : [ box ];
+}
+const colName = c => { let s = ''; c++; while (c > 0) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); } return s; };
+function viewCsv(body, bytes, f) {
+  const s = decodeText(bytes);
+  const first = s.slice(0, 2000), sep = /\.tsv$/i.test(f.name) || (first.split('\t').length > first.split(',').length && first.split('\t').length > first.split(';').length) ? '\t' : first.split(';').length > first.split(',').length ? ';' : ',';
+  body.append(...gridTable(parseCsv(s, sep)));
+}
+async function viewPdfPages(body, bytes, alive) {
+  const doc = await openPdfJs(bytes);
+  const wrap = el('div', { class:'fv-pages' }); body.append(wrap);
+  const io = new IntersectionObserver(es => es.forEach(async en => {
+    if (!en.isIntersecting || en.target.dataset.done) return; en.target.dataset.done = '1'; io.unobserve(en.target);
+    try {
+      const pg = await doc.getPage(+en.target.dataset.n); if (!alive()) return;
+      const vp1 = pg.getViewport({ scale:1 }), w = Math.min(1600, en.target.clientWidth * Math.min(2.5, devicePixelRatio || 1) || 900), vp = pg.getViewport({ scale:w / vp1.width });
+      const cv = el('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+      await pg.render({ canvasContext:cv.getContext('2d'), viewport:vp }).promise; en.target.textContent = ''; en.target.append(cv);
+    } catch (e) { console.warn(e); }
+  }), { root:body, rootMargin:'600px 0px' });
+  for (let i = 1; i <= doc.numPages; i++) {
+    const p = await doc.getPage(i); const vp = p.getViewport({ scale:1 });
+    const box = el('div', { class:'fv-page', style:'aspect-ratio:' + vp.width + '/' + vp.height }); box.dataset.n = i; wrap.append(box); io.observe(box);
+    if (!alive()) { io.disconnect(); return; }
+  }
+  const stop = setInterval(() => { if (!alive()) { clearInterval(stop); io.disconnect(); try { doc.destroy(); } catch {} } }, 1000);
+}
+
+/* ---- Office files: unpacked on the device ---- */
+let mammothP = null, fflateP = null;
+const loadMammoth = () => mammothP || (mammothP = loadScript('lib/mammoth.browser.min.js').then(() => window.mammoth).catch(e => { mammothP = null; throw e; }));
+const loadFflate = () => fflateP || (fflateP = loadScript('lib/fflate.min.js').then(() => window.fflate).catch(e => { fflateP = null; throw e; }));
+// unzip only the parts we need, and refuse anything that would blow up in memory (zip bombs)
+async function unzipParts(bytes, want) {
+  const ff = await loadFflate(); let total = 0;
+  return ff.unzipSync(bytes, { filter:z => { if (!want(z.name)) return false; total += z.originalSize; if (z.originalSize > 60e6 || total > 300e6) throw { code:'too_big' }; return true; } });
+}
+const xmlDoc = u8 => new DOMParser().parseFromString(new TextDecoder('utf-8').decode(u8), 'application/xml');
+const tags = (n, name) => n ? [...n.getElementsByTagNameNS('*', name)] : [];
+const attrR = (n, a) => n.getAttribute('r:' + a) || n.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', a);
+const relMap = u8 => { const m = new Map(); if (u8) for (const r of tags(xmlDoc(u8), 'Relationship')) m.set(r.getAttribute('Id'), { target:r.getAttribute('Target') || '', mode:r.getAttribute('TargetMode') }); return m; };
+const joinPath = (base, t) => { if (t.startsWith('/')) return t.slice(1); const p = base.split('/'); p.pop(); for (const s of t.split('/')) { if (s === '..') p.pop(); else if (s !== '.') p.push(s); } return p.join('/'); };
+
+// Word: mammoth turns it into simple HTML, which is then rebuilt with only safe tags (never assigned as innerHTML)
+const SAFE_TAGS = new Set('p h1 h2 h3 h4 h5 h6 strong b em i u s del sub sup br ul ol li table thead tbody tfoot tr td th blockquote pre code hr span div'.split(' '));
+const DROP_TAGS = new Set('script style iframe frame frameset object embed applet svg math template link meta base form input button textarea select video audio source track canvas noscript'.split(' '));
+function safeClone(src, out) {
+  for (const n of src.childNodes) {
+    if (n.nodeType === 3) { out.append(document.createTextNode(n.nodeValue)); continue; }
+    if (n.nodeType !== 1) continue;
+    const t = n.localName;
+    if (DROP_TAGS.has(t)) continue;
+    if (t === 'img') { const s = n.getAttribute('src') || ''; if (/^data:image\/(png|jpe?g|gif|webp|bmp);base64,[a-z0-9+/=\s]+$/i.test(s)) out.append(el('img', { src:s, alt:(n.getAttribute('alt') || '').slice(0, 300) })); continue; }
+    if (!SAFE_TAGS.has(t)) { safeClone(n, out); continue; } // unknown wrapper (a, sup links…): keep the text, drop the tag
+    const c = document.createElement(t);
+    if ((t === 'td' || t === 'th')) for (const a of ['colspan', 'rowspan']) { const v = parseInt(n.getAttribute(a), 10); if (v > 1 && v < 1000) c.setAttribute(a, String(v)); }
+    safeClone(n, c); out.append(c);
+  }
+  return out;
+}
+async function viewDocx(body, bytes, say, alive) {
+  say('Đang mở tệp Word…');
+  const mammoth = await loadMammoth();
+  const r = await mammoth.convertToHtml({ arrayBuffer:bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) }, { externalFileAccess:false });
+  if (!alive()) return;
+  const parsed = new DOMParser().parseFromString('<!doctype html><body>' + r.value, 'text/html'); // inert: nothing runs or loads
+  const page = safeClone(parsed.body, el('article', { class:'fv-doc', translate:'no' }));
+  if (!page.textContent.trim() && !page.querySelector('img')) page.append(el('p', { text:'(Tệp Word này không có chữ.)' }));
+  say(''); body.append(page);
+}
+// Excel: read the sheets' XML directly; every cell is plain text
+const BUILTIN_DATE = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 30, 36, 45, 46, 47, 50, 57]);
+function xlDate(v, withTime) {
+  const d = new Date(Math.round((v - 25569) * 864e5)); if (isNaN(d)) return String(v);
+  const p = n => String(n).padStart(2, '0');
+  const ds = p(d.getUTCDate()) + '/' + p(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear();
+  const ts = p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
+  return v < 1 ? ts : withTime && v % 1 ? ds + ' ' + ts : ds;
+}
+async function viewXlsx(body, bytes, say, alive) {
+  say('Đang mở tệp Excel…');
+  const z = await unzipParts(bytes, n => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|worksheets\/[^/]+\.xml)$/.test(n));
+  if (!z['xl/workbook.xml']) throw { code:'bad_file' };
+  const rels = relMap(z['xl/_rels/workbook.xml.rels']);
+  const sst = z['xl/sharedStrings.xml'] ? tags(xmlDoc(z['xl/sharedStrings.xml']), 'si').map(si => tags(si, 't').filter(t => t.parentNode.localName !== 'rPh').map(t => t.textContent).join('')) : [];
+  const dateStyles = []; // style index -> is a date, with time?
+  if (z['xl/styles.xml']) {
+    const sd = xmlDoc(z['xl/styles.xml']); const custom = new Map(tags(sd, 'numFmt').map(n => [ +n.getAttribute('numFmtId'), n.getAttribute('formatCode') || '' ]));
+    const xfs = tags(tags(sd, 'cellXfs')[0], 'xf');
+    xfs.forEach((x, i) => { const id = +x.getAttribute('numFmtId'); const code = (custom.get(id) || '').replace(/"[^"]*"|\[[^\]]*\]/g, ''); const isD = BUILTIN_DATE.has(id) || /[dy]/i.test(code) || (/m/i.test(code) && /[hs]/i.test(code)); dateStyles[i] = isD ? (/[hs]/i.test(code) || [22, 45, 46, 47].includes(id) ? 2 : 1) : 0; });
+  }
+  const sheets = tags(xmlDoc(z['xl/workbook.xml']), 'sheet').map(s => ({ name:s.getAttribute('name') || 'Sheet', path:joinPath('xl/workbook.xml', (rels.get(attrR(s, 'id')) || {}).target || '') })).filter(s => z[s.path] && s.name);
+  if (!sheets.length) throw { code:'bad_file' };
+  const tabs = el('div', { class:'seg fv-tabs', role:'tablist' }), area = el('div');
+  const show = i => {
+    [...tabs.children].forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)));
+    const rows = []; const d = xmlDoc(z[sheets[i].path]);
+    for (const r of tags(d, 'row')) {
+      if (rows.length >= ROW_MAX + 1) break;
+      const row = []; row.__n = +r.getAttribute('r') || rows.length + 1; let next = 0;
+      for (const c of tags(r, 'c')) {
+        const ref = c.getAttribute('r'); let col = next;
+        if (ref) { const L = ref.replace(/\d+/g, ''); col = 0; for (const ch of L) col = col * 26 + ch.charCodeAt(0) - 64; col--; }
+        next = col + 1; if (col >= COL_MAX + 1) continue;
+        const t = c.getAttribute('t'), vEl = tags(c, 'v')[0], v = vEl ? vEl.textContent : '';
+        let out = '';
+        if (t === 's') out = sst[+v] || '';
+        else if (t === 'inlineStr') out = tags(c, 't').map(x => x.textContent).join('');
+        else if (t === 'b') out = v === '1' ? 'TRUE' : 'FALSE';
+        else if (t === 'str' || t === 'e') out = v;
+        else if (v !== '') { const num = +v, st = dateStyles[+c.getAttribute('s') || 0]; out = st && isFinite(num) ? xlDate(num, st === 2) : isFinite(num) ? String(+num.toPrecision(12)) : v; }
+        row[col] = out;
+      }
+      rows.push(row);
+    }
+    area.textContent = '';
+    if (!rows.length) area.append(el('p', { class:'fv-hint', text:'Trang tính này trống.' })); else area.append(...gridTable(rows));
+  };
+  sheets.forEach((s, i) => tabs.append(el('button', { type:'button', translate:'no', text:s.name, onclick:() => show(i) })));
+  if (!alive()) return;
+  say(''); if (sheets.length > 1) body.append(tabs); body.append(area); show(0);
+}
+// PowerPoint: each slide's text (title first) and pictures, in order
+async function viewPptx(body, bytes, say, alive) {
+  say('Đang mở tệp PowerPoint…');
+  const z = await unzipParts(bytes, n => /^ppt\/(presentation\.xml|_rels\/presentation\.xml\.rels|slides\/[^/]+\.xml|slides\/_rels\/[^/]+\.rels|media\/[^/]+\.(png|jpe?g|gif|webp|bmp))$/i.test(n));
+  if (!z['ppt/presentation.xml']) throw { code:'bad_file' };
+  const rels = relMap(z['ppt/_rels/presentation.xml.rels']);
+  const slides = tags(xmlDoc(z['ppt/presentation.xml']), 'sldId').map(s => joinPath('ppt/presentation.xml', (rels.get(attrR(s, 'id')) || {}).target || '')).filter(p => z[p]);
+  if (!alive()) return;
+  say(slides.length ? '' : 'Bản trình chiếu này không có trang nào.');
+  const list = el('div', { class:'fv-slides' }); body.append(list);
+  slides.forEach((p, i) => {
+    const srels = relMap(z[p.replace(/slides\/([^/]+)$/, 'slides/_rels/$1.rels')]);
+    const card = el('section', { class:'fv-slide' }, [ el('div', { class:'fv-slide-n', text:'Trang ' + (i + 1) }) ]), txt = el('div', { translate:'no' }); card.append(txt);
+    const walk = node => {
+      for (const n of node.children) {
+        const t = n.localName;
+        if (t === 'sp' || t === 'graphicFrame') {
+          const ph = tags(n, 'ph')[0], isTitle = ph && /title/i.test(ph.getAttribute('type') || '');
+          for (const para of tags(n, 'p').filter(x => x.namespaceURI && /drawingml/.test(x.namespaceURI))) {
+            const s = tags(para, 't').map(x => x.textContent).join(''); if (!s.trim()) continue;
+            const lvl = +((tags(para, 'pPr')[0] || { getAttribute:() => 0 }).getAttribute('lvl') || 0);
+            txt.append(el(isTitle ? 'h3' : 'p', { class:isTitle ? 'fv-slide-t' : 'fv-slide-p', style:isTitle ? '' : 'margin-left:' + Math.min(lvl, 5) * 16 + 'px', text:s }));
+          }
+        } else if (t === 'pic') {
+          const b = tags(n, 'blip')[0], id = b && (b.getAttribute('r:embed') || b.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed'));
+          const r = id && srels.get(id); const ip = r && r.mode !== 'External' && joinPath(p, r.target);
+          if (ip && z[ip]) { const e = ip.split('.').pop().toLowerCase(); card.append(el('img', { class:'fv-slide-img', alt:'', src:viewerUrl(new Blob([z[ip]], { type:IMG_MIME[e] || 'image/png' })) })); }
+        } else if (t === 'grpSp' || t === 'spTree') walk(n);
+      }
+    };
+    const tree = tags(xmlDoc(z[p]), 'spTree')[0]; if (tree) walk(tree);
+    if (card.children.length === 2 && !txt.children.length) card.append(el('p', { class:'fv-hint', text:'(Trang này chỉ có hình vẽ hoặc biểu đồ, app chưa vẽ lại được.)' }));
+    list.append(card);
   });
 }
 async function readBackupFile(email, f) {
@@ -3182,7 +3760,7 @@ function pdfOpenErr(e) {
   return 'Không mở được tệp này. Có thể nó không phải PDF hoặc đã bị hỏng.';
 }
 // Turns PDF bytes into notebook pages. into = { nb, at } inserts after page `at` of that notebook, otherwise makes a new notebook.
-async function importPdf(bytes, fileName, into) {
+async function importPdf(bytes, fileName, into, noAdopt) {
   const title = String(fileName || 'Tệp PDF').replace(/\.pdf$/i, '').trim().slice(0, 60) || 'Tệp PDF';
   toast('Đang mở “' + title + '”…');
   let doc;
@@ -3205,6 +3783,7 @@ async function importPdf(bytes, fileName, into) {
   }
   const nb = { id:nbId, title, cover:Object.keys(COVERS)[notebooks.length % 8], paper:'blank', pc:'white', pageIds:pages.map(p => p.id), created:now(), upd:now(), folder:lib.folder || null, pdfs:[pdfId] };
   await store.putNotebook(nb); queueCloud('nb-' + nb.id, () => nbToCloud(nb));
+  if (!noAdopt && cloudHere()) await cloudAdopt(nb);
   await loadNotebooks(); toast('Đã mở “' + title + '” (' + n + ' trang). Viết thoải mái, xong bấm ⋯ để lưu ra PDF.');
   await openNotebook(nb.id);
   return nb;
@@ -3458,9 +4037,11 @@ $('#newBtn').onclick = () => openCreate();
 window.__mynoteBack = () => {
   if (popEl) { closePop(); return true; }
   const sc = document.querySelector('.scrim'); if (sc) { sc.remove(); return true; }
+  if (closeViewer()) return true;
   const ov = document.querySelector('.ov'); if (ov) { ov.remove(); return true; }
   if (ed.nb) { closeNotebook(); return true; }
   if (lib.folder) { lib.folder = null; renderLibrary(); return true; }
+  if (cloudBack()) return true;
   return false;
 };
 window.__mynoteFlush = () => { flushSave().then(() => runAutoBackups()); };
