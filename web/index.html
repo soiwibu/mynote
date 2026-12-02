@@ -868,7 +868,9 @@ async function openFromWindowHash() {
   if (typeof w.nb === 'string') await openNotebook(w.nb);
   else if (w.drive && typeof w.drive.email === 'string' && w.drive.file && typeof w.drive.file.id === 'string') {
     if (!hasAccount(w.drive.email)) return;
-    const f = w.drive.file, file = { id:f.id, name:String(f.name || ''), mimeType:String(f.mimeType || ''), size:f.size, parents:Array.isArray(f.parents) ? f.parents.map(String) : [], properties:f.properties && typeof f.properties === 'object' ? f.properties : undefined };
+    // only the file id comes from the address; its name, parents and MyNote link are read fresh from Drive
+    const file = await (await gfetch(w.drive.email, GAPI + '/files/' + encodeURIComponent(w.drive.file.id) + '?supportsAllDrives=true&fields=' + FILE_FIELDS, {}, true)).json();
+    if (!file || !file.id) return;
     cloudNav.email = w.drive.email; cloudNav.stack = Array.isArray(w.drive.stack) ? w.drive.stack.filter(x => x && typeof x.id === 'string').map(x => ({ id:x.id, name:String(x.name || '') })) : [];
     await openCloudFile(file, typeof w.drive.parent === 'string' ? w.drive.parent : null);
   }
@@ -3356,7 +3358,7 @@ function cloudItemMenu(f, parentId, inViewer) {
     const items = [];
     items.push(el('button', { class:'menu-item', type:'button', text:isFav(email, f.id) ? 'Bỏ khỏi Mục hay truy cập' : 'Thêm vào Mục hay truy cập', onclick:() => { close(); toggleFav(f, email, parentId && parentId !== 'shared' ? parentId : null); } }));
     if (isPdf) items.push(el('button', { class:'menu-item', type:'button', text:'Mở để viết', onclick:() => { close(); openCloudFile(f, parentId); } }));
-    if (isPdf) items.push(el('button', { class:'menu-item', type:'button', text:'Mở để viết ở cửa sổ mới', onclick:() => { close(); openNewWindow({ drive:{ email, file:{ id:f.id, name:f.name, mimeType:f.mimeType, size:f.size, parents:f.parents, properties:f.properties }, parent:parentId || null, stack:cloudNav.stack.map(x => ({ id:x.id, name:x.name })) } }); } }));
+    if (isPdf) items.push(el('button', { class:'menu-item', type:'button', text:'Mở để viết ở cửa sổ mới', onclick:() => { close(); openNewWindow({ drive:{ email, file:{ id:f.id }, parent:parentId || null, stack:cloudNav.stack.map(x => ({ id:x.id, name:x.name })) } }); } }));
     else if (!isFolder && !inViewer) items.push(el('button', { class:'menu-item', type:'button', text:'Xem', onclick:() => { close(); openViewer(f, parentId); } }));
     items.push(el('button', { class:'menu-item', type:'button', text:'Đổi tên', onclick:() => { close(); cloudNameSheet('Đổi tên', isPdf ? f.name.replace(/\.pdf$/i, '') : f.name, 'Lưu', async name => {
       try {

@@ -67,6 +67,9 @@ public class MainActivity extends Activity {
     /* what this window was opened for ("Mở ở cửa sổ mới"): a payload the page reads from #win=...; null for a normal launch */
     static final String EXTRA_WIN = "com.mynote.app.WIN";
     private boolean extraWindow;
+    /* payloads for windows MyNote itself is opening, kept inside the app: the new window's intent carries only a random
+       token, so another app starting MyNote can't hand the page a payload MyNote never made */
+    static final java.util.Map<String, String> WINS = new java.util.concurrent.ConcurrentHashMap<>();
 
     /* each window keeps its own temporary export file, so two windows saving at once don't mix their PDFs */
     private File exportTmp() { return new File(getCacheDir(), "export-" + getTaskId() + ".tmp"); }
@@ -143,8 +146,9 @@ public class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new Bridge(), "MyNoteAndroid");
         setContentView(web);
-        String win = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_WIN);
-        extraWindow = win != null;
+        String token = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_WIN);
+        String win = token == null ? null : WINS.remove(token);
+        extraWindow = token != null;
         if (state != null) web.restoreState(state);
         else if (win != null && win.length() <= 8000) web.loadUrl(HOME + "#win=" + Uri.encode(win));
         else web.loadUrl(HOME);
@@ -180,7 +184,9 @@ public class MainActivity extends Activity {
         public boolean openWindow(String payload) {
             if (!trusted || payload == null || payload.length() > 8000) return false;
             runOnUiThread(() -> {
-                Intent i = new Intent(MainActivity.this, MainActivity.class).putExtra(EXTRA_WIN, payload);
+                String token = java.util.UUID.randomUUID().toString();
+                WINS.put(token, payload);
+                Intent i = new Intent(MainActivity.this, MainActivity.class).putExtra(EXTRA_WIN, token);
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT | Intent.FLAG_ACTIVITY_MULTIPLE_TASK | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT);
                 try { startActivity(i); } catch (Exception e) { toast("Không mở được cửa sổ mới."); }
             });
