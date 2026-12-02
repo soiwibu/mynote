@@ -184,7 +184,6 @@ svg{display:block}
 .page canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 .page canvas.ink{mix-blend-mode:multiply}
 .page canvas.inklo{display:none}
-#doc.mv .page.tiled canvas.inklo{display:block}
 #doc:not(.mv) .page.tiled canvas#ink,#doc:not(.mv) .page.tiled canvas#live,#doc:not(.mv) canvas.inktile{image-rendering:pixelated}
 .pgsheet canvas.inktile{position:absolute;inset:auto;display:block}
 #doc:not(.mv) .pgsheet.tiled canvas.sheetcv{visibility:hidden}
@@ -960,12 +959,19 @@ function applyTransform() {
   docEl.style.transform = `translate(${ed.tx}px,${ed.ty - top * ed.s}px) scale(${ed.s})`;
   // while the pages are moving, keep them on their own GPU layer so each frame is just a move, not a repaint of every page;
   // a moment after they stop, the layer is dropped again so paper lines and typed text get redrawn sharp at the new zoom
-  if (!docMoving) { docMoving = true; docEl.classList.add('mv'); }
-  clearTimeout(docMoveT); docMoveT = setTimeout(() => { if (gesture.drawing) ed.rezLater = true; else resizeCanvases(); docMoving = false; renderSheetTiles(); docEl.classList.remove('mv'); }, 350);
+  if (!docMoving) { docMoving = true; docEl.classList.add('mv'); if (ed.tiled) inkLo.style.display = 'block'; }
+  clearTimeout(docMoveT); docMoveT = setTimeout(settleDoc, 350);
   placeSelUI(); queueSheets(); placePull();
   schedulePdfTile();
 }
 let docMoving = false, docMoveT = 0;
+// the view stopped: redraw the on-screen ink pixel-exact, then hide the soft whole-page copies (never leave them showing)
+function settleDoc() {
+  docMoving = false;
+  try { if (gesture.drawing) ed.rezLater = true; else resizeCanvases(); } catch (e) { console.warn('ink tile', e); }
+  try { renderSheetTiles(); } catch (e) { console.warn('sheet tile', e); }
+  docEl.classList.remove('mv'); inkLo.style.display = 'none';
+}
 /* ---------------- Continuous pages ----------------
    All pages sit in one long column (#doc). Only the live page (#page) is editable; the other pages near the screen are
    painted once into .sheet canvases and dropped again when they scroll far away, so long notebooks stay light.
@@ -1059,7 +1065,7 @@ function paintSheet(sh) {
       sh.bgW = want; sh.bgBusy = false; if (!sh.dead && sh.bgW !== pdfViewW()) paintSoon(sh);
     });
   }
-  if (pg === ed.page) return; // covered by the live page
+  if (ed.page && pg.id === ed.page.id) { if (sh.cv) sh.cv.width = sh.cv.height = 0; dropInkTile(sh); return; } // covered by the live page
   if (!sh.imgP && pg.images.length) sh.imgP = preloadImages(pg).then(() => { if (!sh.dead) paintSoon(sh); });
   let cv = sh.cv; if (!cv) { cv = sh.cv = el('canvas', { class:'sheetcv' }); sh.el.append(cv); }
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
@@ -1085,7 +1091,7 @@ function renderSheetTiles() {
   const dpr = window.devicePixelRatio || 1, s = ed.s, k = s * dpr, r = sRect(), { w, h } = stageSize(), oy = docOy();
   for (const sh of lay.sheets.values()) {
     const pg = sh.pg, i = lay.pages.indexOf(pg);
-    if (sh.dead || pg === ed.page || i < 0 || !sh.cv || !sh.cv.width) { if (!sh.dead) dropInkTile(sh); continue; }
+    if (sh.dead || (ed.page && pg.id === ed.page.id) || i < 0 || !sh.cv || !sh.cv.width) { if (!sh.dead) dropInkTile(sh); continue; }
     const top = lay.tops[i], H = pgH(pg);
     const X = x => (r.left + ed.tx + x * s) * dpr, Y = y => (r.top + oy + (top + y) * s) * dpr;
     const dx0 = Math.floor(Math.max(X(0), r.left * dpr)), dx1 = Math.ceil(Math.min(X(PAGE_W), (r.left + w) * dpr));
@@ -1177,6 +1183,7 @@ function resizeCanvases() {
   ed.tiled = true; ed.tileKey = key; ed.k = want; ed.ox = x0; ed.oy = y0;
   const css = { left:x0 + 'px', top:y0 + 'px', width:(cw / want) + 'px', height:(ch / want) + 'px' };
   for (const c of [inkC, liveC]) { c.width = cw; c.height = ch; Object.assign(c.style, css); }
+  inkC.style.mixBlendMode = inkLo.style.mixBlendMode = ed.page.bg ? 'multiply' : 'normal';
   pageEl.classList.add('tiled');
   redrawInk(!loStale);
   return true;
@@ -1466,7 +1473,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-02 c';
+const APP_BUILD = '2026-12-02 d';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function dropTouchGestures() {
