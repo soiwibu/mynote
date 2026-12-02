@@ -102,6 +102,9 @@ svg{display:block}
 .shelf-sec-t{flex:1;min-width:0;display:flex;flex-direction:column}
 .shelf-sec-t b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .shelf-sec-t span{font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shelf-sec{width:100%;text-align:left;font:inherit;color:inherit;background:none;cursor:pointer;border-radius:0}
+.shelf-sec-chev{display:inline-flex;color:var(--muted);transition:transform .18s}
+.shelf-sec.folded .shelf-sec-chev{transform:rotate(-90deg)}
 .shelf-sec-n{font-size:12px;font-weight:700;color:var(--muted);background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
 .shelf-empty{grid-column:1/-1;margin:0;font-size:13px;color:var(--muted);padding:12px 14px;border:1.5px dashed var(--line);border-radius:12px;line-height:1.5}
 .seg{display:inline-flex;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:2px;gap:2px}
@@ -793,17 +796,25 @@ function renderShelfByAccount(shelf, loose) {
   const put = (item, card) => { const e = emailOf(item); if (e && !known.has(e)) { groups.set(e, groups.get(e) || []); } (e ? groups.get(e) : local).push(card); };
   for (const f of folders) put(f, folderCard(f));
   for (const nb of loose) put(nb, nbCard(nb));
-  const head = (avatar, title, sub, n) => el('div', { class:'shelf-sec' }, [ avatar, el('div', { class:'shelf-sec-t' }, [ el('b', { text:title }), el('span', { text:sub }) ]), el('span', { class:'shelf-sec-n', text:String(n) }) ]);
+  // each section folds up when its header is tapped; which ones are folded is remembered
+  const folded = lsGet('mynote.shelfFolded', {});
+  const head = (avatar, title, sub, n, key) => {
+    const chev = el('span', { class:'shelf-sec-chev' }); chev.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+    return el('button', { class:'shelf-sec' + (folded[key] ? ' folded' : ''), type:'button', 'aria-expanded':String(!folded[key]), onclick:() => { const f = lsGet('mynote.shelfFolded', {}); if (f[key]) delete f[key]; else f[key] = 1; lsSet('mynote.shelfFolded', f); renderLibrary(); } }, [ avatar, el('div', { class:'shelf-sec-t' }, [ el('b', { text:title }), el('span', { text:sub }) ]), el('span', { class:'shelf-sec-n', text:String(n) }), chev ]);
+  };
   for (const [email, cards] of groups) {
     const a = gacc.list.find(x => x.email === email) || { email, name:email };
     const av = a.pic ? el('img', { class:'shelf-av', src:a.pic, alt:'', referrerpolicy:'no-referrer' }) : el('span', { class:'shelf-av', text:(a.name || email).slice(0, 1).toUpperCase() });
-    shelf.append(head(av, a.name && a.name !== email ? a.name : email.split('@')[0], email + (known.has(email) ? '' : ' · chưa nối trên máy này'), cards.length));
+    shelf.append(head(av, a.name && a.name !== email ? a.name : email.split('@')[0], email + (known.has(email) ? '' : ' · chưa nối trên máy này'), cards.length, email));
+    if (folded[email]) continue;
     if (cards.length) cards.forEach(c => shelf.append(c));
     else shelf.append(el('p', { class:'shelf-empty', text:'Chưa có thư mục hay sổ nào lưu vào Gmail này. Bấm ⋯ ở một thư mục › “Lưu cả thư mục lên Google Drive” rồi chọn Gmail này.' }));
   }
   const dev = el('span', { class:'shelf-av dev' }); dev.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3" stroke-linecap="round"/></svg>';
-  shelf.append(head(dev, 'Chỉ lưu trên máy', 'Chưa lưu lên Google Drive', local.length));
-  const nc = shelf.querySelector('.new-card'); if (nc) shelf.append(nc); // new notebooks start here, on this device
+  shelf.append(head(dev, 'Chỉ lưu trên máy', 'Chưa lưu lên Google Drive', local.length, 'local'));
+  const nc = shelf.querySelector('.new-card');
+  if (folded.local) { if (nc) nc.remove(); return; }
+  if (nc) shelf.append(nc); // new notebooks start here, on this device
   local.forEach(c => shelf.append(c));
 }
 function drawShelfModeToggle(show, grouped) {
@@ -1642,7 +1653,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-02 g';
+const APP_BUILD = '2026-12-02 h';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function dropTouchGestures() {
