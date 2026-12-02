@@ -53,6 +53,12 @@ public class MainActivity extends Activity {
     static final int REQ_CHOOSE = 41, REQ_AUTH = 42;
 
     private WebView web;
+    /* true only while MyNote's own page (https://soiwibu.github.io/...) is showing; the app's bridge refuses everything else */
+    private volatile boolean trusted;
+
+    static boolean isOurs(Uri u) {
+        return u != null && "https".equalsIgnoreCase(u.getScheme()) && HOST.equalsIgnoreCase(u.getHost());
+    }
     private String pendingId, pendingEmail;
     static final int REQ_FILE = 51, REQ_SAVE = 52;
     private ValueCallback<Uri[]> fileCb;
@@ -72,6 +78,15 @@ public class MainActivity extends Activity {
         s.setBuiltInZoomControls(false);
         s.setDisplayZoomControls(false);
         s.setTextZoom(100);
+        /* security: the page only ever comes from https://soiwibu.github.io; the WebView may not open files on the
+           phone, other apps' content, or mix in unencrypted http:// content */
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setAllowFileAccessFromFileURLs(false);
+        s.setAllowUniversalAccessFromFileURLs(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        s.setGeolocationEnabled(false);
+        if (android.os.Build.VERSION.SDK_INT >= 26) s.setSafeBrowsingEnabled(true);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         /* lets the page's "insert image" and "open PDF" buttons open the phone's file picker, for the kind of file the page asks for */
         web.setWebChromeClient(new WebChromeClient() {
@@ -96,9 +111,23 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
-                if (HOST.equals(u.getHost())) return false;
-                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
+                if (isOurs(u)) return false;
+                /* everything else opens outside MyNote, and only normal web links (no intent:, file:, javascript: …) */
+                String sc = u.getScheme();
+                if ("https".equalsIgnoreCase(sc) || "http".equalsIgnoreCase(sc) || "mailto".equalsIgnoreCase(sc)) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)); } catch (Exception ignored) { }
+                }
                 return true;
+            }
+
+            @Override
+            public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+                trusted = url != null && isOurs(Uri.parse(url));
+            }
+
+            @Override
+            public void doUpdateVisitedHistory(WebView v, String url, boolean reload) {
+                trusted = url != null && isOurs(Uri.parse(url));
             }
 
             @Override
@@ -131,19 +160,21 @@ public class MainActivity extends Activity {
         /* the page's "Kiểm tra cập nhật" button; the answer comes back as window.mynoteAppUpdate(state, latest) */
         @JavascriptInterface
         public void checkUpdate() {
+            if (!trusted) return;
             runOnUiThread(() -> UpdateChecker.checkNow(MainActivity.this, (st, latest) ->
                 web.evaluateJavascript("window.mynoteAppUpdate&&window.mynoteAppUpdate('" + st + "'," + latest + ")", null)));
         }
 
         @JavascriptInterface
-        public void addAccount(String id) { runOnUiThread(() -> chooseAccount(id)); }
+        public void addAccount(String id) { if (!trusted) return; runOnUiThread(() -> chooseAccount(id)); }
 
         @JavascriptInterface
-        public void getToken(String id, String email, boolean interactive) { runOnUiThread(() -> authorize(id, email, interactive)); }
+        public void getToken(String id, String email, boolean interactive) { if (!trusted) return; runOnUiThread(() -> authorize(id, email, interactive)); }
 
         /* "Save PDF to the phone": the page sends the file in pieces, then the app asks where to save it. */
         @JavascriptInterface
         public boolean saveBegin(String name) {
+            if (!trusted) return false;
             try {
                 if (saveOut != null) try { saveOut.close(); } catch (Exception ignored) { }
                 saveOut = new FileOutputStream(new File(getCacheDir(), "export.tmp"));
@@ -153,11 +184,13 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean saveChunk(String b64) {
+            if (!trusted) return false;
             try { saveOut.write(Base64.decode(b64, Base64.DEFAULT)); return true; } catch (Exception e) { return false; }
         }
 
         @JavascriptInterface
         public void saveEnd(String id, String mime) {
+            if (!trusted) return;
             try { saveOut.close(); } catch (Exception ignored) { }
             saveOut = null;
             runOnUiThread(() -> {
@@ -176,6 +209,7 @@ public class MainActivity extends Activity {
            straight to the Claude app (or the share menu if Claude is not installed), with the request on the clipboard. */
         @JavascriptInterface
         public void shareEnd(String mime, String text) {
+            if (!trusted) return;
             try { saveOut.close(); } catch (Exception ignored) { }
             saveOut = null;
             runOnUiThread(() -> share(mime, text));
@@ -236,7 +270,7 @@ public class MainActivity extends Activity {
 
     private boolean onOurPage() {
         String u = web.getUrl();
-        return u != null && HOST.equals(Uri.parse(u).getHost());
+        return u != null && isOurs(Uri.parse(u));
     }
 
     private void chooseAccount(String id) {
