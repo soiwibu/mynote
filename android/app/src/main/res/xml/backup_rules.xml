@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 6–11 auto backup: leave out the WebView's stored web data (offline Drive copies, caches).
+     Notes are backed up by MyNote itself to Google Drive. -->
+<full-backup-content>
+    <exclude domain="root" path="app_webview/" />
+    <exclude domain="root" path="cache/" />
+</full-backup-content>
