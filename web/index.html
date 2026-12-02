@@ -98,6 +98,7 @@ svg{display:block}
 .nb-open{position:relative}
 .fav-star{position:absolute;top:8px;right:8px;display:flex;color:#F5B400;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.35));pointer-events:none}
 .fav-h{color:#F5B400;margin:0}
+.crumb-star{display:inline-flex;color:#F5B400;vertical-align:-3px;margin-right:3px}.crumb-star svg{width:15px;height:15px}
 .acc-h{color:var(--accent,#2B5BD7);margin:0}
 .nb.fav.off{opacity:.5}
 .cloud-ic{display:flex;margin-bottom:auto;opacity:.9}
@@ -3024,13 +3025,16 @@ const shelfMode = () => { const m = lsGet('mynote.shelfMode', null); if (m === '
 const cloudCur = () => cloudNav.stack[cloudNav.stack.length - 1] || null;
 const cloudActive = () => !lib.folder && gacc.list.length > 0 && shelfMode() === 'cloud' && !!cloudNav.email && hasAccount(cloudNav.email);
 const cloudHere = () => { const c = cloudCur(); return cloudActive() && c && !c.virtual ? c : null; };
-const cloudPath = () => cloudNav.stack.map(f => f.name);
+// a favourite opens as its own root: the stack starts at the favourite (fav:true) and keeps its real Drive ancestors in pre
+const fullStack = st => st.flatMap(x => x.fav ? [ ...(x.pre || []), { id:x.id, name:x.name } ] : [ x ]);
+const cloudPath = () => fullStack(cloudNav.stack).map(f => f.name);
 const ICON_CLOUD = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 18.5h10.5a4 4 0 00.6-7.95A6 6 0 006.4 9.2 4.7 4.7 0 007 18.5z"/></svg>';
 const ICON_REFRESH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
 function cloudGo(email, stack) { cloudNav.email = email; cloudNav.stack = stack; renderLibrary(); $('#libView').scrollTop = 0; }
 function cloudBack() {
   if (!(shelfMode() === 'cloud' && !lib.folder && cloudNav.email && gacc.list.length)) return false;
-  if (cloudNav.stack.length) cloudNav.stack.pop(); else cloudNav.email = null;
+  if (cloudNav.stack.length === 1 && cloudNav.stack[0].fav) { cloudNav.stack = []; cloudNav.email = null; }
+  else if (cloudNav.stack.length) cloudNav.stack.pop(); else cloudNav.email = null;
   renderLibrary(); return true;
 }
 const localNbForFile = f => notebooks.find(n => (f.properties && f.properties.mynoteNb === n.id) || dstate(n.id).pdfId === f.id) || null;
@@ -3190,7 +3194,9 @@ const ICON_STAR = '<svg width="18" height="18" viewBox="0 0 24 24" fill="current
 const cloudFavs = () => { const l = lsGet('mynote.cloudFavs', []); return Array.isArray(l) ? l : []; };
 const saveFavs = l => lsSet('mynote.cloudFavs', l);
 const isFav = (email, id) => cloudFavs().some(x => x.email === email && x.id === id);
-const plainStack = st => st.map(x => ({ id:x.id, name:x.name, ...(x.virtual ? { virtual:true } : {}) }));
+const plainStack = st => fullStack(st).map(x => ({ id:x.id, name:x.name, ...(x.virtual ? { virtual:true } : {}) }));
+// the saved Drive path of a favourite, turned into a stack that starts at its last folder
+const favRoot = st => { const p = plainStack(st || []); if (!p.length) return []; const last = p[p.length - 1]; return [ { id:last.id, name:last.name, fav:true, pre:p.slice(0, -1) } ]; };
 function toggleFav(f, email, parentId) {
   const l = cloudFavs(), i = l.findIndex(x => x.email === email && x.id === f.id);
   if (i >= 0) { l.splice(i, 1); saveFavs(l); toast('Đã bỏ khỏi Mục hay truy cập.'); }
@@ -3204,10 +3210,14 @@ function toggleFav(f, email, parentId) {
 function favPatch(email, id, fn) { const l = cloudFavs(); let hit = false; for (let i = l.length - 1; i >= 0; i--) if (l[i].email === email && l[i].id === id) { hit = true; if (fn(l[i]) === false) l.splice(i, 1); } if (hit) saveFavs(l); }
 function openFav(x) {
   if (!hasAccount(x.email)) { toast('Gmail ' + x.email + ' chưa nối trên máy này. Vào bánh răng › Google Drive để nối lại.'); return; }
-  if (x.mimeType === FOLDER_MIME) { cloudGo(x.email, plainStack(x.stack || [{ id:x.id, name:x.name }])); return; }
-  cloudNav.email = x.email; cloudNav.stack = plainStack(x.stack || []); renderLibrary();
+  if (x.mimeType === FOLDER_MIME) { cloudGo(x.email, favRoot(x.stack || [{ id:x.id, name:x.name }])); return; }
+  // a file opens straight from here; closing it comes back to this same screen
+  const prev = { email:cloudNav.email, stack:cloudNav.stack };
+  const restore = () => { cloudNav.email = prev.email; cloudNav.stack = prev.stack; renderLibrary(); };
+  cloudNav.email = x.email; cloudNav.stack = favRoot(x.stack || []);
   const f = { id:x.id, name:x.name, mimeType:x.mimeType, size:x.size, parents:x.parentId ? [x.parentId] : [] };
-  if (fileKind(f) === 'pdf') openCloudFile(f, x.parentId); else openViewer(f, x.parentId);
+  if (fileKind(f) === 'pdf') { openCloudFile(f, x.parentId); restore(); } // it reads the account and path before its first wait
+  else { openViewer(f, x.parentId); viewer.onClose = restore; }
 }
 function favMenu(x) {
   openSheet((s, close) => {
@@ -3238,8 +3248,9 @@ function renderCloud(shelf) {
   const crumb = (text, onclick) => el('button', { type:'button', text, onclick });
   bar.append(crumb('Cloud', () => cloudGo(null, [])));
   if (cloudNav.email) {
-    bar.append(el('span', { text:'›' }), crumb(cloudNav.email, () => cloudGo(cloudNav.email, [])));
-    cloudNav.stack.forEach((f, i) => bar.append(el('span', { text:'›' }), crumb(f.name, () => cloudGo(cloudNav.email, cloudNav.stack.slice(0, i + 1)))));
+    const viaFav = cloudNav.stack[0] && cloudNav.stack[0].fav;
+    if (!viaFav) bar.append(el('span', { text:'›' }), crumb(cloudNav.email, () => cloudGo(cloudNav.email, [])));
+    cloudNav.stack.forEach((f, i) => { const b = crumb(f.name, () => cloudGo(cloudNav.email, cloudNav.stack.slice(0, i + 1))); if (f.fav) { const st = favStar(); st.className = 'crumb-star'; b.prepend(st); b.title = cloudNav.email; } bar.append(el('span', { text:'›' }), b); });
     const rf = el('button', { class:'icon-btn sm cloud-refresh', type:'button', 'aria-label':'Làm mới', onclick:() => { cloudNav.cache.clear(); renderLibrary(); } }); rf.innerHTML = ICON_REFRESH; bar.append(rf);
   }
   shelf.append(bar);
@@ -3321,6 +3332,7 @@ function closeViewer() {
   viewer.el.querySelectorAll('video,audio').forEach(v => { try { v.pause(); v.removeAttribute('src'); v.load(); } catch {} });
   viewer.el.remove(); viewer.el = null;
   for (const u of viewer.urls) URL.revokeObjectURL(u); viewer.urls = [];
+  const done = viewer.onClose; viewer.onClose = null; if (done) done();
   return true;
 }
 const viewerUrl = blob => { const u = URL.createObjectURL(blob); viewer.urls.push(u); return u; };
