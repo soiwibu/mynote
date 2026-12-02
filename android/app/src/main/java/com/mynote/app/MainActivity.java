@@ -64,6 +64,12 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCb;
     private FileOutputStream saveOut;
     private String saveName, saveId;
+    /* what this window was opened for ("Mở ở cửa sổ mới"): a payload the page reads from #win=...; null for a normal launch */
+    static final String EXTRA_WIN = "com.mynote.app.WIN";
+    private boolean extraWindow;
+
+    /* each window keeps its own temporary export file, so two windows saving at once don't mix their PDFs */
+    private File exportTmp() { return new File(getCacheDir(), "export-" + getTaskId() + ".tmp"); }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -137,7 +143,10 @@ public class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new Bridge(), "MyNoteAndroid");
         setContentView(web);
+        String win = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_WIN);
+        extraWindow = win != null;
         if (state != null) web.restoreState(state);
+        else if (win != null && win.length() <= 8000) web.loadUrl(HOME + "#win=" + Uri.encode(win));
         else web.loadUrl(HOME);
         UpdateChecker.check(this);
     }
@@ -165,6 +174,19 @@ public class MainActivity extends Activity {
                 web.evaluateJavascript("window.mynoteAppUpdate&&window.mynoteAppUpdate('" + st + "'," + latest + ")", null)));
         }
 
+        /* "Mở ở cửa sổ mới": starts another MyNote window next to this one (split screen when there is room).
+           The payload only tells the new window's page what to open; it never leaves MyNote's own page. */
+        @JavascriptInterface
+        public boolean openWindow(String payload) {
+            if (!trusted || payload == null || payload.length() > 8000) return false;
+            runOnUiThread(() -> {
+                Intent i = new Intent(MainActivity.this, MainActivity.class).putExtra(EXTRA_WIN, payload);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT | Intent.FLAG_ACTIVITY_MULTIPLE_TASK | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT);
+                try { startActivity(i); } catch (Exception e) { toast("Không mở được cửa sổ mới."); }
+            });
+            return true;
+        }
+
         @JavascriptInterface
         public void addAccount(String id) { if (!trusted) return; runOnUiThread(() -> chooseAccount(id)); }
 
@@ -177,7 +199,7 @@ public class MainActivity extends Activity {
             if (!trusted) return false;
             try {
                 if (saveOut != null) try { saveOut.close(); } catch (Exception ignored) { }
-                saveOut = new FileOutputStream(new File(getCacheDir(), "export.tmp"));
+                saveOut = new FileOutputStream(exportTmp());
                 saveName = name; return true;
             } catch (Exception e) { saveOut = null; return false; }
         }
@@ -220,12 +242,15 @@ public class MainActivity extends Activity {
 
     private void share(String mime, String text) {
         File dir = new File(getCacheDir(), "share");
+        /* clear out old shares, but leave ones from the last hour: another MyNote window may have just shared one */
         File[] old = dir.listFiles();
-        if (old != null) for (File f : old) f.delete();
+        long cut = System.currentTimeMillis() - 60L * 60 * 1000;
+        if (old != null) for (File f : old) if (f.lastModified() < cut) f.delete();
         dir.mkdirs();
         String name = saveName == null || saveName.isEmpty() ? "MyNote.pdf" : saveName.replaceAll("[\\\\/:*?\"<>|]", " ").trim();
         File out = new File(dir, name);
-        if (!new File(getCacheDir(), "export.tmp").renameTo(out)) { toast("Không gửi được tệp."); return; }
+        if (out.exists()) out.delete();
+        if (!exportTmp().renameTo(out)) { toast("Không gửi được tệp."); return; }
         Uri uri = ShareProvider.uriFor(out);
         if (text != null && !text.isEmpty()) {
             ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
@@ -252,7 +277,7 @@ public class MainActivity extends Activity {
     private void finishSave(int res, Intent data) {
         String id = saveId; saveId = null;
         if (id == null) return;
-        File tmp = new File(getCacheDir(), "export.tmp");
+        File tmp = exportTmp();
         if (res != RESULT_OK || data == null || data.getData() == null) { tmp.delete(); saved(id, false, "canceled"); return; }
         Uri uri = data.getData();
         new Thread(() -> {
@@ -352,6 +377,13 @@ public class MainActivity extends Activity {
         UpdateChecker.onResume(this);
     }
 
+    /* the page goes away with its window, so a notebook it had open is free for the other windows at once */
+    @Override
+    protected void onDestroy() {
+        if (web != null) { web.removeJavascriptInterface("MyNoteAndroid"); web.loadUrl("about:blank"); web.destroy(); web = null; }
+        super.onDestroy();
+    }
+
     @Override
     protected void onPause() {
         web.evaluateJavascript("window.__mynoteFlush && window.__mynoteFlush()", null);
@@ -362,7 +394,10 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         web.evaluateJavascript("(window.__mynoteBack && window.__mynoteBack()) ? '1' : '0'", value -> {
-            if (!"\"1\"".equals(value)) finish();
+            if (!"\"1\"".equals(value)) {
+                /* an extra window closes for good; the first one behaves as before */
+                if (extraWindow) finishAndRemoveTask(); else finish();
+            }
         });
     }
 
