@@ -180,7 +180,7 @@ svg{display:block}
 .pull-add{position:absolute;transform:translate(-50%,-50%);padding:8px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap;pointer-events:none;box-shadow:var(--shadow)}
 .pull-add[data-ready="1"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
 .paper canvas.pdfbg,.pgsheet canvas.pdfbg{position:absolute;inset:0;width:100%;height:100%;display:block}
-.paper canvas.pdftile{position:absolute;display:block}
+.paper canvas.pdftile,.pgsheet canvas.pdftile{position:absolute;inset:auto;display:block}
 .page canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 .page canvas.ink{mix-blend-mode:multiply}
 .texts{position:absolute;inset:0;pointer-events:none}
@@ -955,7 +955,7 @@ function applyTransform() {
   if (!docMoving) { docMoving = true; docEl.classList.add('mv'); }
   clearTimeout(docMoveT); docMoveT = setTimeout(() => { docMoving = false; docEl.classList.remove('mv'); }, 350);
   placeSelUI(); queueSheets(); placePull();
-  if (ed.page && ed.page.bg) schedulePdfTile();
+  schedulePdfTile();
 }
 let docMoving = false, docMoveT = 0;
 /* ---------------- Continuous pages ----------------
@@ -1378,7 +1378,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-01 d';
+const APP_BUILD = '2026-12-02 a';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function dropTouchGestures() {
@@ -2803,36 +2803,50 @@ async function renderPdfBg() {
   } catch (e) { console.warn('pdf page', e); if (!pdfWarned) { pdfWarned = true; toast(e && e.code === 'pdf_missing' ? 'Máy này không còn tệp PDF gốc của trang này (khôi phục bản sao lưu để lấy lại).' : 'Không vẽ được trang PDF này. Kiểm tra mạng (lần đầu cần tải bộ đọc PDF) rồi mở lại.'); } }
 }
 
-/* zoomed in past the whole-page picture: draw just the part of the page on screen at full sharpness, on top of it */
-const tileC = el('canvas', { class:'pdftile', hidden:'' }); paperEl.append(tileC);
+/* Sharp layer: once the view stops moving, the part of each PDF page that is on screen is drawn again at exactly the
+   screen's pixels (1 picture pixel = 1 screen pixel, lined up with the pixel grid), like a PDF reader app does.
+   The whole-page picture underneath is only what shows while scrolling or zooming. */
 let tileT = 0, tileJob = 0;
-function schedulePdfTile() { clearTimeout(tileT); tileT = setTimeout(renderPdfTile, 180); }
-function hidePdfTile() { ++tileJob; clearTimeout(tileT); if (!tileC.hidden) { tileC.hidden = true; tileC.width = tileC.height = 0; tileC._key = ''; } }
-async function renderPdfTile() {
-  const pg = ed.page, bg = pg && pg.bg, my = ++tileJob;
-  if (!bg || (gesture && (gesture.drawing || gesture.pinch))) { if (!bg) hidePdfTile(); else schedulePdfTile(); return; }
-  const dpr = window.devicePixelRatio || 1, k = ed.s * dpr; // screen pixels per page unit
-  if (PAGE_W * k <= PDF_MAX * 1.02) { hidePdfTile(); return; }
-  const { w, h } = stageSize(), H = pgH(pg), mx = w * 0.25 / ed.s, my2 = h * 0.25 / ed.s;
-  const x0 = Math.max(0, -ed.tx / ed.s - mx), y0 = Math.max(0, -ed.ty / ed.s - my2);
-  const x1 = Math.min(PAGE_W, (w - ed.tx) / ed.s + mx), y1 = Math.min(H, (h - ed.ty) / ed.s + my2);
-  if (x1 <= x0 || y1 <= y0) return;
-  let kk = k; const area = (x1 - x0) * (y1 - y0) * kk * kk, MAXA = 14e6;
-  if (area > MAXA) kk *= Math.sqrt(MAXA / area);
-  const key = [bg.pdf, bg.n, Math.round(kk * 100), Math.round(x0), Math.round(y0), Math.round(x1), Math.round(y1)].join(':');
-  if (tileC._key === key && !tileC.hidden) return;
-  try {
-    const doc = await pdfDoc(bg.pdf), page = await doc.getPage(bg.n);
-    const s = PAGE_W * kk / page.getViewport({ scale:1 }).width;
-    const vp = page.getViewport({ scale:s, offsetX:-x0 * kk, offsetY:-y0 * kk });
-    const cv = document.createElement('canvas'); cv.width = Math.ceil((x1 - x0) * kk); cv.height = Math.ceil((y1 - y0) * kk);
-    const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
-    await page.render({ canvasContext:c, viewport:vp }).promise;
-    if (my !== tileJob || ed.page !== pg) return;
-    tileC.width = cv.width; tileC.height = cv.height; tileC.getContext('2d').drawImage(cv, 0, 0); cv.width = cv.height = 0;
-    Object.assign(tileC.style, { left:x0 + 'px', top:y0 + 'px', width:(x1 - x0) + 'px', height:(y1 - y0) + 'px' });
-    tileC._key = key; tileC.hidden = false;
-  } catch (e) { console.warn('pdf tile', e); }
+function schedulePdfTile() { clearTimeout(tileT); tileT = setTimeout(renderPdfTiles, 140); }
+function dropTile(host) { if (host && host._tile) { host._tile.remove(); host._tile.width = host._tile.height = 0; host._tile = null; host._tileKey = ''; } }
+function hidePdfTile() { ++tileJob; clearTimeout(tileT); dropTile(paperEl); }
+async function renderPdfTiles() {
+  const my = ++tileJob;
+  if (!ed.nb || !lay.pages.length) return;
+  if (gesture.drawing || gesture.pinch || gesture.erase || gesture.lasso || docMoving) { schedulePdfTile(); return; }
+  const dpr = window.devicePixelRatio || 1, s = ed.s, k = s * dpr, r = sRect(), { w, h } = stageSize(), oy = docOy();
+  const v0 = -oy / s, v1 = (h - oy) / s;
+  const jobs = [];
+  for (let i = pageIndexAt(v0); i < lay.pages.length && lay.tops[i] <= v1; i++) {
+    const pg = lay.pages[i]; if (!pg.bg) continue;
+    const top = lay.tops[i], H = pgH(pg);
+    // visible part of this page, in device pixels, snapped outward to whole pixels
+    const X = x => (r.left + ed.tx + x * s) * dpr, Y = y => (r.top + oy + (top + y) * s) * dpr;
+    const dx0 = Math.floor(Math.max(X(0), r.left * dpr)), dx1 = Math.ceil(Math.min(X(PAGE_W), (r.left + w) * dpr));
+    const dy0 = Math.floor(Math.max(Y(0), r.top * dpr)), dy1 = Math.ceil(Math.min(Y(H), (r.top + h) * dpr));
+    if (dx1 - dx0 < 8 || dy1 - dy0 < 8 || (dx1 - dx0) * (dy1 - dy0) > 20e6) continue;
+    const x0 = (dx0 / dpr - r.left - ed.tx) / s, y0 = (dy0 / dpr - r.top - oy) / s - top;
+    const host = pg === ed.page ? paperEl : (lay.sheets.get(pg.id) || {}).el;
+    if (!host) continue;
+    const key = [pg.bg.pdf, pg.bg.n, k.toFixed(4), x0.toFixed(2), y0.toFixed(2), dx1 - dx0, dy1 - dy0].join(':');
+    if (host._tileKey === key && host._tile) continue;
+    jobs.push({ pg, host, key, x0, y0, cw:dx1 - dx0, ch:dy1 - dy0 });
+  }
+  for (const j of jobs) {
+    if (my !== tileJob) return;
+    try {
+      const doc = await pdfDoc(j.pg.bg.pdf), page = await doc.getPage(j.pg.bg.n);
+      const vp = page.getViewport({ scale:PAGE_W * k / page.getViewport({ scale:1 }).width, offsetX:-j.x0 * k, offsetY:-j.y0 * k });
+      const cv = document.createElement('canvas'); cv.width = j.cw; cv.height = j.ch; cv.className = 'pdftile';
+      const c = cv.getContext('2d', { alpha:false }); c.fillStyle = '#fff'; c.fillRect(0, 0, j.cw, j.ch);
+      await page.render({ canvasContext:c, viewport:vp }).promise;
+      if (my !== tileJob || !j.host.isConnected || (j.host === paperEl && ed.page !== j.pg)) { cv.width = cv.height = 0; return; }
+      Object.assign(cv.style, { left:j.x0 + 'px', top:j.y0 + 'px', width:(j.cw / k) + 'px', height:(j.ch / k) + 'px' });
+      const sh = j.host === paperEl ? null : lay.sheets.get(j.pg.id);
+      j.host.insertBefore(cv, sh && sh.cv && sh.cv.parentNode === j.host ? sh.cv : null);
+      dropTile(j.host); j.host._tile = cv; j.host._tileKey = j.key;
+    } catch (e) { console.warn('pdf tile', e); }
+  }
 }
 
 function pdfOpenErr(e) {
