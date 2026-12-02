@@ -183,6 +183,8 @@ svg{display:block}
 .paper canvas.pdftile,.pgsheet canvas.pdftile{position:absolute;inset:auto;display:block}
 .page canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 .page canvas.ink{mix-blend-mode:multiply}
+.page canvas.inklo{display:none}
+#doc.mv .page.tiled canvas.inklo{display:block}
 .texts{position:absolute;inset:0;pointer-events:none}
 .tb{position:absolute;min-width:24px;max-width:calc(100% - 20px);outline:none;white-space:pre-wrap;word-break:break-word;line-height:1.35;font-family:var(--f-body);padding:4px 6px;border-radius:4px;cursor:text;pointer-events:none}
 .text-mode .tb{pointer-events:auto;box-shadow:0 0 0 1.5px rgba(43,84,217,.25)}
@@ -842,13 +844,16 @@ const stage = $('#stage'), pageEl = $('#page'), paperEl = $('#paper'), textsEl =
 const inkX = inkC.getContext('2d');
 const pdfC = el('canvas', { class:'pdfbg', hidden:'' }); paperEl.append(pdfC);
 let liveX = liveC.getContext('2d');
+// low-res whole-page ink, only shown under the sharp on-screen ink while the page is moving (see resizeCanvases)
+const inkLo = el('canvas', { class:'ink inklo' }); inkC.before(inkLo); const inkLoX = inkLo.getContext('2d');
+function inkT(ctx) { ctx.setTransform(ed.k, 0, 0, ed.k, -ed.ox * ed.k, -ed.oy * ed.k); }
 const prefs = (() => { try { return JSON.parse(localStorage.getItem('somuc.prefs')) || {}; } catch { return {}; } })();
 const tset = Object.assign({ pen:{ c:'#1C1F26', s:1 }, hl:{ c:'#FFE14D', s:1 }, eraser:{ s:1 }, text:{ c:'#1C1F26', s:1 } }, prefs.tset || {});
 if (!tset.eraser.mode) tset.eraser.mode = 'stroke';
 const FAV_DEFAULT = { pen:['#1C1F26','#2453D6','#D23C3C','#1F8A5B','#7A3FC4','#E07B1A','#8A8F98'], hl:['#FFE14D','#8EF0A6','#FF9ED1','#8FD3FF','#FFC078','#C7B3FF','#D9DCE3'], text:['#1C1F26','#2453D6','#D23C3C','#1F8A5B','#7A3FC4','#E07B1A','#8A8F98'] };
 const favs = {}; for (const k in FAV_DEFAULT) favs[k] = (prefs.favs && Array.isArray(prefs.favs[k]) && prefs.favs[k].length === 7) ? prefs.favs[k].slice() : FAV_DEFAULT[k].slice();
 const PALETTE = ['#000000','#1C1F26','#4A4F59','#8A8F98','#C4C8CF','#FFFFFF','#5C3A1E','#8B5A2B','#D23C3C','#E8475F','#FF7A9E','#E07B1A','#F2A33A','#FFD23F','#B5C900','#1F8A5B','#2BB673','#13A8A8','#2BB3E6','#2453D6','#3D3DB8','#7A3FC4','#B14FC5','#E05FD0','#FFE14D','#8EF0A6','#FF9ED1','#8FD3FF','#FFC078','#C7B3FF','#B8F2E6','#FFB3B3'];
-const ed = { nb:null, idx:0, page:null, tool:prefs.tool || 'pen', fingerDraw: prefs.fingerDraw !== undefined ? prefs.fingerDraw : true, shapeSnap: prefs.shapeSnap !== undefined ? prefs.shapeSnap : true, penSeen:false, s:1, tx:0, ty:0, k:1, history:new Map(), hidden:null };
+const ed = { nb:null, idx:0, page:null, tool:prefs.tool || 'pen', fingerDraw: prefs.fingerDraw !== undefined ? prefs.fingerDraw : true, shapeSnap: prefs.shapeSnap !== undefined ? prefs.shapeSnap : true, penSeen:false, s:1, tx:0, ty:0, k:1, history:new Map(), hidden:null, ox:0, oy:0, tiled:false, tileKey:'' };
 function savePrefs() { try { localStorage.setItem('somuc.prefs', JSON.stringify({ tb2:prefs.tb2, tset, favs, tool:ed.tool, fingerDraw:ed.fingerDraw, shapeSnap:ed.shapeSnap, dock:prefs.dock, floatPos:prefs.floatPos })); } catch {} }
 function hist() { const id = ed.page.id; if (!ed.history.has(id)) ed.history.set(id, { undo:[], redo:[] }); return ed.history.get(id); }
 
@@ -953,7 +958,7 @@ function applyTransform() {
   // while the pages are moving, keep them on their own GPU layer so each frame is just a move, not a repaint of every page;
   // a moment after they stop, the layer is dropped again so paper lines and typed text get redrawn sharp at the new zoom
   if (!docMoving) { docMoving = true; docEl.classList.add('mv'); }
-  clearTimeout(docMoveT); docMoveT = setTimeout(() => { docMoving = false; docEl.classList.remove('mv'); }, 350);
+  clearTimeout(docMoveT); docMoveT = setTimeout(() => { if (ed.tiled || ed.s * (window.devicePixelRatio || 1) > MAX_BACKING / PAGE_W) { if (gesture.drawing) ed.rezLater = true; else resizeCanvases(); } docMoving = false; docEl.classList.remove('mv'); }, 350);
   placeSelUI(); queueSheets(); placePull();
   schedulePdfTile();
 }
@@ -1106,36 +1111,75 @@ function settleView(noSnap) {
 }
 let zoomBadgeT = null;
 function showZoom() { const b = $('#zoomBadge'); b.textContent = Math.round(ed.s / (ed.fitS || ed.s) * 100) + '%'; b.classList.add('on'); clearTimeout(zoomBadgeT); zoomBadgeT = setTimeout(() => b.classList.remove('on'), 900); }
+/* Ink canvases: when the whole page fits in MAX_BACKING pixels it is drawn whole. Zoomed in past that, the ink and live
+   canvases cover only the part of the page that is on screen, at exactly the screen's pixels (sharp at any zoom), and are
+   redrawn each time the view stops moving. A whole-page low-res copy (inkLo) fills in only while the page is moving. */
 function resizeCanvases() {
-  const dpr = window.devicePixelRatio || 1;
-  const k = Math.min(ed.s * dpr, MAX_BACKING / PAGE_W);
-  const W = Math.round(PAGE_W * k), H = Math.round(curH() * k);
+  const dpr = window.devicePixelRatio || 1, want = ed.s * dpr, cap = MAX_BACKING / PAGE_W;
   renderPdfBg();
-  if (inkC.width === W && inkC.height === H) return false;
-  ed.k = W / PAGE_W;
-  inkC.width = W; inkC.height = H; liveC.width = W; liveC.height = H;
-  redrawInk();
+  if (want <= cap * 1.02 || !ed.page) {
+    const k = Math.min(want, cap), W = Math.round(PAGE_W * k), H = Math.round(curH() * k);
+    const was = ed.tiled;
+    if (was) { ed.tiled = false; ed.tileKey = ''; pageEl.classList.remove('tiled'); inkC.style.cssText = liveC.style.cssText = ''; inkLo.width = inkLo.height = 0; }
+    if (!was && inkC.width === W && inkC.height === H) return false;
+    ed.k = W / PAGE_W; ed.ox = ed.oy = 0;
+    inkC.width = W; inkC.height = H; liveC.width = W; liveC.height = H;
+    redrawInk();
+    return true;
+  }
+  const s = ed.s, r = sRect(), { w, h } = stageSize(), H = curH();
+  const X = x => (r.left + ed.tx + x * s) * dpr, Y = y => (r.top + ed.ty + y * s) * dpr;
+  const dx0 = Math.floor(Math.max(X(0), r.left * dpr)), dx1 = Math.ceil(Math.min(X(PAGE_W), (r.left + w) * dpr));
+  const dy0 = Math.floor(Math.max(Y(0), r.top * dpr)), dy1 = Math.ceil(Math.min(Y(H), (r.top + h) * dpr));
+  if (dx1 - dx0 < 4 || dy1 - dy0 < 4) return false; // live page is off screen
+  const cw = dx1 - dx0, ch = dy1 - dy0, x0 = (dx0 / dpr - r.left - ed.tx) / s, y0 = (dy0 / dpr - r.top - ed.ty) / s;
+  const key = [want.toFixed(4), x0.toFixed(2), y0.toFixed(2), cw, ch, ed.page.id].join(':');
+  if (ed.tiled && key === ed.tileKey) return false;
+  const LW = Math.round(PAGE_W * cap), LH = Math.round(H * cap);
+  let loStale = !ed.tiled || inkLo.width !== LW || inkLo.height !== LH || ed.loPage !== ed.page;
+  if (loStale) { inkLo.width = LW; inkLo.height = LH; }
+  ed.tiled = true; ed.tileKey = key; ed.k = want; ed.ox = x0; ed.oy = y0;
+  const css = { left:x0 + 'px', top:y0 + 'px', width:(cw / want) + 'px', height:(ch / want) + 'px' };
+  for (const c of [inkC, liveC]) { c.width = cw; c.height = ch; Object.assign(c.style, css); }
+  pageEl.classList.add('tiled');
+  redrawInk(!loStale);
   return true;
 }
 let rezT = null;
-function scheduleRez() { clearTimeout(rezT); rezT = setTimeout(() => { if (!gesture.drawing) resizeCanvases(); refreshSheetRes(); }, 220); }
+function scheduleRez() { clearTimeout(rezT); rezT = setTimeout(() => { if (!gesture.drawing) resizeCanvases(); else ed.rezLater = true; refreshSheetRes(); }, 220); }
 let lastW = 0;
 window.addEventListener('resize', () => { if (!ed.nb) return; const w = stage.getBoundingClientRect().width; if (Math.abs(w - lastW) < 2) return; lastW = w; fitPage(); });
 
 /* ---------------- Ink rendering ---------------- */
 function penWidth(w, pr) { return w * (0.45 + pr * 0.95); }
+/* Pen strokes follow a Catmull-Rom curve through the recorded points (cut into short pieces), so they stay round and
+   smooth even when zoomed far in. Pieces of the same width are joined into one path; width changes ease along the curve. */
 function strokePen(ctx, s, from) {
   const p = s.p, n = p.length / 3, w = s.w;
   ctx.strokeStyle = s.c; ctx.fillStyle = s.c; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   if (n === 1) { ctx.beginPath(); ctx.arc(p[0], p[1], penWidth(w, p[2]) / 2, 0, Math.PI*2); ctx.fill(); return; }
-  const start = Math.max(1, from || 1);
-  for (let i = start; i < n; i++) {
-    const x0 = p[(i-1)*3], y0 = p[(i-1)*3+1], x1 = p[i*3], y1 = p[i*3+1];
-    const ax = i === 1 ? x0 : (p[(i-2)*3] + x0) / 2, ay = i === 1 ? y0 : (p[(i-2)*3+1] + y0) / 2;
-    const bx = (x0 + x1) / 2, by = (y0 + y1) / 2;
-    ctx.lineWidth = penWidth(w, p[(i-1)*3+2]);
-    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.quadraticCurveTo(x0, y0, bx, by); ctx.stroke();
+  const I = i => (i < 0 ? 0 : i >= n ? n - 1 : i) * 3;
+  let cw = -1, open = false, px = 0, py = 0;
+  for (let j = Math.max(1, from || 1); j < n; j++) {
+    const a = I(j - 2), b = I(j - 1), c = I(j), d = I(j + 1);
+    const x1 = p[b], y1 = p[b+1], x2 = p[c], y2 = p[c+1];
+    const t1x = (x2 - p[a]) / 2, t1y = (y2 - p[a+1]) / 2, t2x = (p[d] - x1) / 2, t2y = (p[d+1] - y1) / 2;
+    const w1 = penWidth(w, p[b+2]), w2 = penWidth(w, p[c+2]);
+    const m = Math.max(1, Math.min(24, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 1.5)));
+    if (!open) { px = x1; py = y1; }
+    for (let k = 1; k <= m; k++) {
+      const t = k / m, t2 = t * t, t3 = t2 * t;
+      const h1 = 2*t3 - 3*t2 + 1, h2 = t3 - 2*t2 + t, h3 = -2*t3 + 3*t2, h4 = t3 - t2;
+      const x = h1*x1 + h2*t1x + h3*x2 + h4*t2x, y = h1*y1 + h2*t1y + h3*y2 + h4*t2y;
+      const lw = w1 + (w2 - w1) * (t - 0.5 / m);
+      if (!open || Math.abs(lw - cw) > Math.max(0.06, cw * 0.03)) {
+        if (open) ctx.stroke();
+        cw = lw; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(px, py); open = true;
+      }
+      ctx.lineTo(x, y); px = x; py = y;
+    }
   }
+  if (open) ctx.stroke();
 }
 function penTail(ctx, s) { const p = s.p, n = p.length / 3; if (n < 2) return; const i = n - 1; const x0 = p[(i-1)*3], y0 = p[(i-1)*3+1]; ctx.lineWidth = penWidth(s.w, p[i*3+2]); ctx.strokeStyle = s.c; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo((x0 + p[i*3]) / 2, (y0 + p[i*3+1]) / 2); ctx.lineTo(p[i*3], p[i*3+1]); ctx.stroke(); }
 function hlPath(ctx, p) {
@@ -1146,12 +1190,18 @@ function hlPath(ctx, p) {
 }
 function strokeHL(ctx, s) { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = 0.55; ctx.strokeStyle = s.c; ctx.lineWidth = s.w; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; hlPath(ctx, s.p); ctx.stroke(); ctx.restore(); }
 function drawStroke(ctx, s) { if (s.t === 'hl') strokeHL(ctx, s); else strokePen(ctx, s); }
-function redrawInk() {
+function redrawInk(tileOnly) {
   if (!ed.page) return;
   inkX.setTransform(1,0,0,1,0,0); inkX.clearRect(0, 0, inkC.width, inkC.height);
-  inkX.setTransform(ed.k,0,0,ed.k,0,0);
-  const hid = ed.hidden;
-  for (const s of ed.page.strokes) if (!hid || !hid.has(s)) drawStroke(inkX, s);
+  inkT(inkX);
+  const hid = ed.hidden, strokes = ed.page.strokes;
+  const vx0 = ed.ox, vy0 = ed.oy, vx1 = ed.ox + inkC.width / ed.k, vy1 = ed.oy + inkC.height / ed.k;
+  for (const s of strokes) { if (hid && hid.has(s)) continue; const b = s.bb; if (b && (b[2] < vx0 || b[0] > vx1 || b[3] < vy0 || b[1] > vy1)) continue; drawStroke(inkX, s); }
+  if (ed.tiled && !tileOnly) {
+    const k = inkLo.width / PAGE_W; inkLoX.setTransform(1,0,0,1,0,0); inkLoX.clearRect(0, 0, inkLo.width, inkLo.height); inkLoX.setTransform(k,0,0,k,0,0);
+    for (const s of strokes) if (!hid || !hid.has(s)) drawStroke(inkLoX, s);
+    ed.loPage = ed.page;
+  }
 }
 
 /* ---------------- Text boxes ---------------- */
@@ -1254,7 +1304,7 @@ function beginStroke(e) {
   const s = { t: t === 'hl' ? 'hl' : 'pen', c: st.c, w, arr:[pt.x, pt.y, pr], sp:pr };
   gesture.drawing = { id:e.pointerId, s, type:e.pointerType, startT:performance.now(), drawn:1, hx:e.clientX, hy:e.clientY, hold:0, snapped:null };
   armHold();
-  liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); liveX.setTransform(ed.k,0,0,ed.k,0,0);
+  liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); inkT(liveX);
   if (s.t === 'pen') { liveX.fillStyle = s.c; liveX.beginPath(); liveX.arc(pt.x, pt.y, penWidth(w, pr)/2, 0, Math.PI*2); liveX.fill(); }
   else renderLiveHL();
 }
@@ -1269,7 +1319,7 @@ function trySnapShape(d) {
 function renderLiveFull() {
   const d = gesture.drawing, s = d.s;
   if (s.t !== 'pen') { renderLiveHL(); return; }
-  liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); liveX.setTransform(ed.k,0,0,ed.k,0,0);
+  liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); inkT(liveX);
   strokePen(liveX, { p:s.arr, w:s.w, c:s.c }); d.drawn = s.arr.length / 3;
 }
 function extendStroke(e) {
@@ -1295,7 +1345,7 @@ function extendStroke(e) {
   } else { if (!d.raf) d.raf = requestAnimationFrame(() => { d.raf = 0; renderLiveHL(); }); }
 }
 function renderLiveHL() {
-  const s = gesture.drawing.s; liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); liveX.setTransform(ed.k,0,0,ed.k,0,0);
+  const s = gesture.drawing.s; liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); inkT(liveX);
   liveX.save(); liveX.globalAlpha = 0.55; liveX.strokeStyle = s.c; liveX.lineWidth = s.w; liveX.lineCap = 'round'; liveX.lineJoin = 'round'; hlPath(liveX, s.arr); liveX.stroke(); liveX.restore();
 }
 function endStroke(cancel) {
@@ -1305,7 +1355,9 @@ function endStroke(cancel) {
   const s = d.s; const p = new Float32Array(s.arr);
   const stroke = { t:s.t, c:s.c, w:s.w, p, bb:bbox(p, s.w) };
   ed.page.strokes.push(stroke);
-  inkX.setTransform(ed.k,0,0,ed.k,0,0); drawStroke(inkX, stroke);
+  inkT(inkX); drawStroke(inkX, stroke);
+  if (ed.tiled) { const k = inkLo.width / PAGE_W; inkLoX.setTransform(k,0,0,k,0,0); drawStroke(inkLoX, stroke); }
+  if (ed.rezLater) { ed.rezLater = false; scheduleRez(); }
   pushOp({ type:'add', stroke }); markDirty();
 }
 
@@ -1378,7 +1430,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-02 a';
+const APP_BUILD = '2026-12-02 b';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function dropTouchGestures() {
@@ -1675,7 +1727,7 @@ function extendLasso(e) {
 }
 function drawLasso() {
   const g = gesture.lasso; if (!g) return; const a = g.pts;
-  liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); liveX.setTransform(ed.k,0,0,ed.k,0,0);
+  liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); inkT(liveX);
   liveX.save(); liveX.lineWidth = 1.6 / ed.s; liveX.setLineDash([7 / ed.s, 5 / ed.s]); liveX.strokeStyle = '#2B54D9'; liveX.fillStyle = 'rgba(43,84,217,.06)';
   liveX.beginPath(); liveX.moveTo(a[0], a[1]); for (let i = 2; i < a.length; i += 2) liveX.lineTo(a[i], a[i+1]); if (a.length > 4) { liveX.closePath(); liveX.fill(); } liveX.stroke(); liveX.restore();
 }
@@ -1720,7 +1772,7 @@ function moveSelDrag(e) {
 function renderSelLive() {
   const g = gesture.sel; if (!g || !sel) return; const { k, ex, ey } = selXform(g);
   liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height);
-  liveX.setTransform(ed.k * k, 0, 0, ed.k * k, ed.k * ex, ed.k * ey);
+  liveX.setTransform(ed.k * k, 0, 0, ed.k * k, ed.k * (ex - ed.ox), ed.k * (ey - ed.oy));
   for (const s of ed.page.strokes) if (sel.strokes.has(s)) drawStroke(liveX, s);
   for (const t of ed.page.texts) if (sel.texts.has(t.id)) { const n = textsEl.querySelector(`[data-id="${t.id}"]`); if (n) { n.style.left = (t.x * k + ex) + 'px'; n.style.top = (t.y * k + ey) + 'px'; n.style.fontSize = (t.s * k) + 'px'; } }
   for (const im of ed.page.images) if (sel.images.has(im.id)) { const n = imgsEl.querySelector(`[data-id="${im.id}"]`); if (n) Object.assign(n.style, { left:(im.x * k + ex) + 'px', top:(im.y * k + ey) + 'px', width:(im.w * k) + 'px', height:(im.h * k) + 'px' }); }
