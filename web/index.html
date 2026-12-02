@@ -3356,15 +3356,16 @@ const MEDIA_WARN = 300 * 1024 * 1024, DOC_MAX = 80 * 1024 * 1024;
 // once. The file never leaves Google and this device. Leftover copies (if the app was closed mid-way) are swept later.
 const OFFICE_TARGET = { docx:'document', doc:'document', rtf:'document', odt:'document', xlsx:'spreadsheet', xlsm:'spreadsheet', xls:'spreadsheet', ods:'spreadsheet', pptx:'presentation', ppt:'presentation', odp:'presentation' };
 const officeTarget = f => { const e = (((f.name || '').match(/\.([a-z0-9]+)$/i) || [])[1] || '').toLowerCase(); const k = fileKind(f); return OFFICE_TARGET[e] || (k === 'docx' ? 'document' : k === 'xlsx' ? 'spreadsheet' : k === 'pptx' ? 'presentation' : null); };
-const swept = new Set();
+const swept = new Set(), PREVIEW_PREFIX = 'MyNote xem tạm · ';
+// the marker is an appProperty: private to MyNote's Google project, so no other app or person can tag a real file with it
 async function sweepPreviews(email) {
   if (swept.has(email)) return; swept.add(email);
-  try { for (const x of await gList(email, `properties has { key='mynote' and value='preview' } and 'me' in owners`, {}, false, 50)) await gfetch(email, GAPI + '/files/' + encodeURIComponent(x.id) + '?supportsAllDrives=true', { method:'DELETE' }, false).catch(() => {}); } catch {}
+  try { for (const x of await gList(email, `appProperties has { key='mynote' and value='preview' } and 'me' in owners and trashed = false`, {}, false, 50)) if ((x.name || '').startsWith(PREVIEW_PREFIX)) await gTrash(email, x.id).catch(() => {}); } catch {}
 }
 async function gOfficeToPdf(email, f, onProg) {
   const target = officeTarget(f); if (!target) throw { code:'bad_file' };
   sweepPreviews(email);
-  const res = await gfetch(email, GAPI + '/files/' + encodeURIComponent(f.id) + '/copy?supportsAllDrives=true&fields=id', { method:'POST', headers:{ 'Content-Type':'application/json; charset=UTF-8' }, body:JSON.stringify({ name:'MyNote xem tạm · ' + f.name, mimeType:'application/vnd.google-apps.' + target, parents:['root'], properties:{ mynote:'preview' } }) }, true);
+  const res = await gfetch(email, GAPI + '/files/' + encodeURIComponent(f.id) + '/copy?supportsAllDrives=true&fields=id', { method:'POST', headers:{ 'Content-Type':'application/json; charset=UTF-8' }, body:JSON.stringify({ name:PREVIEW_PREFIX + f.name, mimeType:'application/vnd.google-apps.' + target, parents:['root'], appProperties:{ mynote:'preview' } }) }, true);
   const copy = await res.json();
   try { return await gDownloadBytes(email, { id:copy.id, size:0 }, onProg, 'application/pdf'); }
   finally { gfetch(email, GAPI + '/files/' + encodeURIComponent(copy.id) + '?supportsAllDrives=true', { method:'DELETE' }, true).catch(() => {}); }
