@@ -471,6 +471,9 @@ select.input{appearance:auto;padding-right:10px}
 .input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .pop{border-radius:20px}
 .toast{border-radius:999px;padding:11px 18px;background:#262420}
+.toast-act{display:flex;align-items:center;gap:14px;padding:6px 6px 6px 18px}
+.toast-act button{color:#FFD66B;font-weight:700;font-size:14px;padding:8px 12px;border-radius:999px}
+.toast-act button:active{background:rgba(255,255,255,.12)}
 /* editor */
 .ed-top{gap:6px;padding-block:8px}
 .ed-title{font-family:var(--f-display);font-size:17px;font-weight:700;letter-spacing:-.01em}
@@ -3329,13 +3332,22 @@ const plainStack = st => fullStack(st).map(x => ({ id:x.id, name:x.name, ...(x.v
 const favRoot = st => { const p = plainStack(st || []); if (!p.length) return []; const last = p[p.length - 1]; return [ { id:last.id, name:last.name, fav:true, pre:p.slice(0, -1) } ]; };
 function toggleFav(f, email, parentId) {
   const l = cloudFavs(), i = l.findIndex(x => x.email === email && x.id === f.id);
-  if (i >= 0) { l.splice(i, 1); saveFavs(l); toast('Đã bỏ khỏi Mục hay truy cập.'); }
+  if (i >= 0) { unpinFav(email, f.id); return; }
   else {
     const isFolder = f.mimeType === FOLDER_MIME;
     l.push({ email, id:f.id, name:f.name, mimeType:f.mimeType, size:f.size || '', parentId:parentId || null, stack:plainStack(isFolder ? [...cloudNav.stack, { id:f.id, name:f.name }] : cloudNav.stack), at:now() });
     saveFavs(l); toast('Đã thêm vào Mục hay truy cập.');
   }
   renderLibrary();
+}
+// unpinning by mistake is easy: every unpin shows Undo, which puts it back in the same spot
+function unpinFav(email, id) {
+  const l = cloudFavs(), i = l.findIndex(x => x.email === email && x.id === id); if (i < 0) return;
+  const [item] = l.splice(i, 1); saveFavs(l); renderLibrary();
+  document.querySelectorAll('.toast').forEach(n => n.remove());
+  const t = el('div', { class:'toast toast-act', role:'status' }, [ el('span', { text:'Đã bỏ khỏi Mục hay truy cập.' }),
+    el('button', { type:'button', text:'Hoàn tác', onclick:() => { t.remove(); const now2 = cloudFavs(); if (!now2.some(x => x.email === item.email && x.id === item.id)) now2.splice(Math.min(i, now2.length), 0, item); saveFavs(now2); renderLibrary(); } }) ]);
+  document.body.append(t); setTimeout(() => t.remove(), 7000);
 }
 function favPatch(email, id, fn) { const l = cloudFavs(); let hit = false; for (let i = l.length - 1; i >= 0; i--) if (l[i].email === email && l[i].id === id) { hit = true; if (fn(l[i]) === false) l.splice(i, 1); } if (hit) saveFavs(l); }
 function openFav(x) {
@@ -3354,12 +3366,12 @@ function favMenu(x) {
     s.append(el('h2', { text:x.name }), el('p', { class:'fv-hint', style:'text-align:left;margin-top:0', text:x.email }));
     s.append(el('div', { class:'menu-list' }, [
       el('button', { class:'menu-item', type:'button', text:x.mimeType === FOLDER_MIME ? 'Mở thư mục' : 'Mở', onclick:() => { close(); openFav(x); } }),
-      el('button', { class:'menu-item', type:'button', text:'Bỏ khỏi Mục hay truy cập', onclick:() => { close(); favPatch(x.email, x.id, () => false); renderLibrary(); toast('Đã bỏ khỏi Mục hay truy cập.'); } }),
+      el('button', { class:'menu-item', type:'button', text:'Bỏ khỏi Mục hay truy cập', onclick:() => { close(); unpinFav(x.email, x.id); } }),
     ]));
   });
 }
 function favUnstar(x) {
-  const b = el('button', { class:'icon-btn sm star-btn', type:'button', 'aria-pressed':'true', 'aria-label':'Bỏ khỏi Mục hay truy cập: ' + x.name, onclick:e => { e.stopPropagation(); favPatch(x.email, x.id, () => false); renderLibrary(); toast('Đã bỏ khỏi Mục hay truy cập.'); } });
+  const b = el('button', { class:'icon-btn sm star-btn', type:'button', 'aria-pressed':'true', 'aria-label':'Bỏ khỏi Mục hay truy cập: ' + x.name, onclick:e => { e.stopPropagation(); unpinFav(x.email, x.id); } });
   b.innerHTML = ICON_STAR; return b;
 }
 function favCard(x) {
