@@ -1958,11 +1958,19 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-02 n';
+const APP_BUILD = '2026-12-02 p';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
+function revertPalmMove() {
+  const sn = gesture.snap; gesture.snap = null;
+  if (!sn || performance.now() - sn.t > 600) return;
+  stopAnim(); ed.tx = sn.tx; ed.ty = sn.ty; if (ed.s !== sn.s) { ed.s = sn.s; scheduleRez(); } applyTransform();
+}
+function isPalm(e) { return Math.max(e.width || 0, e.height || 0) >= 40; } // a resting hand has a much bigger contact than a fingertip
 function dropTouchGestures() {
   if (!gesture.touches.size) return;
+  for (const id of gesture.touches.keys()) pen.held.add(id);
+  revertPalmMove();
   if (gesture.drawing && gesture.drawing.type === 'touch') endStroke(true);
   if (gesture.erase && gesture.erase.type === 'touch') cancelErase();
   if (gesture.lasso && gesture.lasso.type === 'touch') endLasso(true);
@@ -1977,9 +1985,28 @@ function penUp(e) { if (e.pointerType === 'pen') pen.last = performance.now(); e
 for (const t of ['pointerover', 'pointerenter', 'pointermove', 'pointerdown', 'pointerrawupdate']) document.addEventListener(t, penHere, { capture:true, passive:true });
 for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, penUp, { capture:true, passive:true });
 for (const t of ['pointerout', 'pointerleave']) document.addEventListener(t, e => { if (e.pointerType === 'pen' && !e.relatedTarget) pen.last = Math.min(pen.last, performance.now() - 120); }, { capture:true, passive:true });
+/* a finger tap on a button while another finger or the palm is already resting on the screen is a "non-primary" touch,
+   and the browser sends no click for it, so toolbar buttons seemed dead while the hand rested on the page. Tap them ourselves. */
+(() => {
+  const UI = '.tray, .ed-top, .pop, .sel-bar, .scrim, .ov-head';
+  const downs = new Map();
+  document.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch' || e.isPrimary) return;
+    const b = e.target.closest && e.target.closest('button, label, [role="button"]');
+    if (b && b.closest(UI)) downs.set(e.pointerId, { b, x:e.clientX, y:e.clientY });
+  }, true);
+  document.addEventListener('pointerup', e => {
+    const d = downs.get(e.pointerId); if (!d) return; downs.delete(e.pointerId);
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12 || d.b.disabled) return;
+    const hit = document.elementFromPoint(e.clientX, e.clientY);
+    if (hit && d.b.contains(hit)) d.b.click();
+  }, true);
+  document.addEventListener('pointercancel', e => downs.delete(e.pointerId), true);
+})();
 function startPinch() {
   const [a, b] = [...gesture.touches.values()];
   gesture.pinch = { d0:Math.hypot(b.x - a.x, b.y - a.y) || 1, s0:ed.s, mx:(a.x + b.x)/2, my:(a.y + b.y)/2, tx0:ed.tx, ty0:ed.ty, t:performance.now(), moved:0 };
+  if (!gesture.snap || performance.now() - gesture.snap.t > 600) gesture.snap = { tx:ed.tx, ty:ed.ty, s:ed.s, t:performance.now() };
   gesture.mode = 'pinch'; velReset(); lay.zoomed = false;
 }
 function stageDown(e) {
@@ -1995,7 +2022,7 @@ function stageDown(e) {
   }
   if (e.pointerType === 'pen' && !ed.penSeen) { ed.penSeen = true; if (ed.fingerDraw) { ed.fingerDraw = false; savePrefs(); toast('Đã nhận bút cảm ứng. Giờ bút để viết, ngón tay để lướt trang. Khi bút ở gần màn hình thì ngón tay bị bỏ qua.'); } }
   if (e.pointerType === 'touch') {
-    if (penBlocksTouch()) { pen.held.add(e.pointerId); return; } // stylus is near: only the pen counts (picked up on the next move once the pen is gone)
+    if (penBlocksTouch() || isPalm(e)) { pen.held.add(e.pointerId); return; } // stylus is near: only the pen counts (picked up on the next move once the pen is gone)
     gesture.touches.set(e.pointerId, { x:e.clientX - sr.left, y:e.clientY - sr.top });
     if (gesture.touches.size === 2) {
       if (gesture.drawing && gesture.drawing.type === 'touch') endStroke(true);
@@ -2004,11 +2031,11 @@ function stageDown(e) {
       if (gesture.sel && gesture.sel.type === 'touch') endSelDrag(true);
       gesture.tap = null; startPinch(); return;
     }
-    if (gesture.touches.size > 2) return;
+    if (gesture.touches.size > 2) { dropTouchGestures(); return; } // three or more contacts at once: that's a hand, not a gesture
     if (gesture.drawing || gesture.erase || gesture.lasso || gesture.sel) return; // pen is writing: ignore palm
     if (ed.tool === 'lasso' && sel && selHit(e)) { try { stage.setPointerCapture(e.pointerId); } catch {} beginSelDrag(e, selHit(e)); gesture.mode = 'draw'; return; }
     // one finger scrolls the page when fingers don't draw (the pen-near check above keeps the palm out)
-    if (ed.tool === 'hand' || !ed.fingerDraw) { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; velReset(); return; }
+    if (ed.tool === 'hand' || !ed.fingerDraw) { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; gesture.snap = { tx:ed.tx, ty:ed.ty, s:ed.s, t:performance.now() }; velReset(); return; }
     if (ed.tool === 'text') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY, still:true }; gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY }; return; }
     if (!ed.fingerDraw) return;
   }
@@ -2025,7 +2052,7 @@ function stageDown(e) {
 stage.addEventListener('pointerdown', stageDown);
 stage.addEventListener('pointermove', e => {
   // a finger that landed while the pen was near starts working the moment the pen is gone, no need to lift it
-  if (e.pointerType === 'touch' && pen.held.has(e.pointerId) && !penBlocksTouch()) { pen.held.delete(e.pointerId); stageDown(e); return; }
+  if (e.pointerType === 'touch' && pen.held.has(e.pointerId)) return; // a touch rejected as palm stays rejected until it lifts
   const sr = sRect();
   if (e.pointerType === 'touch' && gesture.touches.has(e.pointerId)) gesture.touches.set(e.pointerId, { x:e.clientX - sr.left, y:e.clientY - sr.top });
   if (gesture.mode === 'pinch' && gesture.touches.size >= 2) {
@@ -2057,8 +2084,7 @@ function pointerEnd(e) {
   if (gesture.mode === 'pinch') {
     if (gesture.touches.size < 2) {
       const g = gesture.pinch; gesture.mode = null; gesture.pinch = null;
-      if (g && performance.now() - g.t < 260 && g.moved < 12) { undo(); toast('Hoàn tác'); }
-      else scheduleRez();
+      scheduleRez(); // (two-finger-tap undo removed: a resting palm kept triggering it)
       if (gesture.touches.size === 1 && fingerPans()) { const [id, t] = [...gesture.touches.entries()][0]; const r = sRect(); gesture.mode = 'pan'; gesture.pan = { id, x:t.x + r.left, y:t.y + r.top }; velReset(); }
       else fling();
     }
