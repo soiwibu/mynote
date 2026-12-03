@@ -69,7 +69,16 @@ public class MainActivity extends Activity {
     private boolean extraWindow;
     /* payloads for windows MyNote itself is opening, kept inside the app: the new window's intent carries only a random
        token, so another app starting MyNote can't hand the page a payload MyNote never made */
-    static final java.util.Map<String, String> WINS = new java.util.concurrent.ConcurrentHashMap<>();
+    static final java.util.Map<String, String[]> WINS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /* Split-screen pairs stay together. Each extra window has its own address (mynote-win://<token>) that names its task;
+       the first window has none (""). A window remembers the window it was paired with. If it was hidden while split
+       (Home button) and comes back full screen (e.g. from the MyNote icon), it brings its partner back beside it,
+       as long as that window is still open. Closing either window (Back on the bookshelf) ends the pair. */
+    static final String WIN_SCHEME = "mynote-win";
+    private String partner;          // the paired window's id ("" = the first window), or null
+    private boolean hiddenWhileSplit;
+    private String myId() { Uri d = getIntent() == null ? null : getIntent().getData(); return d != null && WIN_SCHEME.equals(d.getScheme()) ? d.toString() : ""; }
 
     /* each window keeps its own temporary export file, so two windows saving at once don't mix their PDFs */
     private File exportTmp() { return new File(getCacheDir(), "export-" + getTaskId() + ".tmp"); }
@@ -147,8 +156,11 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "MyNoteAndroid");
         setContentView(web);
         String token = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_WIN);
-        String win = token == null ? null : WINS.remove(token);
+        String[] got = token == null ? null : WINS.remove(token);
+        String win = got == null ? null : got[0];
+        if (got != null) partner = got[1];
         extraWindow = token != null;
+        if (state != null) { partner = state.getString("mynote.partner", partner); hiddenWhileSplit = state.getBoolean("mynote.hiddenSplit", false); }
         if (state != null) web.restoreState(state);
         else if (win != null && win.length() <= 8000) web.loadUrl(HOME + "#win=" + Uri.encode(win));
         else web.loadUrl(HOME);
@@ -185,8 +197,10 @@ public class MainActivity extends Activity {
             if (!trusted || payload == null || payload.length() > 8000) return false;
             runOnUiThread(() -> {
                 String token = java.util.UUID.randomUUID().toString();
-                WINS.put(token, payload);
-                Intent i = new Intent(MainActivity.this, MainActivity.class).putExtra(EXTRA_WIN, token);
+                WINS.put(token, new String[]{ payload, myId() });
+                Uri addr = Uri.parse(WIN_SCHEME + "://" + token);
+                partner = addr.toString();
+                Intent i = new Intent(MainActivity.this, MainActivity.class).setData(addr).putExtra(EXTRA_WIN, token);
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT | Intent.FLAG_ACTIVITY_MULTIPLE_TASK | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT);
                 try { startActivity(i); } catch (Exception e) { toast("Không mở được cửa sổ mới."); }
             });
@@ -374,6 +388,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        if (partner != null) out.putString("mynote.partner", partner);
+        out.putBoolean("mynote.hiddenSplit", hiddenWhileSplit);
         web.saveState(out);
     }
 
@@ -381,6 +397,42 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         UpdateChecker.onResume(this);
+        if (hiddenWhileSplit) {
+            hiddenWhileSplit = false;
+            /* wait a moment: the system settles the window layout just after coming back */
+            web.postDelayed(this::bringPartnerBack, 400);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (isInMultiWindowMode() && !isFinishing()) hiddenWhileSplit = true;
+    }
+
+    private void bringPartnerBack() {
+        if (isFinishing() || isInMultiWindowMode() || partner == null) return;
+        if (!partnerOpen()) { partner = null; return; }
+        Intent i = new Intent(this, MainActivity.class);
+        if (partner.isEmpty()) i.setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        else i.setData(Uri.parse(partner)).addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT);   // the same address finds that window's task again
+        i.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT);
+        try { startActivity(i); } catch (Exception ignored) { }
+    }
+
+    /* is the paired window still open (still one of MyNote's tasks)? */
+    private boolean partnerOpen() {
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            for (android.app.ActivityManager.AppTask t : am.getAppTasks()) {
+                android.app.ActivityManager.RecentTaskInfo info = t.getTaskInfo();
+                if (info == null || info.taskId == getTaskId() || info.baseIntent == null) continue;
+                Uri d = info.baseIntent.getData();
+                String id = d != null && WIN_SCHEME.equals(d.getScheme()) ? d.toString() : "";
+                if (id.equals(partner)) return true;
+            }
+        } catch (Exception ignored) { }
+        return false;
     }
 
     /* the page goes away with its window, so a notebook it had open is free for the other windows at once */
