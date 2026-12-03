@@ -508,6 +508,8 @@ select.input{appearance:auto;padding-right:10px}
 }
 /* palette: the current colour is shown once - a dot inside the chosen quick colour, or inside the rainbow ring when it's a custom colour */
 .qc[aria-pressed="true"]::after{width:10px;height:10px;margin:-5px 0 0 -5px}
+.quick{gap:9px;padding:0 4px}
+.tray.vert .quick{gap:9px 8px;padding:4px 0}
 .swatch{background:conic-gradient(#E8478F,#D23C3C,#F2A33A,#FFD23F,#1F8A5B,#2BA3E6,#2453D6,#7A3FC4,#E8478F)!important;box-shadow:none;position:relative}
 .swatch::after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--cur,var(--surface))}
 
@@ -1957,7 +1959,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-03 a';
+const APP_BUILD = '2026-12-03 b';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
