@@ -506,12 +506,11 @@ select.input{appearance:auto;padding-right:10px}
   .toolbar-row>.head-actions .btn{flex:1 1 auto;padding:0 10px;gap:6px;font-size:14px;min-width:0;white-space:nowrap}
   .shelf{gap:24px 16px}
 }
-/* palette: the current colour is shown once - a ring around the chosen quick colour, or inside the rainbow ring when it's a custom colour */
-.qc[aria-pressed="true"]{outline:2.5px solid var(--ink);outline-offset:2px}
-.qc[aria-pressed="true"]::after,.qc.light[aria-pressed="true"]::after{display:none}
+/* palette: the current colour is shown once - a dot inside the chosen quick colour, or inside the rainbow ring when it's a custom colour */
+.qc[aria-pressed="true"]::after{width:10px;height:10px;margin:-5px 0 0 -5px}
 .swatch{background:conic-gradient(#E8478F,#D23C3C,#F2A33A,#FFD23F,#1F8A5B,#2BA3E6,#2453D6,#7A3FC4,#E8478F)!important;box-shadow:none;position:relative}
 .swatch::after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--cur,var(--surface))}
-.opt-btn[aria-pressed="true"] .swatch{outline:2.5px solid var(--ink);outline-offset:2px}
+
 /* toolbar can be tucked away into one small round button */
 .tray-min{width:34px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--muted);flex:none;position:relative}
 .tray-min:hover{background:var(--surface-2)}
@@ -1958,7 +1957,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-02 p';
+const APP_BUILD = '2026-12-03 a';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
