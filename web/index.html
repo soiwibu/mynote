@@ -1982,7 +1982,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-03 b';
+const APP_BUILD = '2026-12-04 a';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -2768,7 +2768,7 @@ let loadedWebSig = null;
 setTimeout(async () => { try { const m = 'caches' in window && await caches.match(pageUrl()); if (m) loadedWebSig = sigOf(await m.text()); } catch (e) {} }, 6000);
 async function checkWebUpdate() {
   const r = await fetch(pageUrl(), { cache:'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status);
-  const t = await r.text(), b = (t.match(/const APP_BUILD = '([^']+)'/) || [])[1];
+  const t = await r.text(), b = (t.match(/const APP_BUILD = '2026-12-04 a']+)'/) || [])[1];
   return (b && b !== APP_BUILD) || (loadedWebSig && sigOf(t) !== loadedWebSig) ? (b || 'mới') : null;
 }
 function appVersionInfo() {
