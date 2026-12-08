@@ -536,6 +536,9 @@ select.input{appearance:auto;padding-right:10px}
 .nb-open:hover .cover.nocover{transform:translateY(-4px)}
 .cover-opt.none{background:#FBF2CC;border-radius:4px;box-shadow:inset 0 0 0 1px rgba(150,115,40,.35);display:flex;align-items:center;justify-content:center;text-align:center;font-size:10.5px;font-weight:600;line-height:1.15;color:#7A6230;padding:3px}
 .cover-opt.none::before{display:none}
+/* greyed-out toolbar parts: same place and size for every tool, just faded and not tappable */
+.tray .off,.tray button[disabled]:not(.top-hist){opacity:.3;pointer-events:none;filter:saturate(.6)}
+.tray .off button[disabled]{opacity:1;filter:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media (max-width:420px){.qc{width:27px;height:27px}.act-btn{width:40px;height:42px}.tool{width:40px;height:42px}.opt-btn{height:42px;padding:0 8px}.brand h1{font-size:30px}.shelf{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 16px}}
 </style>
@@ -759,7 +762,7 @@ const PAPER_COLORS = { yellow:{name:'Vàng', c:'#FBF2CC', line:'rgba(150,115,40,
 const TOOLS = {
   pen:    { colors:['#1C1F26','#2453D6','#D23C3C','#1F8A5B','#7A3FC4','#E07B1A'], sizes:[3,4.5,6.5,10] },
   hl:     { colors:['#FFE14D','#8EF0A6','#FF9ED1','#8FD3FF','#FFC078'], sizes:[14,22,34] },
-  eraser: { colors:[], sizes:[10,22,44] },
+  eraser: { colors:[], sizes:[10,22,40,64] },
   text:   { colors:['#1C1F26','#2453D6','#D23C3C','#1F8A5B','#7A3FC4'], sizes:[20,28,40] },
 };
 
@@ -2408,17 +2411,23 @@ function colorGrid(cur, onPick) {
 /* line widths sit right on the toolbar: one tap changes the thickness */
 function renderSizes() {
   const box = $('#sizes'), t = ed.tool, conf = TOOLS[t]; box.textContent = '';
-  box.hidden = !conf || !conf.sizes || !conf.sizes.length; if (box.hidden) return;
-  const st = tset[t], col = 'var(--ink)';
-  conf.sizes.forEach((v, i) => {
-    const d = Math.max(6, Math.min(22, t === 'pen' ? v * 1.7 : t === 'text' ? v / 2 : t === 'eraser' ? v / 2.2 : v / 1.7));
+  // the toolbar never changes shape: always 4 size slots; ones this tool can't use are greyed out and can't be tapped
+  const has = !!(conf && conf.sizes && conf.sizes.length), st = has ? tset[t] : { s:-1 }, col = 'var(--ink)';
+  const SLOTS = 4, sizes = has ? conf.sizes : TOOLS.pen.sizes;
+  box.classList.toggle('off', !has);
+  for (let i = 0; i < SLOTS; i++) {
+    const usable = has && i < sizes.length, v = sizes[Math.min(i, sizes.length - 1)];
+    const d = !usable ? [6, 8, 11, 17][i] : Math.max(6, Math.min(22, t === 'pen' ? v * 1.7 : t === 'text' ? v / 2 : t === 'eraser' ? v / 2.2 : v / 1.7));
+    if (!usable) { box.append(el('button', { class:'szq', type:'button', disabled:'', 'aria-hidden':'true', tabindex:'-1' }, el('i', { style:`width:${d}px;height:${d}px;background:${col}` }))); continue; }
     box.append(el('button', { class:'szq', type:'button', 'aria-label':(t === 'text' ? 'Cỡ chữ ' : t === 'eraser' ? 'Cỡ tẩy ' : 'Độ dày ') + (i + 1), 'aria-pressed':String(i === st.s), onclick:() => { st.s = i; savePrefs(); setTool(t); } }, el('i', { style:`width:${d}px;height:${d}px;background:${col}` })));
-  });
+  }
 }
 function isLight(c) { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); if (!m) return false; const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) > 170; }
 function renderQuick() {
   const q = $('#quick'), t = ed.tool, list = favs[t]; q.textContent = '';
-  q.hidden = !list; if (!list) return;
+  // tools without colours (eraser, lasso, hand) still show the pen colours, greyed out and not tappable
+  q.classList.toggle('off', !list);
+  if (!list) { favs.pen.forEach(c => q.append(el('button', { class:'qc' + (isLight(c) ? ' light' : ''), type:'button', disabled:'', tabindex:'-1', 'aria-hidden':'true', style:'background:' + c }))); return; }
   const cur = tset[t].c;
   list.forEach((c, i) => {
     const b = el('button', { class:'qc' + (isLight(c) ? ' light' : ''), type:'button', style:'background:' + c, 'aria-label':'Màu ' + c + '. Giữ lâu để đổi màu này', 'aria-pressed':String(c.toLowerCase() === String(cur).toLowerCase()) });
@@ -2654,8 +2663,8 @@ function setTool(t) {
   try { syncTrayMiniDot(); } catch {}
   const sw = $('#optSwatch'), sz = $('#optSize'), opt = $('#optBtn');
   const conf = TOOLS[t];
-  opt.hidden = t === 'hand' || t === 'lasso' || t === 'eraser';
-  sw.hidden = !conf || !conf.colors.length;
+  opt.disabled = t === 'hand' || t === 'lasso' || t === 'eraser'; opt.classList.toggle('off', opt.disabled);
+  if (!conf || !conf.colors.length) { sw.classList.remove('custom'); sw.style.setProperty('--cur', 'var(--surface)'); opt.setAttribute('aria-pressed', 'false'); }
   if (conf && conf.colors.length) { const c = String(tset[t].c).toLowerCase(), custom = !(favs[t] || []).some(f => f.toLowerCase() === c); sw.classList.toggle('custom', custom); sw.style.setProperty('--cur', custom ? tset[t].c : 'var(--surface)'); opt.setAttribute('aria-pressed', String(custom)); }
   if (conf) { const v = conf.sizes[tset[t].s] ?? conf.sizes[1]; const d = Math.max(5, Math.min(20, t === 'pen' ? v * 1.6 : t === 'text' ? v / 2.4 : v / 2.2)); sz.style.width = sz.style.height = d + 'px'; }
 }
