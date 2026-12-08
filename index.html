@@ -539,6 +539,13 @@ select.input{appearance:auto;padding-right:10px}
 /* greyed-out toolbar parts: same place and size for every tool, just faded and not tappable */
 .tray .off,.tray button[disabled]:not(.top-hist){opacity:.3;pointer-events:none;filter:saturate(.6)}
 .tray .off button[disabled]{opacity:1;filter:none}
+/* lasso selection: outline = the drawn lasso shape, white under a moving blue dash */
+.lasso-sel{border:0!important;background:transparent!important;overflow:visible}
+.lasso-sel .ants{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.lasso-sel .ants path{fill:rgba(61,90,214,.06);stroke-linejoin:round}
+.lasso-sel .ants .a0{stroke:#fff;stroke-width:3.5}
+.lasso-sel .ants .a1{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:7 6;animation:ants .6s linear infinite}
+@keyframes ants{to{stroke-dashoffset:-13}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media (max-width:420px){.qc{width:27px;height:27px}.act-btn{width:40px;height:42px}.tool{width:40px;height:42px}.opt-btn{height:42px;padding:0 8px}.brand h1{font-size:30px}.shelf{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 16px}}
 </style>
@@ -1985,7 +1992,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-08 b';
+const APP_BUILD = '2026-12-08 c';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -2258,6 +2265,9 @@ stage.addEventListener('drop', e => { const f = e.dataTransfer && e.dataTransfer
 /* ---------------- Lasso selection ---------------- */
 let sel = null; // { strokes:Set<stroke>, texts:Set<id>, images:Set<id>, bb:[x0,y0,x1,y1] }
 const selBox = el('div', { class:'lasso-sel', hidden:'' }, el('span', { class:'h', 'aria-label':'Kéo để đổi cỡ' }));
+// the selection outline follows the shape the user drew, as a moving dashed line ("marching ants")
+selBox.insertAdjacentHTML('afterbegin', '<svg class="ants" aria-hidden="true"><path class="a0"/><path class="a1"/></svg>');
+const antsSvg = selBox.firstChild;
 const ICO = {
   color:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a9 9 0 100 18c1.2 0 1.8-.8 1.8-1.7 0-1.3-1-1.6-1-2.7 0-1 .8-1.6 1.8-1.6H17a4 4 0 004-4C21 6.4 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.2" fill="currentColor"/><circle cx="10.5" cy="7.2" r="1.2" fill="currentColor"/><circle cx="15.2" cy="7.6" r="1.2" fill="currentColor"/></svg>',
   dup:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/></svg>',
@@ -2279,9 +2289,9 @@ function selBBox() {
   for (const im of ed.page.images) if (sel.images.has(im.id)) add([im.x, im.y, im.x + im.w, im.y + im.h]);
   return [a, b, c, d];
 }
-function setSel(strokes, texts, images) {
+function setSel(strokes, texts, images, poly) {
   if (!strokes.size && !texts.size && !images.size) { clearSel(); return; }
-  sel = { strokes, texts, images, bb:null }; sel.bb = selBBox(); selColorBtn.hidden = true; placeSelUI(); syncSelTools();
+  sel = { strokes, texts, images, bb:null, poly: poly && poly.length >= 6 ? poly : null }; sel.bb = selBBox(); selColorBtn.hidden = true; placeSelUI(); syncSelTools();
 }
 function clearSel() { const had = !!sel; sel = null; if (popEl && popEl._sel) closePop(); placeSelUI(); if (had) syncSelTools(); }
 // with something lassoed, the main toolbar's sizes and colours edit the selection (no separate colour popup needed)
@@ -2300,10 +2310,22 @@ function placeSelUI() {
   const bb = sel.live || sel.bb, pad = 8;
   const l = ed.tx + bb[0] * ed.s - pad, t = ed.ty + bb[1] * ed.s - pad, w = (bb[2] - bb[0]) * ed.s + pad * 2, h = (bb[3] - bb[1]) * ed.s + pad * 2;
   Object.assign(selBox.style, { left:l + 'px', top:t + 'px', width:w + 'px', height:h + 'px' }); selBox.hidden = false;
+  drawAnts(l, t, w, h);
   selBar.hidden = !!sel.live; if (sel.live) return;
   const { w:sw, h:sh } = stageSize(); const bw = selBar.offsetWidth, bh = selBar.offsetHeight;
   let top = t - bh - 10; if (top < 6) top = t + h + 14; if (top + bh > sh - 6) top = Math.max(6, Math.min(sh - bh - 6, t + 6));
   selBar.style.left = Math.max(6, Math.min(sw - bw - 6, l + w / 2 - bw / 2)) + 'px'; selBar.style.top = top + 'px';
+}
+function drawAnts(l, t, w, h) {
+  let d = '';
+  if (sel.poly) {
+    let k = 1, ex = 0, ey = 0; if (sel.live && gesture.sel) ({ k, ex, ey } = selXform(gesture.sel));
+    const a = sel.poly, step = Math.max(2, Math.floor(a.length / 2 / 400) * 2);
+    for (let i = 0; i < a.length; i += step) { const x = (a[i] * k + ex) * ed.s + ed.tx - l, y = (a[i+1] * k + ey) * ed.s + ed.ty - t; d += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1); }
+    d += 'Z';
+  } else d = `M1 1H${w - 1}V${h - 1}H1Z`;
+  antsSvg.setAttribute('width', w); antsSvg.setAttribute('height', h);
+  for (const p of antsSvg.children) p.setAttribute('d', d);
 }
 function selHit(e) {
   if (e.target.closest && e.target.closest('.lasso-sel .h')) return 'scale';
@@ -2348,7 +2370,7 @@ function endLasso(cancel) {
     for (const t of pg.texts) if (touches(textRect(t))) T.add(t.id);
     for (const im of pg.images) if (touches([im.x, im.y, im.x + im.w, im.y + im.h])) I.add(im.id);
   }
-  setSel(S, T, I);
+  setSel(S, T, I, S.size + T.size + I.size && Math.hypot(x1 - x0, y1 - y0) >= 10 / ed.s ? a.slice() : null);
 }
 function beginSelDrag(e, mode) {
   const p0 = toPage(e);
@@ -2382,6 +2404,7 @@ function endSelDrag(cancel) {
   pg.strokes = pg.strokes.map(s => { if (!sel.strokes.has(s)) return s; const q = new Float32Array(s.p.length); for (let i = 0; i < q.length; i += 3) { q[i] = s.p[i] * k + ex; q[i+1] = s.p[i+1] * k + ey; q[i+2] = s.p[i+2]; } const w = s.w * k; const n = { t:s.t, c:s.c, w, p:q, bb:bbox(q, w) }; ns.add(n); return n; });
   for (const t of pg.texts) if (sel.texts.has(t.id)) { t.x = t.x * k + ex; t.y = t.y * k + ey; t.s = Math.max(6, Math.round(t.s * k * 10) / 10); }
   for (const im of pg.images) if (sel.images.has(im.id)) { im.x = im.x * k + ex; im.y = im.y * k + ey; im.w *= k; im.h *= k; }
+  if (sel.poly) sel.poly = sel.poly.map((v, i) => i % 2 ? v * k + ey : v * k + ex);
   sel.strokes = ns; redrawInk(); renderTexts(); renderImages(); pushSnap(before);
   sel.bb = selBBox(); placeSelUI();
 }
@@ -2395,7 +2418,7 @@ function selDuplicate() {
   for (const s of pg.strokes.slice()) if (sel.strokes.has(s)) { const q = new Float32Array(s.p); for (let i = 0; i < q.length; i += 3) { q[i] += d; q[i+1] += d; } const n = { t:s.t, c:s.c, w:s.w, p:q, bb:bbox(q, s.w) }; pg.strokes.push(n); S.add(n); }
   for (const t of pg.texts.slice()) if (sel.texts.has(t.id)) { const n = { ...t, id:uid(), x:t.x + d, y:t.y + d }; pg.texts.push(n); T.add(n.id); }
   for (const im of pg.images.slice()) if (sel.images.has(im.id)) { const n = { ...im, id:uid(), x:im.x + d, y:im.y + d }; pg.images.push(n); I.add(n.id); }
-  redrawInk(); renderTexts(); renderImages(); pushSnap(before); setSel(S, T, I);
+  redrawInk(); renderTexts(); renderImages(); pushSnap(before); setSel(S, T, I, sel.poly && sel.poly.map(v => v + d));
 }
 function selRecolor(c) {
   if (!sel) return; const pg = ed.page, before = takeSnap(); const ns = new Set();
