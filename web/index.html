@@ -1985,7 +1985,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-08 a';
+const APP_BUILD = '2026-12-08 b';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -2281,9 +2281,20 @@ function selBBox() {
 }
 function setSel(strokes, texts, images) {
   if (!strokes.size && !texts.size && !images.size) { clearSel(); return; }
-  sel = { strokes, texts, images, bb:null }; sel.bb = selBBox(); selColorBtn.hidden = !strokes.size && !texts.size; placeSelUI();
+  sel = { strokes, texts, images, bb:null }; sel.bb = selBBox(); selColorBtn.hidden = true; placeSelUI(); syncSelTools();
 }
-function clearSel() { sel = null; if (popEl && popEl._sel) closePop(); placeSelUI(); }
+function clearSel() { const had = !!sel; sel = null; if (popEl && popEl._sel) closePop(); placeSelUI(); if (had) syncSelTools(); }
+// with something lassoed, the main toolbar's sizes and colours edit the selection (no separate colour popup needed)
+function selEditable() { return ed.tool === 'lasso' && sel && (sel.strokes.size || sel.texts.size); }
+function syncSelTools() { try { renderQuick(); renderSizes(); const opt = $('#optBtn'); if (ed.tool === 'lasso') { opt.disabled = !selEditable(); opt.classList.toggle('off', opt.disabled); } } catch {} }
+function selCommon() { const cs = new Set(), ws = new Set(); for (const st of sel.strokes) { cs.add(String(st.c).toLowerCase()); ws.add((st.t === 'hl' ? TOOLS.hl.sizes : TOOLS.pen.sizes).indexOf(st.w)); } for (const t of ed.page.texts) if (sel.texts.has(t.id)) { cs.add(String(t.c).toLowerCase()); ws.add(TOOLS.text.sizes.indexOf(t.s)); } return { c: cs.size === 1 ? [...cs][0] : null, s: ws.size === 1 ? [...ws][0] : -1 }; }
+function selResize(i) {
+  if (!sel) return; const pg = ed.page, before = takeSnap(); const ns = new Set();
+  const pick = arr => arr[Math.min(i, arr.length - 1)];
+  pg.strokes = pg.strokes.map(st => { if (!sel.strokes.has(st)) return st; const w = pick(st.t === 'hl' ? TOOLS.hl.sizes : TOOLS.pen.sizes); const n = { ...st, w, bb:bbox(st.p, w) }; ns.add(n); return n; });
+  for (const t of pg.texts) if (sel.texts.has(t.id)) t.s = pick(TOOLS.text.sizes);
+  sel.strokes = ns; redrawInk(); renderTexts(); pushSnap(before); sel.bb = selBBox(); placeSelUI(); syncSelTools();
+}
 function placeSelUI() {
   if (!sel || !ed.page) { selBox.hidden = true; selBar.hidden = true; return; }
   const bb = sel.live || sel.bb, pad = 8;
@@ -2329,12 +2340,13 @@ function endLasso(cancel) {
   } else {
     for (const s of pg.strokes) {
       const b = s.bb; if (b[2] < x0 || b[0] > x1 || b[3] < y0 || b[1] > y1) continue;
-      const p = s.p, n = p.length / 3, step = Math.max(1, Math.floor(n / 40)); let ins = 0, tot = 0;
-      for (let j = 0; j < n; j += step) { tot++; if (inPoly(p[j*3], p[j*3+1], a)) ins++; }
-      if (ins / tot >= 0.5) S.add(s);
+      // forgiving: a stroke counts as soon as the lasso takes in even a little bit of it
+      const p = s.p, n = p.length / 3, step = Math.max(1, Math.floor(n / 160));
+      for (let j = 0; j < n; j += step) if (inPoly(p[j*3], p[j*3+1], a)) { S.add(s); break; }
     }
-    for (const t of pg.texts) { const r = textRect(t); if (inPoly((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, a)) T.add(t.id); }
-    for (const im of pg.images) if (inPoly(im.x + im.w / 2, im.y + im.h / 2, a)) I.add(im.id);
+    const touches = r => { if (r[2] < x0 || r[0] > x1 || r[3] < y0 || r[1] > y1) return false; for (let i = 0; i < a.length; i += 2) if (a[i] >= r[0] && a[i] <= r[2] && a[i+1] >= r[1] && a[i+1] <= r[3]) return true; for (let fx = 0; fx <= 4; fx++) for (let fy = 0; fy <= 4; fy++) if (inPoly(r[0] + (r[2] - r[0]) * fx / 4, r[1] + (r[3] - r[1]) * fy / 4, a)) return true; return false; };
+    for (const t of pg.texts) if (touches(textRect(t))) T.add(t.id);
+    for (const im of pg.images) if (touches([im.x, im.y, im.x + im.w, im.y + im.h])) I.add(im.id);
   }
   setSel(S, T, I);
 }
@@ -2389,7 +2401,7 @@ function selRecolor(c) {
   if (!sel) return; const pg = ed.page, before = takeSnap(); const ns = new Set();
   pg.strokes = pg.strokes.map(s => { if (!sel.strokes.has(s)) return s; const n = { ...s, c }; ns.add(n); return n; });
   for (const t of pg.texts) if (sel.texts.has(t.id)) t.c = c;
-  sel.strokes = ns; redrawInk(); renderTexts(); pushSnap(before);
+  sel.strokes = ns; redrawInk(); renderTexts(); pushSnap(before); syncSelTools();
 }
 function openSelColors(anchor) {
   if (popEl) { const was = popEl._sel; closePop(); if (was) return; }
@@ -2412,6 +2424,11 @@ function colorGrid(cur, onPick) {
 function renderSizes() {
   const box = $('#sizes'), t = ed.tool, conf = TOOLS[t]; box.textContent = '';
   // the toolbar never changes shape: always 4 size slots; ones this tool can't use are greyed out and can't be tapped
+  if (selEditable()) {
+    box.classList.remove('off'); const cur = selCommon().s;
+    TOOLS.pen.sizes.forEach((v, i) => { const d = Math.max(6, Math.min(22, v * 1.7)); box.append(el('button', { class:'szq', type:'button', 'aria-label':'Độ dày vùng chọn ' + (i + 1), 'aria-pressed':String(i === cur), onclick:() => selResize(i) }, el('i', { style:`width:${d}px;height:${d}px;background:var(--ink)` }))); });
+    return;
+  }
   const has = !!(conf && conf.sizes && conf.sizes.length), st = has ? tset[t] : { s:-1 }, col = 'var(--ink)';
   const SLOTS = 4, sizes = has ? conf.sizes : TOOLS.pen.sizes;
   box.classList.toggle('off', !has);
@@ -2426,6 +2443,11 @@ function isLight(c) { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); if (!m) retu
 function renderQuick() {
   const q = $('#quick'), t = ed.tool, list = favs[t]; q.textContent = '';
   // tools without colours (eraser, lasso, hand) still show the pen colours, greyed out and not tappable
+  if (selEditable()) {
+    q.classList.remove('off'); const cur = selCommon().c;
+    favs.pen.forEach(c => q.append(el('button', { class:'qc' + (isLight(c) ? ' light' : ''), type:'button', style:'background:' + c, 'aria-label':'Đổi vùng chọn sang màu ' + c, 'aria-pressed':String(c.toLowerCase() === cur), onclick:() => selRecolor(c) })));
+    return;
+  }
   q.classList.toggle('off', !list);
   if (!list) { favs.pen.forEach(c => q.append(el('button', { class:'qc' + (isLight(c) ? ' light' : ''), type:'button', disabled:'', tabindex:'-1', 'aria-hidden':'true', style:'background:' + c }))); return; }
   const cur = tset[t].c;
@@ -2669,7 +2691,7 @@ function setTool(t) {
   if (conf) { const v = conf.sizes[tset[t].s] ?? conf.sizes[1]; const d = Math.max(5, Math.min(20, t === 'pen' ? v * 1.6 : t === 'text' ? v / 2.4 : v / 2.2)); sz.style.width = sz.style.height = d + 'px'; }
 }
 document.querySelectorAll('.tool').forEach(b => b.addEventListener('click', () => { const t = b.dataset.tool; if (ed.tool === t && TOOLS[t]) openOptions(b); else setTool(t); }));
-$('#optBtn').addEventListener('click', e => openOptions(e.currentTarget));
+$('#optBtn').addEventListener('click', e => { if (selEditable()) openSelColors(e.currentTarget); else openOptions(e.currentTarget); });
 let popEl = null;
 function closePop() { if (popEl) { popEl.remove(); popEl = null; document.removeEventListener('pointerdown', popOutside, true); } }
 function popOutside(e) { if (popEl && !popEl.contains(e.target) && !(popEl._sel && e.target.closest('.sel-bar')) && !e.target.closest('#optBtn') && !e.target.closest('.tool[aria-pressed="true"]')) closePop(); }
