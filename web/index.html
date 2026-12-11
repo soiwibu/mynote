@@ -2,6 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
 <!-- Security: the page may only load code from MyNote itself and Google sign-in, and may only send data to Google (Drive, sign-in). Blocks injected scripts from sending notes or tokens anywhere else. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' data: blob: https://www.googleapis.com https://accounts.google.com https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://accounts.google.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -1992,7 +1993,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-08 c';
+const APP_BUILD = '2026-12-11 a';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -4218,7 +4219,9 @@ function openRestoreSheet() {
       if (!email) { say('Thêm một tài khoản Google ở trên trước nha.'); return; }
       say('Đang tìm các bản sao lưu…');
       try {
-        const files = await gList(email, `((properties has { key='mynote' and value='backup' } and (mimeType = 'application/pdf' or mimeType = 'application/json')) or (name contains 'sao lưu' and mimeType = 'application/json')) and trashed = false`, { orderBy:'modifiedTime desc', pageSize:'100' }, true, 100);
+        // security: only backups that are the person's own (or in a shared drive they belong to). A file someone else shared
+        // with them, made to look like a MyNote backup, never shows up here, so it can't replace their notebooks.
+        const files = (await gList(email, `((properties has { key='mynote' and value='backup' } and (mimeType = 'application/pdf' or mimeType = 'application/json')) or (name contains 'sao lưu' and mimeType = 'application/json')) and trashed = false`, { orderBy:'modifiedTime desc', pageSize:'100', fields:'nextPageToken,files(' + FILE_FIELDS + ',ownedByMe,driveId)' }, true, 100)).filter(f => f.ownedByMe || f.driveId);
         if (my !== seq) return;
         say(files.length ? 'Chọn bản muốn lấy về (mới nhất ở trên):' : 'Chưa thấy bản sao lưu MyNote nào trong Drive của tài khoản này.');
         for (const f of files) list.append(el('button', { class:'bk-item', type:'button', onclick:() => restoreFile(f) }, [ el('div', {}, [ el('b', { text:String(f.name || '').replace(/^MyNote - /, '').replace(/\.(json|pdf)$/, '') }), el('br'), el('span', { text:[f.modifiedTime ? new Date(f.modifiedTime).toLocaleString('vi-VN') : '', f.size ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : ''].filter(Boolean).join(' · ') }) ]), el('span', { text:'Lấy về' }) ]));
