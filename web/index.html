@@ -147,6 +147,8 @@ svg{display:block}
 .cover.pdf-sheet{background:#fff;border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px;color:#C93A3A}
 .cover.pdf-sheet .pdf-ic svg{width:40px;height:40px}
 .cover.pdf-sheet.any .pdf-ic{opacity:.85}
+.cover.pdf-sheet.thumb{display:block;padding:0;background:#fff}
+.cover.pdf-sheet.thumb .pdf-thumb{display:block;width:100%;height:100%;object-fit:contain;object-position:center top;background:#fff;user-select:none;-webkit-user-drag:none}
 .fbadge{font-size:11px;font-weight:800;letter-spacing:.06em;padding:2px 7px;border-radius:6px;color:#fff;background:var(--fb,#5D6470)}
 .fviewer .fv-title{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .fv-status{padding:10px 16px;font-size:14px;color:var(--ink-2)}
@@ -1993,7 +1995,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-11 a';
+const APP_BUILD = '2026-12-13 a';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -3029,10 +3031,11 @@ async function gfetch(email, url, opts = {}, interactive) {
   }
 }
 const FILE_FIELDS = 'id,name,mimeType,modifiedTime,createdTime,size,properties,parents';
-async function gList(email, q, extra = {}, interactive, cap = 1000) {
+const LIST_FIELDS = FILE_FIELDS + ',thumbnailLink'; // the Cloud tab also asks for Google's first-page picture of each PDF
+async function gList(email, q, extra = {}, interactive, cap = 1000, fields = FILE_FIELDS) {
   const out = []; let pageToken = '';
   do {
-    const p = new URLSearchParams({ q, fields:'nextPageToken,files(' + FILE_FIELDS + ')', pageSize:'200', supportsAllDrives:'true', includeItemsFromAllDrives:'true', corpora:'allDrives', ...extra });
+    const p = new URLSearchParams({ q, fields:'nextPageToken,files(' + fields + ')', pageSize:'200', supportsAllDrives:'true', includeItemsFromAllDrives:'true', corpora:'allDrives', ...extra });
     if (pageToken) p.set('pageToken', pageToken);
     const j = await (await gfetch(email, GAPI + '/files?' + p, {}, interactive)).json();
     out.push(...(j.files || [])); pageToken = j.nextPageToken || '';
@@ -3559,6 +3562,47 @@ function cloudFolderCard(name, onclick, menu, icon, sub) {
   kids.push(el('div', { class:'nb-meta' }, meta));
   return el('div', { class:'nb' }, kids);
 }
+/* PDF covers: a standalone PDF shows a picture of its first page instead of the file icon.
+   The picture comes straight from Google (the file's own thumbnailLink, loaded as an <img> with no referrer) or, when that is
+   not available, from the copy of the PDF kept on this device (Favourites offline), drawn by pdf.js here. Nothing goes anywhere else. */
+const THUMB_W = 640, thumbCache = new Map(); // email|id|modifiedTime -> picture url
+let thumbChain = Promise.resolve();
+const thumbImg = url => new Promise(res => { const i = new Image(); i.referrerPolicy = 'no-referrer'; i.decoding = 'async'; i.alt = ''; i.className = 'pdf-thumb'; i.onload = () => res(i); i.onerror = () => res(null); i.src = url; });
+async function thumbFromDevice(email, f) {
+  const c = await offGet('files', offKey(email, f.id, 'raw')); if (!c || !c.blob) return null;
+  const doc = await openPdfJs(await c.blob.arrayBuffer());
+  try {
+    const pg = await doc.getPage(1), v0 = pg.getViewport({ scale:1 }), vp = pg.getViewport({ scale:THUMB_W / v0.width });
+    const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+    await pg.render({ canvasContext:cv.getContext('2d'), viewport:vp, background:'#ffffff' }).promise;
+    const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85)); return blob ? URL.createObjectURL(blob) : null;
+  } finally { doc.destroy && doc.destroy(); }
+}
+async function thumbFor(email, f) {
+  const key = email + '|' + f.id + '|' + (f.modifiedTime || '');
+  if (thumbCache.has(key)) { const img = await thumbImg(thumbCache.get(key)); if (img) return img; thumbCache.delete(key); }
+  const done = u => { if (thumbCache.size > 300) thumbCache.delete(thumbCache.keys().next().value); thumbCache.set(key, u); };
+  if (navigator.onLine) {
+    try {
+      let link = f.thumbnailLink;
+      if (!link) link = (await (await gfetch(email, GAPI + '/files/' + encodeURIComponent(f.id) + '?supportsAllDrives=true&fields=thumbnailLink', {}, false)).json()).thumbnailLink;
+      if (link && /^https:\/\/[a-z0-9-]+\.googleusercontent\.com\//i.test(link)) {
+        const u = link.replace(/=s\d+$/, '') + '=s' + THUMB_W, img = await thumbImg(u);
+        if (img) { done(u); return img; }
+      }
+    } catch {}
+  }
+  // no picture from Google (offline, or Google has none): draw it from the copy on this device, one at a time
+  return (thumbChain = thumbChain.then(async () => {
+    try { const u = await thumbFromDevice(email, f); if (!u) return null; const img = await thumbImg(u); if (img) done(u); return img; } catch { return null; }
+  }));
+}
+const thumbSeen = 'IntersectionObserver' in window ? new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { thumbSeen.unobserve(e.target); const j = e.target._thumb; e.target._thumb = null; if (j) j(); } }, { rootMargin:'300px' }) : null;
+// swap the icon cover for the first page once it is on screen and the picture has loaded; keeps the icon if there is none
+function lazyThumb(cover, email, f) {
+  const go = () => thumbFor(email, f).then(img => { if (img && cover.isConnected) { cover.classList.add('thumb'); cover.replaceChildren(img); } }).catch(() => {});
+  if (thumbSeen) { cover._thumb = go; thumbSeen.observe(cover); } else go();
+}
 function cloudFileCard(f, parentId) {
   const kind = fileKind(f);
   if (kind !== 'pdf') {
@@ -3572,7 +3616,7 @@ function cloudFileCard(f, parentId) {
   const nb = localNbForFile(f);
   const title = f.name.replace(/\.pdf$/i, '');
   const cover = nb ? el('div', { class:'cover', style:coverStyle(nb.cover) }, [ el('div', { class:'elastic' }), el('div', { class:'plate', text:title }), driveBadge(nbDriveState(nb)) ])
-    : (() => { const c = el('div', { class:'cover pdf-sheet' }, [ el('div', { class:'pdf-ic' }), el('div', { class:'pdf-t', text:title }) ]); c.firstChild.innerHTML = ICON_PDF; return c; })();
+    : (() => { const c = el('div', { class:'cover pdf-sheet' }, [ el('div', { class:'pdf-ic' }), el('div', { class:'pdf-t', text:title }) ]); c.firstChild.innerHTML = ICON_PDF; if (cloudNav.email) lazyThumb(c, cloudNav.email, f); return c; })();
   const more = el('button', { class:'icon-btn sm', type:'button', 'aria-label':'Tuỳ chọn ' + f.name, onclick:() => cloudItemMenu(f, parentId) }); more.innerHTML = ICON_MORE;
   const when = f.modifiedTime ? fmtDate(Date.parse(f.modifiedTime)) : '';
   return el('div', { class:'nb' }, [
@@ -3643,6 +3687,7 @@ function favCard(x) {
   }
   const kind = fileKind(x);
   const c = el('div', { class:'cover pdf-sheet any', style:'color:' + KIND_COLOR[kind] + ';--fb:' + KIND_COLOR[kind] }, [ el('div', { class:'pdf-ic' }), el('div', { class:'fbadge', text:fileBadge(x) }), el('div', { class:'pdf-t', text:x.name }) ]); c.firstChild.innerHTML = ICON_PDF;
+  if (kind === 'pdf') lazyThumb(c, x.email, x);
   const open = el('button', { class:'nb-open', type:'button', onclick:() => openFav(x), 'aria-label':'Mở ' + x.name }, c);
   return el('div', { class:'nb fav' + (off ? ' off' : '') }, [ open, el('div', { class:'nb-meta' }, [ el('div', {}, [ el('b', { text:x.name }), el('span', { text:x.email }) ]), favUnstar(x), more ]) ]);
 }
@@ -3721,7 +3766,7 @@ function renderCloud(host) {
   const failed = e => { if (my !== cloudNav.seq) return; status.textContent = e ? gErrText(e) : 'Không có mạng. Thư mục này chưa được tải về máy.'; status.classList.add('err'); if (!status.isConnected) shelf.append(status); };
   if (!navigator.onLine) { fromDevice().then(ok => { if (!ok) failed(null); }); return; }
   const q = c.id === 'shared' ? `sharedWithMe = true and trashed = false` : `'${dq(c.id)}' in parents and trashed = false`;
-  gList(email, q, { orderBy:'folder,name' }, true, 1000).then(files => { cloudNav.cache.set(key, files); draw(files); })
+  gList(email, q, { orderBy:'folder,name' }, true, 1000, LIST_FIELDS).then(files => { cloudNav.cache.set(key, files); draw(files); })
     .catch(e => fromDevice().then(ok => { if (!ok) failed(e); }));
 }
 // the toolbar's "Thư mục mới" acts on Drive while the Cloud tab is open on a Drive folder
