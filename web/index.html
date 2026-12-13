@@ -2050,7 +2050,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-13 c';
+const APP_BUILD = '2026-12-13 d';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -3678,7 +3678,8 @@ const THUMB_W = 640, thumbCache = new Map(); // email|id|modifiedTime -> picture
 let thumbChain = Promise.resolve();
 const thumbMiss = new Map(); // email|id|modifiedTime -> time until which we don't retry
 const thumbImg = url => new Promise(res => { const i = new Image(); i.referrerPolicy = 'no-referrer'; i.decoding = 'async'; i.alt = ''; i.className = 'pdf-thumb'; i.onload = () => res(i); i.onerror = () => res(null); i.src = url; });
-const THUMB_DL_MAX = 30e6; // a PDF bigger than this is not downloaded just to draw its cover
+const THUMB_DL_MAX = 10e6, THUMB_SESSION_MAX = 200e6, THUMB_KEEP = 300; // bigger PDFs, or more than this per session, are not downloaded just to draw a cover
+let thumbBytes = 0;
 async function thumbRender(bytes) {
   const doc = await openPdfJs(bytes);
   try {
@@ -3693,11 +3694,20 @@ async function thumbFromDevice(email, f) {
   const c = await offGet('files', offKey(email, f.id, 'raw'));
   let bytes = null;
   if (c && c.blob) bytes = await c.blob.arrayBuffer();
-  else if (navigator.onLine && (+f.size || 0) <= THUMB_DL_MAX) bytes = await gDownloadBytes(email, f, null, null, true);
+  else if (navigator.onLine && +f.size > 0 && +f.size <= THUMB_DL_MAX && thumbBytes + +f.size <= THUMB_SESSION_MAX) { thumbBytes += +f.size; bytes = await gDownloadBytes(email, f, null, null, true); }
   if (!bytes) return null;
   const blob = await thumbRender(bytes); if (!blob) return null;
-  offPut('thumbs', { key:email + '|' + f.id, modifiedTime:f.modifiedTime || '', blob, at:now() }).catch(() => {});
+  offPut('thumbs', { key:email + '|' + f.id, modifiedTime:f.modifiedTime || '', blob, at:now() }).then(thumbPrune).catch(() => {});
   return URL.createObjectURL(blob);
+}
+// keep only the newest THUMB_KEEP first-page pictures, so pictures of deleted or unshared files don't pile up forever
+let thumbPruning = false;
+async function thumbPrune() {
+  if (thumbPruning) return; thumbPruning = true;
+  try {
+    const d = await offDB(), all = await new Promise((res, rej) => { const out = []; const q = d.transaction('thumbs', 'readonly').objectStore('thumbs').openCursor(); q.onsuccess = () => { const c = q.result; if (c) { out.push({ key:c.value.key, at:c.value.at || 0 }); c.continue(); } else res(out); }; q.onerror = () => rej(q.error); });
+    if (all.length > THUMB_KEEP) { all.sort((a, b) => b.at - a.at); for (const x of all.slice(THUMB_KEEP)) await offDel('thumbs', x.key); }
+  } catch {} finally { thumbPruning = false; }
 }
 let thumbGoogleFails = 0; // Google's own picture needs a Google sign-in in the browser; inside the app it often does not load, so stop asking after a few misses
 async function thumbFor(email, f) {
@@ -4276,7 +4286,9 @@ let offDBP = null;
 const offDB = () => offDBP || (offDBP = new Promise((res, rej) => {
   const r = indexedDB.open('mynote-offline', 2);
   r.onupgradeneeded = () => { const d = r.result; for (const n of [ 'files', 'lists', 'thumbs' ]) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath:'key' }); };
-  r.onsuccess = () => res(r.result); r.onerror = () => { offDBP = null; rej(r.error); };
+  // another window may still hold the old version open: don't wait forever, just work without the device copies for now
+  r.onblocked = () => { offDBP = null; rej(new Error('blocked')); };
+  r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); offDBP = null; }; res(d); }; r.onerror = () => { offDBP = null; rej(r.error); };
 }));
 const offReq = (st, mode, make) => offDB().then(d => new Promise((res, rej) => { const q = make(d.transaction(st, mode).objectStore(st)); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }));
 const offGet = (st, key) => offReq(st, 'readonly', s => s.get(key)).then(v => v || null).catch(() => null);
