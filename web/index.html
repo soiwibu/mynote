@@ -130,6 +130,14 @@ svg{display:block}
 .cloud-bar>button:not(.icon-btn){padding:5px 7px;border-radius:8px;font-weight:600;color:var(--accent);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cloud-bar>button:not(.icon-btn):last-of-type{color:var(--ink)}
 .cloud-refresh{margin-left:auto}
+/* Cloud tab: the top (title, view switch) stays put; only the right-hand file area scrolls */
+.lib:has(.cloud-layout){overflow:hidden;padding-bottom:14px}
+.lib:has(.cloud-layout) .lib-inner{flex:1;min-height:0}
+.lib:has(.cloud-layout) #shelf{display:block;flex:1;min-height:0}
+.lib:has(.cloud-layout) .cloud-layout{height:100%;align-items:stretch}
+.lib:has(.cloud-layout) .cloud-side{position:static;align-self:start;max-height:100%;overflow-y:auto}
+.lib:has(.cloud-layout) .cloud-main{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 2px 28px;margin:-2px}
+@media (max-width:760px){.lib:has(.cloud-layout) .cloud-layout{grid-template-rows:auto minmax(0,1fr)}}
 .cloud-acc{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);text-align:left;box-shadow:var(--shadow)}
 .cloud-go{color:var(--muted);display:flex}
 .fcover.cloud .ftab,.fcover.cloud .fback{background:#5B7FB8}
@@ -2050,7 +2058,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-13 d';
+const APP_BUILD = '2026-12-13 e';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
