@@ -3567,6 +3567,7 @@ function cloudFolderCard(name, onclick, menu, icon, sub) {
    not available, from the copy of the PDF kept on this device (Favourites offline), drawn by pdf.js here. Nothing goes anywhere else. */
 const THUMB_W = 640, thumbCache = new Map(); // email|id|modifiedTime -> picture url
 let thumbChain = Promise.resolve();
+const thumbMiss = new Map(); // email|id|modifiedTime -> time until which we don't retry
 const thumbImg = url => new Promise(res => { const i = new Image(); i.referrerPolicy = 'no-referrer'; i.decoding = 'async'; i.alt = ''; i.className = 'pdf-thumb'; i.onload = () => res(i); i.onerror = () => res(null); i.src = url; });
 async function thumbFromDevice(email, f) {
   const c = await offGet('files', offKey(email, f.id, 'raw')); if (!c || !c.blob) return null;
@@ -3580,8 +3581,9 @@ async function thumbFromDevice(email, f) {
 }
 async function thumbFor(email, f) {
   const key = email + '|' + f.id + '|' + (f.modifiedTime || '');
+  if (thumbMiss.get(key) > Date.now()) return null; // no picture found a moment ago: don't ask again yet
   if (thumbCache.has(key)) { const img = await thumbImg(thumbCache.get(key)); if (img) return img; thumbCache.delete(key); }
-  const done = u => { if (thumbCache.size > 300) thumbCache.delete(thumbCache.keys().next().value); thumbCache.set(key, u); };
+  const done = u => { if (thumbCache.size > 300) { const k = thumbCache.keys().next().value, v = thumbCache.get(k); thumbCache.delete(k); if (/^blob:/.test(v)) URL.revokeObjectURL(v); } thumbCache.set(key, u); };
   if (navigator.onLine) {
     try {
       let link = f.thumbnailLink;
@@ -3594,7 +3596,10 @@ async function thumbFor(email, f) {
   }
   // no picture from Google (offline, or Google has none): draw it from the copy on this device, one at a time
   return (thumbChain = thumbChain.then(async () => {
-    try { const u = await thumbFromDevice(email, f); if (!u) return null; const img = await thumbImg(u); if (img) done(u); return img; } catch { return null; }
+    let img = null;
+    try { const u = await thumbFromDevice(email, f); if (u) { img = await thumbImg(u); if (img) done(u); } } catch {}
+    if (!img) thumbMiss.set(key, Date.now() + 5 * 60 * 1000);
+    return img;
   }));
 }
 const thumbSeen = 'IntersectionObserver' in window ? new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { thumbSeen.unobserve(e.target); const j = e.target._thumb; e.target._thumb = null; if (j) j(); } }, { rootMargin:'300px' }) : null;
