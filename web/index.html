@@ -2050,7 +2050,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-13 a';
+const APP_BUILD = '2026-12-13 c';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -3678,28 +3678,45 @@ const THUMB_W = 640, thumbCache = new Map(); // email|id|modifiedTime -> picture
 let thumbChain = Promise.resolve();
 const thumbMiss = new Map(); // email|id|modifiedTime -> time until which we don't retry
 const thumbImg = url => new Promise(res => { const i = new Image(); i.referrerPolicy = 'no-referrer'; i.decoding = 'async'; i.alt = ''; i.className = 'pdf-thumb'; i.onload = () => res(i); i.onerror = () => res(null); i.src = url; });
-async function thumbFromDevice(email, f) {
-  const c = await offGet('files', offKey(email, f.id, 'raw')); if (!c || !c.blob) return null;
-  const doc = await openPdfJs(await c.blob.arrayBuffer());
+const THUMB_DL_MAX = 30e6; // a PDF bigger than this is not downloaded just to draw its cover
+async function thumbRender(bytes) {
+  const doc = await openPdfJs(bytes);
   try {
     const pg = await doc.getPage(1), v0 = pg.getViewport({ scale:1 }), vp = pg.getViewport({ scale:THUMB_W / v0.width });
     const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
     await pg.render({ canvasContext:cv.getContext('2d'), viewport:vp, background:'#ffffff' }).promise;
-    const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85)); return blob ? URL.createObjectURL(blob) : null;
+    return await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
   } finally { doc.destroy && doc.destroy(); }
 }
+// page 1 drawn on this device: from the copy kept for offline use, else the PDF is downloaded straight from Google (not saved), drawn once and the picture is kept
+async function thumbFromDevice(email, f) {
+  const c = await offGet('files', offKey(email, f.id, 'raw'));
+  let bytes = null;
+  if (c && c.blob) bytes = await c.blob.arrayBuffer();
+  else if (navigator.onLine && (+f.size || 0) <= THUMB_DL_MAX) bytes = await gDownloadBytes(email, f, null, null, true);
+  if (!bytes) return null;
+  const blob = await thumbRender(bytes); if (!blob) return null;
+  offPut('thumbs', { key:email + '|' + f.id, modifiedTime:f.modifiedTime || '', blob, at:now() }).catch(() => {});
+  return URL.createObjectURL(blob);
+}
+let thumbGoogleFails = 0; // Google's own picture needs a Google sign-in in the browser; inside the app it often does not load, so stop asking after a few misses
 async function thumbFor(email, f) {
   const key = email + '|' + f.id + '|' + (f.modifiedTime || '');
   if (thumbMiss.get(key) > Date.now()) return null; // no picture found a moment ago: don't ask again yet
   if (thumbCache.has(key)) { const img = await thumbImg(thumbCache.get(key)); if (img) return img; thumbCache.delete(key); }
   const done = u => { if (thumbCache.size > 300) { const k = thumbCache.keys().next().value, v = thumbCache.get(k); thumbCache.delete(k); if (/^blob:/.test(v)) URL.revokeObjectURL(v); } thumbCache.set(key, u); };
-  if (navigator.onLine) {
+  try { // a picture drawn on this device earlier
+    const t = await offGet('thumbs', email + '|' + f.id);
+    if (t && t.blob && (!navigator.onLine || !f.modifiedTime || t.modifiedTime >= f.modifiedTime)) { const u = URL.createObjectURL(t.blob), img = await thumbImg(u); if (img) { done(u); return img; } URL.revokeObjectURL(u); }
+  } catch {}
+  if (navigator.onLine && thumbGoogleFails < 3) {
     try {
       let link = f.thumbnailLink;
       if (!link) link = (await (await gfetch(email, GAPI + '/files/' + encodeURIComponent(f.id) + '?supportsAllDrives=true&fields=thumbnailLink', {}, false)).json()).thumbnailLink;
       if (link && /^https:\/\/[a-z0-9-]+\.googleusercontent\.com\//i.test(link)) {
         const u = link.replace(/=s\d+$/, '') + '=s' + THUMB_W, img = await thumbImg(u);
-        if (img) { done(u); return img; }
+        if (img) { thumbGoogleFails = 0; done(u); return img; }
+        thumbGoogleFails++;
       }
     } catch {}
   }
@@ -4257,8 +4274,8 @@ async function viewPptx(body, bytes, say, alive) {
 const OFF_FOLDER_DEPTH = 3, OFF_FOLDER_FILES = 300, OFF_IN_FOLDER_MAX = 60e6, OFF_FILE_MAX = 400e6;
 let offDBP = null;
 const offDB = () => offDBP || (offDBP = new Promise((res, rej) => {
-  const r = indexedDB.open('mynote-offline', 1);
-  r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains('files')) d.createObjectStore('files', { keyPath:'key' }); if (!d.objectStoreNames.contains('lists')) d.createObjectStore('lists', { keyPath:'key' }); };
+  const r = indexedDB.open('mynote-offline', 2);
+  r.onupgradeneeded = () => { const d = r.result; for (const n of [ 'files', 'lists', 'thumbs' ]) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath:'key' }); };
   r.onsuccess = () => res(r.result); r.onerror = () => { offDBP = null; rej(r.error); };
 }));
 const offReq = (st, mode, make) => offDB().then(d => new Promise((res, rej) => { const q = make(d.transaction(st, mode).objectStore(st)); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }));
@@ -4344,7 +4361,7 @@ async function syncOffline() {
 }
 // remove every offline copy of one account (when it is disconnected from MyNote)
 async function offPurge(email) {
-  for (const st of [ 'files', 'lists' ]) for (const k of await offKeys(st)) if (String(k).startsWith(email + '|')) await offDel(st, k);
+  for (const st of [ 'files', 'lists', 'thumbs' ]) for (const k of await offKeys(st)) if (String(k).startsWith(email + '|')) await offDel(st, k);
 }
 function offStatus() {
   const n = document.querySelector('.cloud-off'); if (!n) return;
