@@ -305,6 +305,7 @@ select.input{appearance:auto;padding-right:10px}
 .page canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 .page canvas.ink{mix-blend-mode:multiply}
 .page canvas.inklo{display:none}
+#doc.mv .page.tiled canvas#ink{visibility:hidden} /* while moving/zooming only the whole-page copy shows: two ink layers stacked made strokes look darker */
 #doc:not(.mv) .page.tiled canvas#ink,#doc:not(.mv) .page.tiled canvas#live,#doc:not(.mv) canvas.inktile{image-rendering:pixelated}
 .pgsheet canvas.inktile{position:absolute;inset:auto;display:block}
 #doc:not(.mv) .pgsheet.tiled canvas.sheetcv{visibility:hidden}
@@ -2050,7 +2051,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-13 d';
+const APP_BUILD = '2026-12-16 a';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -2087,26 +2088,32 @@ const ufUndo = el('button', { type:'button', 'aria-label':'Hoàn tác', onclick:
 const ufRedo = el('button', { type:'button', 'aria-label':'Làm lại', onclick:() => { redo(); ufKeep(2500); } });
 ufUndo.innerHTML = $('#undoBtn').innerHTML; ufRedo.innerHTML = $('#redoBtn').innerHTML;
 uf.append(ufGrip, ufUndo, ufRedo); stage.append(uf);
-const ufS = { tx:0, ty:0, timer:0, drag:null, last:0 };
+const ufS = { tx:0, ty:0, timer:0, drag:null, last:0, ev:0, idle:false };
 const ufOff = () => prefs.ufOff || (prefs.ufOff = { x:64, y:-92 });
 function ufHide() { clearTimeout(ufS.timer); ufS.timer = 0; uf.hidden = true; }
 function ufSync() { ufUndo.disabled = $('#undoBtn').disabled; ufRedo.disabled = $('#redoBtn').disabled; }
-function ufKeep(ms) { ufSync(); clearTimeout(ufS.timer); ufS.timer = setTimeout(() => { if (!ufS.drag) ufHide(); }, ms || 1000); }
+function ufKeep(ms) { ufSync(); clearTimeout(ufS.timer); ufS.timer = setTimeout(() => { if (!ufS.drag) { ufHide(); ufS.idle = true; } }, ms || 1000); } // (idle: timed out while the pen kept hovering - stay hidden until the pen leaves and comes back, else it blinks forever)
 function ufPlace(left, top) { const w = uf.offsetWidth, h = uf.offsetHeight, sw = stage.clientWidth, sh = stage.clientHeight; uf.style.left = Math.max(6, Math.min(sw - w - 6, left)) + 'px'; uf.style.top = Math.max(6, Math.min(sh - h - 6, top)) + 'px'; }
 function ufShow(tx, ty) {
   ufSync(); setTimeout(ufSync, 60); // (the stroke that just ended is only added to the history a moment after the pen lifts)
-  const o = ufOff(); ufS.tx = tx; ufS.ty = ty; uf.hidden = false; ufPlace(tx + o.x, ty + o.y);
+  const o = ufOff(); ufS.tx = tx; ufS.ty = ty; uf.hidden = false; ufS.idle = false; ufPlace(tx + o.x, ty + o.y);
 }
 const edViewEl = $('#edView');
 function ufPen(e) {
   if (e.pointerType !== 'pen' || edViewEl.hidden || ufS.drag || e.type === 'pointerrawupdate') return; // (rawupdate fires hundreds of times a second: pointermove is enough)
-  const t = e.target, sr = sRect();
+  const t = e.target, sr = sRect(); ufS.ev = ufS.ev || 0;
   if (t && t.closest && t.closest('.undo-float')) { ufKeep(1500); return; }
   if (e.clientX < sr.left || e.clientX > sr.right || e.clientY < sr.top || e.clientY > sr.bottom || (t && t.closest && t.closest('.tray, .ed-top, .pop, .scrim'))) { if (!uf.hidden) ufKeep(1000); return; }
   const tx = e.clientX - sr.left, ty = e.clientY - sr.top;
-  if (e.type === 'pointerdown' || ((e.buttons & 1) && e.type !== 'pointerup' && e.type !== 'pointercancel')) { ufHide(); return; } // writing: stay out of the way
-  if (uf.hidden || Math.hypot(tx - ufS.tx, ty - ufS.ty) > 320) ufShow(tx, ty);
-  const nowT = performance.now(); if (nowT - ufS.last > 80 || e.type === 'pointerup') { ufS.last = nowT; ufKeep(1000); } // hover events come very fast: re-arm the timer only now and then
+  const nowT = performance.now(), gap = nowT - ufS.ev; ufS.ev = nowT; // gap = time since the previous pen event (a lift-off and landing shows up as a gap)
+  if (e.type === 'pointerdown' || ((e.buttons & 1) && e.type !== 'pointerup' && e.type !== 'pointercancel')) { ufHide(); ufS.idle = false; return; } // writing: stay out of the way
+  if (gap > 120) ufS.idle = false; // the pen left the screen and came back
+  if (ufS.idle) return;
+  const dist = Math.hypot(tx - ufS.tx, ty - ufS.ty);
+  if (uf.hidden) { ufShow(tx, ty); ufKeep(1000); }
+  else if ((gap > 120 || e.type === 'pointerup') && dist > 40) { ufS.tx = tx; ufS.ty = ty; const o = ufOff(); ufPlace(tx + o.x, ty + o.y); ufKeep(1000); } // pen landed somewhere else: the box follows
+  else if (dist > 320) { ufShow(tx, ty); ufKeep(1000); }
+  else if (e.type === 'pointerup' || gap > 120 || dist > 30) { if (nowT - ufS.last > 80 || e.type === 'pointerup') { ufS.last = nowT; ufKeep(1000); } } // only real activity re-arms the 1 s timer: a pen merely hovering still lets the box go away
 }
 ufGrip.addEventListener('pointerdown', e => {
   e.preventDefault(); e.stopPropagation(); try { ufGrip.setPointerCapture(e.pointerId); } catch {}
