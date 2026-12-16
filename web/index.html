@@ -2051,7 +2051,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-16 a';
+const APP_BUILD = '2026-12-16 b';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -2089,7 +2089,7 @@ const ufRedo = el('button', { type:'button', 'aria-label':'Làm lại', onclick:
 ufUndo.innerHTML = $('#undoBtn').innerHTML; ufRedo.innerHTML = $('#redoBtn').innerHTML;
 uf.append(ufGrip, ufUndo, ufRedo); stage.append(uf);
 const ufS = { tx:0, ty:0, timer:0, drag:null, last:0, ev:0, idle:false };
-const ufOff = () => prefs.ufOff || (prefs.ufOff = { x:64, y:-92 });
+const ufOff = () => { const o = prefs.ufOff; if (!o || (o.x === 64 && o.y === -92)) prefs.ufOff = { x:150, y:-170 }; return prefs.ufOff; }; // (64,-92 was the old, too-close default: moved farther from the pen tip)
 function ufHide() { clearTimeout(ufS.timer); ufS.timer = 0; uf.hidden = true; }
 function ufSync() { ufUndo.disabled = $('#undoBtn').disabled; ufRedo.disabled = $('#redoBtn').disabled; }
 function ufKeep(ms) { ufSync(); clearTimeout(ufS.timer); ufS.timer = setTimeout(() => { if (!ufS.drag) { ufHide(); ufS.idle = true; } }, ms || 1000); } // (idle: timed out while the pen kept hovering - stay hidden until the pen leaves and comes back, else it blinks forever)
