@@ -607,6 +607,7 @@ select.input{appearance:auto;padding-right:10px}
 .tab{touch-action:none}
 .tab.drag{opacity:.7;z-index:2;transform:translate(var(--dx,0),var(--dy,0));box-shadow:var(--shadow)}
 .tab.pull{border-color:var(--danger)}
+.tab.slide{transition:transform .15s ease}.tab{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 @media (max-width:760px){.tab{min-width:72px;flex-basis:120px;padding-left:9px;font-size:12.5px}.main-tag{font-size:9px;padding:2px 4px}}
 .tab{flex:0 1 170px;min-width:88px;height:36px;display:flex;align-items:center;gap:2px;padding:0 4px 0 12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted);font-size:13px;font-weight:600;cursor:pointer}
 .tab .tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
@@ -1526,27 +1527,30 @@ function makeNbTab(id, on) {
   x.onclick = e => { e.stopPropagation(); closeTab(id); };
   t.append(x);
   // click = open (tap the open one to rename); pull a tab down/up out of the strip = move it to its own window
-  let x0 = 0, y0 = 0, dragging = false, moved = false, mode = '', pid = -1;
-  t.addEventListener('pointerdown', e => { if (e.target.closest('.tx') || e.button) return; x0 = e.clientX; y0 = e.clientY; dragging = true; moved = false; mode = ''; pid = e.pointerId; });
+  let x0 = 0, y0 = 0, dragging = false, moved = false, mode = '', pid = -1, lastDx = 0, others = [], from = 0, slotW = 0, baseC = 0;
+  const slotOf = dx => Math.max(0, Math.min(others.length, from + Math.round(dx / slotW))); // new place: one slot per tab-width dragged (half a tab is enough to swap)
+  const shiftOthers = dx => { const to = slotOf(dx); others.forEach((o, j) => { const d = ((j < to ? j : j + 1) - (j < from ? j : j + 1)) * slotW; o.el.style.transform = d ? 'translateX(' + d + 'px)' : ''; }); };
+  t.addEventListener('pointerdown', e => {
+    if (e.target.closest('.tx') || e.button) return; x0 = e.clientX; y0 = e.clientY; dragging = true; moved = false; mode = ''; pid = e.pointerId; lastDx = 0;
+    const all = [...t.parentElement.querySelectorAll('.tab:not(.home)')], r = t.getBoundingClientRect();
+    others = all.filter(o => o !== t).map(o => { const q = o.getBoundingClientRect(); return { el:o, c:q.left + q.width / 2 }; }); from = all.indexOf(t); slotW = r.width + 4; baseC = r.left + r.width / 2;
+  });
   t.addEventListener('pointermove', e => {
     if (!dragging || e.pointerId !== pid) return; const dx = e.clientX - x0, dy = e.clientY - y0;
-    if (!moved && Math.max(Math.abs(dx), Math.abs(dy)) > 12) { moved = true; mode = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; try { t.setPointerCapture(pid); } catch {} t.classList.add('drag'); }
-    if (!moved) return;
-    if (mode === 'x') t.style.setProperty('--dx', dx + 'px'); // sideways: change the tab's place in the strip
+    if (!moved && Math.max(Math.abs(dx), Math.abs(dy)) > 8) { moved = true; mode = Math.abs(dy) > Math.abs(dx) * 1.6 && Math.abs(dy) > 14 ? 'y' : 'x'; try { t.setPointerCapture(pid); } catch {} t.classList.add('drag'); others.forEach(o => o.el.classList.add('slide')); }
+    if (!moved) return; e.preventDefault();
+    if (mode === 'x') { lastDx = dx; t.style.setProperty('--dx', dx + 'px'); shiftOthers(dx); } // sideways: the other tabs make room as this one moves
     else { t.style.setProperty('--dy', dy + 'px'); t.classList.toggle('pull', Math.abs(dy) > 60); } // up/down: pull it out into its own window
   });
   const end = e => {
-    if (!dragging || e.pointerId !== pid) return; dragging = false; const dx = e.clientX - x0, dy = e.clientY - y0;
-    t.classList.remove('drag', 'pull'); t.style.removeProperty('--dy'); t.style.removeProperty('--dx');
-    if (!moved || e.type !== 'pointerup') return;
-    if (mode === 'y' && Math.abs(dy) > 60) pullTab(id);
-    else if (mode === 'x') { // new place = how many of the other notebook tabs sit left of the finger
-      const others = [...t.parentElement.querySelectorAll('.tab:not(.home)')].filter(o => o !== t);
-      const to = others.filter(o => { const r = o.getBoundingClientRect(); return r.left + r.width / 2 < e.clientX; }).length;
-      const from = tabs.indexOf(id); if (from >= 0 && to !== from) { tabs.splice(from, 1); tabs.splice(to, 0, id); saveTabs(); tabSig = ''; renderTabs(); }
-    }
+    if (!dragging || e.pointerId !== pid) return; dragging = false; const dy = e.clientY - y0;
+    t.classList.remove('drag', 'pull'); t.style.removeProperty('--dy'); t.style.removeProperty('--dx'); others.forEach(o => { o.el.classList.remove('slide'); o.el.style.transform = ''; });
+    if (!moved) return;
+    if (mode === 'y') { if (e.type === 'pointerup' && Math.abs(dy) > 60) pullTab(id); return; }
+    const to = slotOf(lastDx), cur = tabs.indexOf(id); // (a cancelled touch still keeps the place it was dragged to)
+    if (cur >= 0 && to !== from) { tabs.splice(cur, 1); tabs.splice(Math.min(to, tabs.length), 0, id); saveTabs(); tabSig = ''; renderTabs(); }
   };
-  t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end);
+  t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end); t.addEventListener('contextmenu', e => e.preventDefault());
   t.onclick = () => { if (moved) { moved = false; return; } if (on) openCreate(ed.nb); else openNotebook(id); };
   return t;
 }
@@ -2216,7 +2220,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-17 p';
+const APP_BUILD = '2026-12-17 q';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
