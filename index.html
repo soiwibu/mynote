@@ -579,7 +579,7 @@ select.input{appearance:auto;padding-right:10px}
 .opt-sheet .menu-hint{font-size:12.5px;line-height:1.4;padding:0 10px 6px 58px}
 .opt-sheet .menu-danger{border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
 /* floating undo/redo pill next to the pen tip */
-.undo-float{position:absolute;z-index:7;display:flex;align-items:center;gap:2px;padding:4px 6px 4px 2px;background:var(--surface);border:1px solid var(--line);border-radius:999px;box-shadow:var(--shadow);touch-action:none;animation:fade .12s}
+.undo-float{position:absolute;z-index:7;display:flex;align-items:center;gap:2px;padding:4px 6px 4px 2px;background:var(--surface);border:1px solid var(--line);border-radius:999px;box-shadow:var(--shadow);touch-action:none}
 .undo-float button{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center}
 .undo-float button:active{background:var(--surface-2)}
 .undo-float button[disabled]{opacity:.3}
@@ -600,6 +600,14 @@ select.input{appearance:auto;padding-right:10px}
 .tab.on{background:var(--bg);color:var(--ink);border-color:var(--accent);box-shadow:var(--shadow-sm)}
 .tab .tx{width:26px;height:26px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--muted)}
 .tab .tx:active{background:var(--line)}
+/* colours + insert-image live in their own bar next to the toolbar (above it, or beside it when it stands upright); placed by placeColorBar() */
+.color-bar{position:absolute;z-index:6;display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);box-sizing:border-box;max-width:calc(100% - 16px)}
+.color-bar .quick{display:flex;align-items:center;gap:9px;padding:0 4px}
+.color-bar.v{flex-direction:column;padding:8px 6px;max-height:calc(100% - 16px);overflow-y:auto}
+.color-bar.v .quick{flex-direction:column;gap:9px;padding:4px 0}
+.color-bar.v .opt-btn{flex-direction:column;height:auto;padding:8px 0;min-height:44px;width:44px;justify-content:center}
+.color-bar .opt-btn .size-dot{display:none}
+.tray.mini ~ .color-bar{display:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media (max-width:420px){.qc{width:27px;height:27px}.act-btn{width:40px;height:42px}.tool{width:40px;height:42px}.opt-btn{height:42px;padding:0 8px}.brand h1{font-size:30px}.shelf{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 16px}}
 </style>
@@ -671,10 +679,12 @@ select.input{appearance:auto;padding-right:10px}
         <button class="tool" data-tool="hand" type="button" aria-label="Kéo trang"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V5.5a1.5 1.5 0 013 0V12M11 11V4a1.5 1.5 0 013 0v7M14 11V5.5a1.5 1.5 0 013 0V13M17 9.5a1.5 1.5 0 013 0V15a6 6 0 01-6 6h-1.5a6 6 0 01-4.7-2.3L4.4 14a1.6 1.6 0 012.4-2.1L8 13"/></svg></button>
       </div>
       <div class="sizes" id="sizes" role="group" aria-label="Độ dày nét"></div>
+      <input type="file" id="imgInput" accept="image/*" hidden>
+    </div>
+    <div class="color-bar" id="colorBar">
       <button class="act-btn" id="imgBtn" type="button" aria-label="Chèn hình ảnh"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="9.5" r="1.7"/><path d="M4 17l5-4.5 3.5 3 3-2.5L20 17"/></svg></button>
       <div class="quick" id="quick" role="group" aria-label="Màu nhanh"></div>
       <button class="opt-btn" id="optBtn" type="button" aria-label="Thêm màu"><span class="swatch" id="optSwatch"></span><span class="size-dot" id="optSize"></span></button>
-      <input type="file" id="imgInput" accept="image/*" hidden>
     </div>
     <div class="dock-hint" id="dockHint" hidden></div>
     </div>
@@ -2161,7 +2171,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-17 e';
+const APP_BUILD = '2026-12-17 f';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -2209,21 +2219,24 @@ function ufShow(tx, ty) {
   const o = ufOff(); ufS.tx = tx; ufS.ty = ty; uf.hidden = false; ufS.idle = false; ufPlace(tx + o.x, ty + o.y);
 }
 const edViewEl = $('#edView');
+/* The box is STILL: it appears above the pen tip when the pen first touches / hovers, stays exactly there while the pen is on the screen (hovering or writing),
+   and goes away only when the pen leaves the screen. It moves only when the pen is set down far from it (another spot on the page). */
 function ufPen(e) {
   if (e.pointerType !== 'pen' || edViewEl.hidden || ufS.drag || e.type === 'pointerrawupdate') return; // (rawupdate fires hundreds of times a second: pointermove is enough)
-  const t = e.target, sr = sRect(); ufS.ev = ufS.ev || 0;
-  if (t && t.closest && t.closest('.undo-float')) { ufKeep(1500); return; }
-  if (e.clientX < sr.left || e.clientX > sr.right || e.clientY < sr.top || e.clientY > sr.bottom || (t && t.closest && t.closest('.tray, .ed-top, .pop, .scrim'))) { if (!uf.hidden) ufKeep(1000); return; }
+  const t = e.target, sr = sRect();
+  if (t && t.closest && t.closest('.undo-float')) { ufKeep(3000); return; }
+  if (e.clientX < sr.left || e.clientX > sr.right || e.clientY < sr.top || e.clientY > sr.bottom || (t && t.closest && t.closest('.tray, .color-bar, .ed-top, .pop, .scrim'))) { if (!uf.hidden) ufKeep(3000); return; }
   const tx = e.clientX - sr.left, ty = e.clientY - sr.top;
-  const nowT = performance.now(), gap = nowT - ufS.ev; ufS.ev = nowT; // gap = time since the previous pen event (a lift-off and landing shows up as a gap)
-  if (e.type === 'pointerdown' || ((e.buttons & 1) && e.type !== 'pointerup' && e.type !== 'pointercancel')) { ufHide(); ufS.idle = false; return; } // writing: stay out of the way
-  if (gap > 120) ufS.idle = false; // the pen left the screen and came back
+  const nowT = performance.now(), gap = nowT - ufS.ev; ufS.ev = nowT;
+  const down = e.type === 'pointerdown';
+  if (gap > 120 || down) ufS.idle = false; // the pen left the screen and came back
   if (ufS.idle) return;
   const dist = Math.hypot(tx - ufS.tx, ty - ufS.ty);
-  if (uf.hidden) { ufShow(tx, ty); ufKeep(1000); }
-  else if ((gap > 120 && dist > 150) || dist > 400) { ufS.tx = tx; ufS.ty = ty; const o = ufOff(); ufPlace(tx + o.x, ty + o.y); ufKeep(1000); } // pen landed somewhere else: the box follows
-  else if (e.type === 'pointerup' || gap > 120 || dist > 30) { if (nowT - ufS.last > 80 || e.type === 'pointerup') { ufS.last = nowT; ufKeep(1000); } } // only real activity re-arms the 1 s timer: a pen merely hovering still lets the box go away
+  if (uf.hidden) ufShow(tx, ty);
+  else if (down && dist > 150) { ufS.tx = tx; ufS.ty = ty; const o = ufOff(); ufPlace(tx + o.x, ty + o.y); } // set down somewhere else: the box follows
+  if (down || e.type === 'pointerup' || nowT - ufS.last > 80) { ufS.last = nowT; ufKeep(3000); } // (3 s is only a safety net; normally the pen leaving the screen hides it, see below)
 }
+document.addEventListener('pointerout', e => { if (e.pointerType === 'pen' && !e.relatedTarget && !ufS.drag) { clearTimeout(ufS.timer); ufS.timer = setTimeout(ufHide, 160); } }, { capture:true, passive:true });
 ufGrip.addEventListener('pointerdown', e => {
   e.preventDefault(); e.stopPropagation(); try { ufGrip.setPointerCapture(e.pointerId); } catch {}
   ufS.drag = { id:e.pointerId, dx:e.clientX - uf.offsetLeft, dy:e.clientY - uf.offsetTop }; clearTimeout(ufS.timer);
@@ -2236,7 +2249,7 @@ if (prefs.penSeen) $('#edView').classList.add('pen-mode');
 /* a finger tap on a button while another finger or the palm is already resting on the screen is a "non-primary" touch,
    and the browser sends no click for it, so toolbar buttons seemed dead while the hand rested on the page. Tap them ourselves. */
 (() => {
-  const UI = '.tray, .ed-top, .pop, .sel-bar, .undo-float, .scrim, .ov-head';
+  const UI = '.tray, .color-bar, .ed-top, .pop, .sel-bar, .undo-float, .scrim, .ov-head';
   const downs = new Map();
   document.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'touch' || e.isPrimary) return;
@@ -2813,6 +2826,32 @@ function showPop(pop, anchor) {
 const edBody = $('#edBody'), trayEl = $('#tray'), dockHint = $('#dockHint');
 const DOCKS = { bottom:'Dưới', top:'Trên', left:'Trái', right:'Phải', float:'Nổi ngang', floatv:'Nổi dọc' };
 function curDockKey() { const d = prefs.dock || 'bottom'; return d === 'float' && prefs.floatPos && prefs.floatPos.vert ? 'floatv' : d; }
+// the colour bar: above the toolbar (below it when the toolbar is on top), or beside it (on the inner side) when the toolbar stands upright
+const colorBar = $('#colorBar'); let cbQueued = false;
+function placeColorBar() {
+  cbQueued = false;
+  if (prefs.trayMini || !ed.nb) return;
+  const br = edBody.getBoundingClientRect(), tr = trayEl.getBoundingClientRect(), dock = edBody.dataset.dock, vert = trayEl.classList.contains('vert');
+  colorBar.classList.toggle('v', vert);
+  const bw = colorBar.offsetWidth, bh = colorBar.offsetHeight, G = 8;
+  let left, top;
+  if (vert) {
+    const right = dock === 'right' || (dock === 'float' && tr.left + tr.width / 2 > br.left + br.width / 2);
+    left = right ? tr.left - br.left - bw - G : tr.right - br.left + G;
+    top = tr.top - br.top;
+  } else {
+    left = tr.left - br.left;
+    top = dock === 'top' ? tr.bottom - br.top + G : tr.top - br.top - bh - G;
+  }
+  left = Math.max(8, Math.min(br.width - bw - 8, left)); top = Math.max(8, Math.min(br.height - bh - 8, top));
+  colorBar.style.left = Math.round(left) + 'px'; colorBar.style.top = Math.round(top) + 'px';
+}
+function queueColorBar() { if (!cbQueued) { cbQueued = true; requestAnimationFrame(placeColorBar); } }
+try {
+  const ro = new ResizeObserver(queueColorBar); ro.observe(trayEl); ro.observe(edBody); ro.observe(colorBar);
+  const mo = new MutationObserver(queueColorBar); mo.observe(trayEl, { attributes:true, attributeFilter:['class', 'style'] }); mo.observe(edBody, { attributes:true, attributeFilter:['data-dock'] });
+} catch {}
+window.addEventListener('resize', queueColorBar);
 function applyFloat() {
   if (edBody.dataset.dock !== 'float' || prefs.trayMini) { trayEl.style.left = trayEl.style.top = ''; return; }
   const fp = prefs.floatPos || { fx:0.5, fy:0.92 };
