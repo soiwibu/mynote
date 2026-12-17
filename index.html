@@ -587,12 +587,10 @@ select.input{appearance:auto;padding-right:10px}
 .opt-sheet .menu-hint{font-size:12.5px;line-height:1.4;padding:0 10px 6px 58px}
 .opt-sheet .menu-danger{border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
 /* floating undo/redo pill next to the pen tip */
-.undo-float{position:absolute;z-index:7;display:flex;align-items:center;gap:2px;padding:5px 8px 5px 4px;background:var(--ink);color:var(--bg);border:2px solid var(--accent);border-radius:999px;box-shadow:0 6px 22px rgba(0,0,0,.4),0 0 0 3px rgba(255,255,255,.18);touch-action:none}
-.undo-float button{width:50px;height:50px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:inherit}
-.undo-float button svg{width:26px;height:26px;stroke-width:2.4}
-.undo-float .uf-grip{color:inherit;opacity:.7}
-.undo-float button:active{background:rgba(128,128,128,.4)}
-.undo-float button[disabled]{opacity:.38}
+.undo-float{position:absolute;z-index:7;display:flex;align-items:center;gap:2px;padding:4px 6px 4px 2px;background:var(--surface);border:1px solid var(--line);border-radius:999px;box-shadow:var(--shadow);touch-action:none}
+.undo-float button{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.undo-float button:active{background:var(--surface-2)}
+.undo-float button[disabled]{opacity:.3}
 .uf-grip{width:26px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--muted);cursor:grab;touch-action:none}
 .pen-mode .top-hist{display:none}
 .tabs{flex:1;min-width:0;display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none;padding:2px 2px}
@@ -601,7 +599,7 @@ select.input{appearance:auto;padding-right:10px}
 .main-tag{flex:none;font-size:10px;font-weight:800;letter-spacing:.06em;color:var(--accent);background:var(--accent-soft);border-radius:8px;padding:3px 6px}
 .tab.home{flex:none;min-width:0;padding:0 12px;gap:6px}
 .tab.home .tt{flex:none}
-.lib-tabs{margin-bottom:-6px}
+.lib-tabs{flex:none;align-self:stretch;margin-bottom:-6px} /* (the editor's flex:1 on .tabs stretched this strip tall inside the column-shaped shelf) */
 .tab{touch-action:none}
 .tab.drag{opacity:.7;z-index:2;transform:translate(var(--dx,0),var(--dy,0));box-shadow:var(--shadow)}
 .tab.pull{border-color:var(--danger)}
@@ -815,7 +813,8 @@ function applyTheme() {
   const t = THEMES.includes(prefs.theme) ? prefs.theme : 'auto', r = document.documentElement;
   if (t === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', t);
   const dark = t === 'dark' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
-  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', dark ? '#14120F' : '#F5F2EB');
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', dark ? '#131210' : '#F5F2EB');
+  try { if (window.MyNoteAndroid && MyNoteAndroid.setBars) MyNoteAndroid.setBars(!!dark); } catch {} // (the Android status / navigation bars follow too)
 }
 function nextTheme() { const i = THEMES.indexOf(prefs.theme || 'auto'); prefs.theme = THEMES[(i + 1) % 3]; savePrefs(); applyTheme(); }
 function setLang(l) {
@@ -2213,7 +2212,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-17 k';
+const APP_BUILD = '2026-12-17 m';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -2278,7 +2277,7 @@ function ufPen(e) {
   else if (down && dist > 150) { ufS.tx = tx; ufS.ty = ty; const o = ufOff(); ufPlace(tx + o.x, ty + o.y); } // set down somewhere else: the box follows
   if (down || e.type === 'pointerup' || nowT - ufS.last > 80) { ufS.last = nowT; ufKeep(3000); } // (3 s is only a safety net; normally the pen leaving the screen hides it, see below)
 }
-document.addEventListener('pointerout', e => { if (e.pointerType === 'pen' && !e.relatedTarget && !ufS.drag) { clearTimeout(ufS.timer); ufS.timer = setTimeout(ufHide, 160); } }, { capture:true, passive:true });
+document.addEventListener('pointerout', e => { if (e.pointerType === 'pen' && !e.relatedTarget && !ufS.drag) { clearTimeout(ufS.timer); ufS.timer = setTimeout(ufHide, 500); } }, { capture:true, passive:true }); // pen lifted off the screen: the box goes away after half a second
 ufGrip.addEventListener('pointerdown', e => {
   e.preventDefault(); e.stopPropagation(); try { ufGrip.setPointerCapture(e.pointerId); } catch {}
   ufS.drag = { id:e.pointerId, dx:e.clientX - uf.offsetLeft, dy:e.clientY - uf.offsetTop }; clearTimeout(ufS.timer);
