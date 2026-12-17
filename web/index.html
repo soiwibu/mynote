@@ -8,6 +8,34 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ECEEF2">
 <script>try{var _t=(JSON.parse(localStorage.getItem("somuc.prefs"))||{}).theme;if(_t==="light"||_t==="dark")document.documentElement.setAttribute("data-theme",_t)}catch(e){}</script>
+<script>
+/* Start-up watchdog: if the app has not drawn the shelf a few seconds after opening (or a script error stops it), show what went wrong instead of an empty, dead screen. */
+(function () {
+  var W = window.__boot = { step:'script', done:false, err:'' }, shown = false;
+  function show(why) {
+    if (shown || W.done) return; shown = true;
+    function go() {
+      var en = false; try { en = (JSON.parse(localStorage.getItem('somuc.prefs')) || {}).lang === 'en'; } catch (e) {}
+      var d = document.createElement('div'); d.setAttribute('role', 'alert');
+      d.style.cssText = 'position:fixed;left:12px;right:12px;top:12px;z-index:2147483647;background:#7A1F1F;color:#fff;border-radius:14px;padding:14px 16px;font:15px/1.4 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.5)';
+      var t = document.createElement('div'); t.style.cssText = 'font-weight:700;margin-bottom:4px';
+      t.textContent = en ? 'MyNote did not start properly. Your notes are not deleted.' : 'MyNote chưa mở lên được. Ghi chú của ông chưa mất.';
+      var m = document.createElement('div'); m.style.cssText = 'opacity:.85;font-size:13px;word-break:break-word;margin-bottom:10px';
+      m.textContent = why + ' [' + W.step + ']' + (W.err ? ' ' + W.err : '');
+      var b1 = document.createElement('button'); b1.textContent = en ? 'Reload' : 'Tải lại'; b1.style.cssText = 'font:inherit;font-weight:600;padding:8px 16px;border-radius:10px;border:0;background:#fff;color:#7A1F1F;margin-right:8px';
+      b1.onclick = function () { location.reload(); };
+      var b2 = document.createElement('button'); b2.textContent = en ? 'Hide' : 'Ẩn'; b2.style.cssText = 'font:inherit;padding:8px 16px;border-radius:10px;border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff';
+      b2.onclick = function () { d.remove(); };
+      d.append(t, m, b1, b2); W.el = d; document.body.appendChild(d);
+    }
+    if (document.body) go(); else document.addEventListener('DOMContentLoaded', go);
+  }
+  window.__bootShow = show;
+  window.addEventListener('error', function (e) { if (!W.done) { W.err = (e.message || 'error') + (e.lineno ? ' (line ' + e.lineno + ')' : ''); show('Lỗi script'); } });
+  window.addEventListener('unhandledrejection', function (e) { if (!W.done) { var r = e.reason; W.err = String((r && r.message) || r || 'rejection').slice(0, 160); show('Lỗi khi khởi động'); } });
+  setTimeout(function () { show('Khởi động quá lâu (không thấy kệ sách)'); }, 9000);
+})();
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>[hidden]{display:none!important}html,body{margin:0}img{max-width:100%}</style>
@@ -903,11 +931,14 @@ function openIDB() {
     } catch (e) { res(null); }
   });
 }
+let idbStuck = false;
 function idbReq(store, mode, fn) {
   return new Promise((res, rej) => {
     if (!idb) return res(null);
-    try { const tx = idb.transaction(store, mode); const r = fn(tx.objectStore(store)); tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error); }
-    catch (e) { rej(e); }
+    // if the tablet's database stops answering (another window holding it, a stalled write...), don't wait for ever: fall back to what is in memory and say so
+    const to = mode !== 'readonly' ? 0 : setTimeout(() => { if (!idbStuck) { idbStuck = true; try { window.__boot && (window.__boot.step = 'db-not-answering'); window.__bootShow && window.__bootShow('Kho ghi chú trên máy không trả lời (có thể đang bận). Tắt hẳn MyNote, đóng mọi cửa sổ MyNote khác rồi mở lại'); } catch {} } rej(new Error('idb timeout')); }, 20000);
+    try { const tx = idb.transaction(store, mode); const r = fn(tx.objectStore(store)); tx.oncomplete = () => { clearTimeout(to); res(r && r.result); }; tx.onerror = () => { clearTimeout(to); rej(tx.error); }; tx.onabort = () => { clearTimeout(to); rej(tx.error || new Error('idb abort')); }; }
+    catch (e) { clearTimeout(to); rej(e); }
   });
 }
 const store = {
@@ -2268,7 +2299,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-17 w';
+const APP_BUILD = '2026-12-17 x';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -5282,8 +5313,9 @@ async function shareToClaude(nb, a, b, style) {
 
 /* ---------------- Boot ---------------- */
 async function boot() {
-  idb = await openIDB();
-  let list = await store.allNotebooks();
+  const B = window.__boot || {}; B.step = 'open-db';
+  idb = await openIDB(); B.step = 'read-notebooks';
+  let list = await store.allNotebooks(); B.step = 'seed';
   let seeded = false; try { seeded = localStorage.getItem('somuc.seeded') === '1'; } catch {}
   if (!list.length && !seeded) {
     const nb = await createNotebook('Sổ đầu tiên', 'cobalt', 'lined', 'yellow');
@@ -5294,7 +5326,7 @@ async function boot() {
     try { localStorage.setItem('somuc.seeded', '1'); } catch {}
   }
   applyTheme(); try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme); } catch {}
-  await renderLibrary(); renderTabs();
+  B.step = 'shelf'; await renderLibrary(); renderTabs(); B.done = true; B.step = 'ready'; try { B.el && B.el.remove(); } catch {}
   if (!idb) toast('Trình duyệt này không cho lưu lâu dài. Ghi chú sẽ được sao lưu lên mạng nếu có thể.');
   initCloud();
   updateDriveChip(); setTimeout(runAutoBackups, 4000);
