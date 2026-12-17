@@ -591,7 +591,7 @@ select.input{appearance:auto;padding-right:10px}
 .main-tag{flex:none;font-size:10px;font-weight:800;letter-spacing:.06em;color:var(--accent);background:var(--accent-soft);border-radius:8px;padding:3px 6px}
 .tab.home{flex:none;min-width:0;padding:0 12px;gap:6px}
 .tab.home .tt{flex:none}
-.lib-tabs{margin-bottom:-6px}
+.lib-tabs{flex:none;align-self:stretch;margin-bottom:-6px} /* (the editor's flex:1 on .tabs stretched this strip tall inside the column-shaped shelf) */
 .tab{touch-action:none}
 .tab.drag{opacity:.7;z-index:2;transform:translate(var(--dx,0),var(--dy,0));box-shadow:var(--shadow)}
 .tab.pull{border-color:var(--danger)}
@@ -2195,7 +2195,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-17 l';
+const APP_BUILD = '2026-12-17 m';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
