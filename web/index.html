@@ -1477,7 +1477,28 @@ const FAV_V = 2; // bump to reset everyone's quick colors to FAV_DEFAULT once
 const favs = {}; for (const k in FAV_DEFAULT) favs[k] = (prefs.favV === FAV_V && prefs.favs && Array.isArray(prefs.favs[k]) && prefs.favs[k].length === 7) ? prefs.favs[k].slice() : FAV_DEFAULT[k].slice();
 const PALETTE = ['#000000','#1C1F26','#4A4F59','#8A8F98','#C4C8CF','#FFFFFF','#5C3A1E','#8B5A2B','#D23C3C','#E8475F','#FF7A9E','#E07B1A','#F2A33A','#FFD23F','#B5C900','#1F8A5B','#2BB673','#13A8A8','#2BB3E6','#2453D6','#3D3DB8','#7A3FC4','#B14FC5','#E05FD0','#FFE14D','#8EF0A6','#FF9ED1','#8FD3FF','#FFC078','#C7B3FF','#B8F2E6','#FFB3B3'];
 const ed = { nb:null, idx:0, page:null, tool:prefs.tool || 'pen', fingerDraw: prefs.fingerDraw !== undefined ? prefs.fingerDraw : true, shapeSnap: prefs.shapeSnap !== undefined ? prefs.shapeSnap : true, penSeen:false, s:1, tx:0, ty:0, k:1, history:new Map(), hidden:null, ox:0, oy:0, tiled:false, tileKey:'' };
-function savePrefs() { try { localStorage.setItem('somuc.prefs', JSON.stringify({ lang:LANG, tb2:prefs.tb2, tset, favs, favV:FAV_V, sizeV:SIZE_V, penSeen:!!prefs.penSeen, ufOff:prefs.ufOff, tool:ed.tool, fingerDraw:ed.fingerDraw, shapeSnap:ed.shapeSnap, dock:prefs.dock, floatPos:prefs.floatPos, trayMini:!!prefs.trayMini, theme:prefs.theme })); } catch {} }
+function savePrefs() { try { localStorage.setItem('somuc.prefs', JSON.stringify({ lang:LANG, tb2:prefs.tb2, tset, favs, favV:FAV_V, sizeV:SIZE_V, penSeen:!!prefs.penSeen, ufPos:prefs.ufPos, tool:ed.tool, fingerDraw:ed.fingerDraw, shapeSnap:ed.shapeSnap, dock:prefs.dock, floatPos:prefs.floatPos, trayMini:!!prefs.trayMini, theme:prefs.theme })); } catch {} tbSave(); }
+/* each notebook (PDF) remembers its own toolbar: where it sits, collapsed or not, where the undo/redo dot is, which tool/colour/size was last used. Local to this device only. */
+const TB_KEY = 'mynote.tbnb'; let tbBusy = false;
+function tbMap() { try { const m = JSON.parse(localStorage.getItem(TB_KEY)); return m && typeof m === 'object' ? m : {}; } catch { return {}; } }
+function tbSave() {
+  if (tbBusy || !ed.nb) return;
+  try { const m = tbMap(); m[ed.nb.id] = { dock:prefs.dock, floatPos:prefs.floatPos, trayMini:!!prefs.trayMini, ufPos:prefs.ufPos, tool:ed.tool, tset:JSON.parse(JSON.stringify(tset)) };
+    const ids = Object.keys(m); if (ids.length > 200) delete m[ids[0]]; localStorage.setItem(TB_KEY, JSON.stringify(m)); } catch {}
+}
+function tbApply(id) {
+  const e = tbMap()[id]; if (!e) { tbSave(); return; } // first time here: starts from the toolbar as last used, and remembers it from now on
+  tbBusy = true;
+  try {
+    prefs.ufPos = e.ufPos || undefined;
+    if (e.tset) for (const k of Object.keys(tset)) if (e.tset[k]) Object.assign(tset[k], e.tset[k]);
+    if (e.tool && (TOOLS[e.tool] || e.tool === 'hand' || e.tool === 'lasso')) ed.tool = e.tool;
+    if (e.dock) { prefs.floatPos = e.floatPos || prefs.floatPos; setDock(e.dock === 'float' && e.floatPos && e.floatPos.vert ? 'floatv' : e.dock, e.floatPos, true); }
+    if (!!e.trayMini !== !!prefs.trayMini) setTrayMini(!!e.trayMini, true);
+    queueColorBar();
+  } catch {}
+  tbBusy = false; tbSave();
+}
 function hist() { const id = ed.page.id; if (!ed.history.has(id)) ed.history.set(id, { undo:[], redo:[] }); return ed.history.get(id); }
 
 async function openNotebook(id) {
@@ -1489,7 +1510,7 @@ async function openNotebook(id) {
   if (!nb.pageIds.length) { const pg = { id:uid(), nb:nb.id, paper:nb.paper, strokes:[], texts:[], upd:now() }; nb.pageIds.push(pg.id); await store.putPage(pg); await store.putNotebook(nb); }
   stopAnim(); clearSheets();
   ed.nb = nb; ed.history.clear(); tabOpen(nb.id);
-  $('#libView').hidden = true; $('#edView').hidden = false; applyFloat(); dropStageRect();
+  $('#libView').hidden = true; $('#edView').hidden = false; applyFloat(); dropStageRect(); tbApply(nb.id);
   $('#edTitle').textContent = nb.title;
   await goPage(Math.min(nb.lastIdx || 0, nb.pageIds.length - 1), true);
   setTool(ed.tool);
@@ -2220,7 +2241,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-17 r';
+const APP_BUILD = '2026-12-17 t';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -2247,10 +2268,9 @@ function penUp(e) { if (e.pointerType === 'pen') { pen.last = performance.now();
 for (const t of ['pointerover', 'pointerenter', 'pointermove', 'pointerdown', 'pointerrawupdate']) document.addEventListener(t, penHere, { capture:true, passive:true });
 for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, penUp, { capture:true, passive:true });
 for (const t of ['pointerout', 'pointerleave']) document.addEventListener(t, e => { if (e.pointerType === 'pen' && !e.relatedTarget) pen.last = Math.min(pen.last, performance.now() - 120); }, { capture:true, passive:true });
-/* ---------------- Floating undo/redo near the pen tip ----------------
-   When the stylus is on or hovering over the page, a small undo/redo pill appears a little way from the tip. It stays out of the
-   way while the pen is writing, goes away after 1 second without pen activity, and shows up again wherever the pen next lands.
-   Its grip drags it to a better spot (the offset from the pen tip is remembered). */
+/* ---------------- Floating undo/redo ----------------
+   While the stylus is on or hovering over the page, a small dot shows at a fixed spot (the pen hovering over it opens it into undo / redo).
+   It never follows the pen: it stays exactly where the user dragged it by its grip (remembered, also after reloading), and goes away half a second after the pen leaves the screen. */
 const uf = el('div', { class:'undo-float', hidden:'', role:'toolbar', 'aria-label':'Hoàn tác và làm lại' });
 const ufGrip = el('div', { class:'uf-grip', 'aria-label':'Kéo để dời ô hoàn tác' }); ufGrip.innerHTML = '<svg width="12" height="18" viewBox="0 0 14 20" fill="currentColor"><circle cx="4" cy="4" r="1.7"/><circle cx="10" cy="4" r="1.7"/><circle cx="4" cy="10" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="4" cy="16" r="1.7"/><circle cx="10" cy="16" r="1.7"/></svg>';
 const ufUndo = el('button', { type:'button', 'aria-label':'Hoàn tác', onclick:() => { undo(); ufKeep(2500); } });
@@ -2258,7 +2278,7 @@ const ufRedo = el('button', { type:'button', 'aria-label':'Làm lại', onclick:
 ufUndo.innerHTML = $('#undoBtn').innerHTML; ufRedo.innerHTML = $('#redoBtn').innerHTML;
 uf.append(ufGrip, ufUndo, ufRedo); stage.append(uf);
 const ufS = { tx:0, ty:0, timer:0, drag:null, last:0, ev:0, idle:false, cx:0, cy:0, pw:164, ph:54 };
-const ufOff = () => { const o = prefs.ufOff; if (!o || (o.x === 64 && o.y === -92) || (o.x === 150 && o.y === -170)) prefs.ufOff = { x:-85, y:-118 }; return prefs.ufOff; }; // default: right above the pen tip (centred), a hand's width away so the writing stays free; older defaults are replaced, a spot dragged by the user is kept
+const ufPos = () => { const o = prefs.ufPos; return o && isFinite(o.x) && isFinite(o.y) ? o : { x:0.08, y:0.8 }; }; // where the box lives: its centre as a share of the page area; the default is low on the left, away from where one writes. It never follows the pen - only the user's drag moves it.
 function ufHide() { clearTimeout(ufS.timer); ufS.timer = 0; uf.hidden = true; }
 function ufSync() { ufUndo.disabled = $('#undoBtn').disabled; ufRedo.disabled = $('#redoBtn').disabled; }
 function ufKeep(ms) { ufSync(); clearTimeout(ufS.timer); ufS.timer = setTimeout(() => { if (!ufS.drag) { ufHide(); ufS.idle = true; } }, ms || 1000); } // (idle: timed out while the pen kept hovering - stay hidden until the pen leaves and comes back, else it blinks forever)
@@ -2267,30 +2287,25 @@ function ufPlace(left, top) { const w = uf.offsetWidth, h = uf.offsetHeight, sw 
 function ufCenter() { ufPlace(ufS.cx - uf.offsetWidth / 2, ufS.cy - uf.offsetHeight / 2); }
 function ufOpen() { if (!uf.classList.contains('dot')) return; uf.classList.remove('dot'); ufCenter(); }
 function ufClose() { if (uf.classList.contains('dot') || ufS.drag) return; uf.classList.add('dot'); ufCenter(); }
-function ufShow(tx, ty) {
+function ufShow() {
   ufSync(); setTimeout(ufSync, 60); // (the stroke that just ended is only added to the history a moment after the pen lifts)
   uf.hidden = false; uf.classList.remove('dot'); if (uf.offsetWidth > 60) { ufS.pw = uf.offsetWidth; ufS.ph = uf.offsetHeight; }
-  const o = ufOff(); ufS.tx = tx; ufS.ty = ty; ufS.idle = false; ufS.cx = tx + o.x + ufS.pw / 2; ufS.cy = ty + o.y + ufS.ph / 2;
+  const o = ufPos(); ufS.idle = false; ufS.cx = o.x * stage.clientWidth; ufS.cy = o.y * stage.clientHeight;
   uf.classList.add('dot'); ufCenter();
 }
 const edViewEl = $('#edView');
-/* The box is STILL: it appears above the pen tip when the pen first touches / hovers, stays exactly there while the pen is on the screen (hovering or writing),
-   and goes away only when the pen leaves the screen. It moves only when the pen is set down far from it (another spot on the page). */
+/* The box is STILL: it appears at its own spot when the pen first touches / hovers and goes away only when the pen leaves the screen. */
 function ufPen(e) {
   if (e.pointerType !== 'pen' || edViewEl.hidden || ufS.drag || e.type === 'pointerrawupdate') return; // (rawupdate fires hundreds of times a second: pointermove is enough)
   const t = e.target, sr = sRect();
   if (t && t.closest && t.closest('.undo-float')) { ufOpen(); ufKeep(3000); return; }
   if (e.clientX < sr.left || e.clientX > sr.right || e.clientY < sr.top || e.clientY > sr.bottom || (t && t.closest && t.closest('.tray, .color-bar, .block-x, .ed-top, .pop, .scrim'))) { if (!uf.hidden) ufKeep(3000); return; }
-  const tx = e.clientX - sr.left, ty = e.clientY - sr.top;
   const nowT = performance.now(), gap = nowT - ufS.ev; ufS.ev = nowT;
-  const down = e.type === 'pointerdown';
-  if (gap > 120 || down) ufS.idle = false; // the pen left the screen and came back
+  if (gap > 120 || e.type === 'pointerdown') ufS.idle = false; // the pen left the screen and came back
   if (ufS.idle) return;
-  const dist = Math.hypot(tx - ufS.tx, ty - ufS.ty);
-  if (uf.hidden) ufShow(tx, ty);
-  else if (down && dist > 150) { ufS.tx = tx; ufS.ty = ty; const o = ufOff(); ufS.cx = tx + o.x + ufS.pw / 2; ufS.cy = ty + o.y + ufS.ph / 2; ufCenter(); } // set down somewhere else: the box follows
+  if (uf.hidden) ufShow(); // (always the same spot: the box never moves by itself)
   if (!uf.hidden) ufClose(); // the pen is not over the box: back to the dot
-  if (down || e.type === 'pointerup' || nowT - ufS.last > 80) { ufS.last = nowT; ufKeep(3000); } // (3 s is only a safety net; normally the pen leaving the screen hides it, see below)
+  if (e.type === 'pointerdown' || e.type === 'pointerup' || nowT - ufS.last > 80) { ufS.last = nowT; ufKeep(3000); } // (3 s is only a safety net; normally the pen leaving the screen hides it, see below)
 }
 document.addEventListener('pointerout', e => { if (e.pointerType === 'pen' && !e.relatedTarget && !ufS.drag) { clearTimeout(ufS.timer); ufS.timer = setTimeout(ufHide, 500); } }, { capture:true, passive:true }); // pen lifted off the screen: the box goes away after half a second
 ufGrip.addEventListener('pointerdown', e => {
@@ -2298,7 +2313,7 @@ ufGrip.addEventListener('pointerdown', e => {
   ufS.drag = { id:e.pointerId, dx:e.clientX - uf.offsetLeft, dy:e.clientY - uf.offsetTop }; clearTimeout(ufS.timer);
 });
 ufGrip.addEventListener('pointermove', e => { const d = ufS.drag; if (!d || e.pointerId !== d.id) return; ufPlace(e.clientX - d.dx, e.clientY - d.dy); });
-const ufDrop = e => { const d = ufS.drag; if (!d || e.pointerId !== d.id) return; ufS.drag = null; ufS.cx = uf.offsetLeft + uf.offsetWidth / 2; ufS.cy = uf.offsetTop + uf.offsetHeight / 2; prefs.ufOff = { x:Math.round(uf.offsetLeft - ufS.tx), y:Math.round(uf.offsetTop - ufS.ty) }; savePrefs(); ufKeep(2000); };
+const ufDrop = e => { const d = ufS.drag; if (!d || e.pointerId !== d.id) return; ufS.drag = null; ufS.cx = uf.offsetLeft + uf.offsetWidth / 2; ufS.cy = uf.offsetTop + uf.offsetHeight / 2; prefs.ufPos = { x:+(ufS.cx / stage.clientWidth).toFixed(4), y:+(ufS.cy / stage.clientHeight).toFixed(4) }; savePrefs(); ufKeep(2000); };
 ufGrip.addEventListener('pointerup', ufDrop); ufGrip.addEventListener('pointercancel', ufDrop);
 uf.addEventListener('pointerdown', () => { if (uf.classList.contains('dot')) { ufOpen(); ufKeep(3000); } });
 document.querySelectorAll('.undo-float button').forEach(b => b.addEventListener('pointerdown', () => ufKeep(2500)));
