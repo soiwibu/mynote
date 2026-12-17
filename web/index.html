@@ -2216,7 +2216,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-17 n';
+const APP_BUILD = '2026-12-17 o';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -2350,7 +2350,7 @@ function stageDown(e) {
     if (gesture.drawing || gesture.erase || gesture.lasso || gesture.sel) return; // pen is writing: ignore palm
     if (ed.tool === 'lasso' && sel && selHit(e)) { try { stage.setPointerCapture(e.pointerId); } catch {} beginSelDrag(e, selHit(e)); gesture.mode = 'draw'; return; }
     // one finger scrolls the page when fingers don't draw (the pen-near check above keeps the palm out)
-    if (ed.tool === 'hand' || !ed.fingerDraw) { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; gesture.snap = { tx:ed.tx, ty:ed.ty, s:ed.s, t:performance.now() }; velReset(); return; }
+    if (ed.tool === 'hand' || !ed.fingerDraw) { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; gesture.snap = { tx:ed.tx, ty:ed.ty, s:ed.s, t:performance.now() }; velReset(); if (ed.tool === 'lasso' && sel) gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY }; return; }
     if (ed.tool === 'text') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY, still:true }; gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY }; return; }
     if (!ed.fingerDraw) return;
   }
@@ -2360,7 +2360,7 @@ function stageDown(e) {
   if (document.activeElement && document.activeElement.isContentEditable) document.activeElement.blur();
   try { stage.setPointerCapture(e.pointerId); } catch {}
   if (ed.tool === 'eraser') beginErase(e);
-  else if (ed.tool === 'lasso') { const h = sel && selHit(e); if (h) beginSelDrag(e, h); else { clearSel(); beginLasso(e); } }
+  else if (ed.tool === 'lasso') { const h = sel && selHit(e); if (h) beginSelDrag(e, h); else { const had = !!sel; clearSel(); beginLasso(e); if (had) gesture.lasso.noPick = true; } } // (a tap outside an existing selection only drops it)
   else beginStroke(e);
   gesture.mode = 'draw';
 }
@@ -2409,6 +2409,7 @@ function pointerEnd(e) {
     const still = gesture.pan.still || !!(gesture.tap && gesture.tap.id === e.pointerId);
     gesture.mode = null; gesture.pan = null;
     if (!still) fling();
+    if (gesture.tap && gesture.tap.id === e.pointerId && e.type === 'pointerup' && ed.tool === 'lasso') { gesture.tap = null; clearSel(); return; }
     if (gesture.tap && gesture.tap.id === e.pointerId && e.type === 'pointerup' && ed.tool === 'text') {
       const hadFocus = document.activeElement && document.activeElement.isContentEditable;
       gesture.tap = null;
@@ -2636,10 +2637,12 @@ function endLasso(cancel) {
   const S = new Set(), T = new Set(), I = new Set();
   if (Math.hypot(x1 - x0, y1 - y0) < 10 / ed.s) {
     // a tap: pick the thing under the pen
+    if (!g.noPick) {
     const x = a[0], y = a[1], tol = 12 / ed.s;
     for (let i = pg.strokes.length - 1; i >= 0 && !S.size; i--) { const s = pg.strokes[i], b = s.bb; if (x < b[0] - tol || x > b[2] + tol || y < b[1] - tol || y > b[3] + tol) continue; const p = s.p, n = p.length / 3, rr = tol + s.w / 2; for (let j = 0; j < n; j++) { const k = Math.min(j + 1, n - 1); if (distSeg(x, y, p[j*3], p[j*3+1], p[k*3], p[k*3+1]) <= rr * rr) { S.add(s); break; } } }
     if (!S.size) for (let i = pg.texts.length - 1; i >= 0; i--) { const r = textRect(pg.texts[i]); if (x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]) { T.add(pg.texts[i].id); break; } }
     if (!S.size && !T.size) for (let i = pg.images.length - 1; i >= 0; i--) { const im = pg.images[i]; if (x >= im.x && x <= im.x + im.w && y >= im.y && y <= im.y + im.h) { I.add(im.id); break; } }
+    }
   } else {
     for (const s of pg.strokes) {
       const b = s.bb; if (b[2] < x0 || b[0] > x1 || b[3] < y0 || b[1] > y1) continue;
