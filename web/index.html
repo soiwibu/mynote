@@ -2219,7 +2219,7 @@ function eraseAt(pt) {
     if (touched) { g.items.push({ stroke:s, index:i }); strokes.splice(i, 1); hit = true; }
   }
   g.last = pt;
-  if (hit && !g.raf) g.raf = requestAnimationFrame(() => { g.raf = 0; redrawInk(); });
+  if (hit && !g.raf) g.raf = requestAnimationFrame(() => { g.raf = 0; redrawInk(true); }); // (while erasing only the on-screen tile is repainted; the soft whole-page copy is redone once when the eraser lifts, see endErase)
 }
 function showRing(e, on) {
   if (!on) { ring.style.display = 'none'; return; }
@@ -2250,7 +2250,7 @@ function erasePartAt(pt, r) {
     strokes.splice(i, 1, ...pieces); hit = true; g.changed = true;
   }
   g.last = pt;
-  if (hit && !g.raf) g.raf = requestAnimationFrame(() => { g.raf = 0; redrawInk(); });
+  if (hit && !g.raf) g.raf = requestAnimationFrame(() => { g.raf = 0; redrawInk(true); }); // (while erasing only the on-screen tile is repainted; the soft whole-page copy is redone once when the eraser lifts, see endErase)
 }
 function beginErase(e) { const part = tset.eraser.mode === 'part'; gesture.erase = { id:e.pointerId, type:e.pointerType, items:[], last:null, part, before: part ? takeSnap() : null, changed:false }; eraseAt(toPage(e)); showRing(e, true); }
 function endErase() {
@@ -2268,7 +2268,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-17 v';
+const APP_BUILD = '2026-12-17 w';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
