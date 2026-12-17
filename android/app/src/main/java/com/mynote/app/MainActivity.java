@@ -182,6 +182,22 @@ public class MainActivity extends Activity {
             } catch (Exception e) { return "{}"; }
         }
 
+        /* Light / dark mode chosen inside the app: paint the status bar and navigation bar to match (no more light strips in dark mode). */
+        @JavascriptInterface
+        @SuppressWarnings("deprecation")
+        public void setBars(boolean dark) {
+            if (!trusted) return;
+            runOnUiThread(() -> {
+                int c = dark ? 0xFF131210 : 0xFFF5F2EB;
+                getWindow().setStatusBarColor(c);
+                getWindow().setNavigationBarColor(c);
+                View d = getWindow().getDecorView();
+                int f = d.getSystemUiVisibility();
+                int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | (android.os.Build.VERSION.SDK_INT >= 26 ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+                d.setSystemUiVisibility(dark ? (f & ~light) : (f | light));
+            });
+        }
+
         /* the page's "Kiểm tra cập nhật" button; the answer comes back as window.mynoteAppUpdate(state, latest) */
         @JavascriptInterface
         public void checkUpdate() {
