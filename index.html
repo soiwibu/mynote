@@ -550,8 +550,8 @@ select.input{appearance:auto;padding-right:10px}
 .cover-opt.none{background:#FBF2CC;border-radius:4px;box-shadow:inset 0 0 0 1px rgba(150,115,40,.35);display:flex;align-items:center;justify-content:center;text-align:center;font-size:10.5px;font-weight:600;line-height:1.15;color:#7A6230;padding:3px}
 .cover-opt.none::before{display:none}
 /* greyed-out toolbar parts: same place and size for every tool, just faded and not tappable */
-.tray .off,.tray button[disabled]:not(.top-hist){opacity:.3;pointer-events:none;filter:saturate(.6)}
-.tray .off button[disabled]{opacity:1;filter:none}
+.tray .off,.tray button[disabled]:not(.top-hist),.color-bar .off,.color-bar button[disabled]{opacity:.3;pointer-events:none;filter:saturate(.6)}
+.tray .off button[disabled],.color-bar .off button[disabled]{opacity:1;filter:none}
 /* lasso selection: outline = the drawn lasso shape, white under a moving blue dash */
 .lasso-sel{border:0!important;background:transparent!important;overflow:visible}
 .lasso-sel .ants{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
@@ -2220,7 +2220,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-17 q';
+const APP_BUILD = '2026-12-17 r';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
