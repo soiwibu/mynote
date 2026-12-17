@@ -592,7 +592,8 @@ select.input{appearance:auto;padding-right:10px}
 .tab.home{flex:none;min-width:0;padding:0 12px;gap:6px}
 .tab.home .tt{flex:none}
 .lib-tabs{margin-bottom:-6px}
-.tab.drag{opacity:.55;transform:translateY(var(--dy,0))}
+.tab{touch-action:none}
+.tab.drag{opacity:.7;z-index:2;transform:translate(var(--dx,0),var(--dy,0));box-shadow:var(--shadow)}
 .tab.pull{border-color:var(--danger)}
 @media (max-width:760px){.tab{min-width:72px;flex-basis:120px;padding-left:9px;font-size:12.5px}.main-tag{font-size:9px;padding:2px 4px}}
 .tab{flex:0 1 170px;min-width:88px;height:36px;display:flex;align-items:center;gap:2px;padding:0 4px 0 12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted);font-size:13px;font-weight:600;cursor:pointer}
@@ -1504,14 +1505,26 @@ function makeNbTab(id, on) {
   x.onclick = e => { e.stopPropagation(); closeTab(id); };
   t.append(x);
   // click = open (tap the open one to rename); pull a tab down/up out of the strip = move it to its own window
-  let y0 = 0, dragging = false, moved = false, pid = -1;
-  t.addEventListener('pointerdown', e => { if (e.target.closest('.tx') || e.button) return; y0 = e.clientY; dragging = true; moved = false; pid = e.pointerId; });
+  let x0 = 0, y0 = 0, dragging = false, moved = false, mode = '', pid = -1;
+  t.addEventListener('pointerdown', e => { if (e.target.closest('.tx') || e.button) return; x0 = e.clientX; y0 = e.clientY; dragging = true; moved = false; mode = ''; pid = e.pointerId; });
   t.addEventListener('pointermove', e => {
-    if (!dragging || e.pointerId !== pid) return; const dy = e.clientY - y0;
-    if (!moved && Math.abs(dy) > 12) { moved = true; try { t.setPointerCapture(pid); } catch {} t.classList.add('drag'); }
-    if (moved) { t.style.setProperty('--dy', dy + 'px'); t.classList.toggle('pull', Math.abs(dy) > 60); }
+    if (!dragging || e.pointerId !== pid) return; const dx = e.clientX - x0, dy = e.clientY - y0;
+    if (!moved && Math.max(Math.abs(dx), Math.abs(dy)) > 12) { moved = true; mode = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; try { t.setPointerCapture(pid); } catch {} t.classList.add('drag'); }
+    if (!moved) return;
+    if (mode === 'x') t.style.setProperty('--dx', dx + 'px'); // sideways: change the tab's place in the strip
+    else { t.style.setProperty('--dy', dy + 'px'); t.classList.toggle('pull', Math.abs(dy) > 60); } // up/down: pull it out into its own window
   });
-  const end = e => { if (!dragging || e.pointerId !== pid) return; dragging = false; const dy = e.clientY - y0; t.classList.remove('drag', 'pull'); t.style.removeProperty('--dy'); if (moved && e.type === 'pointerup' && Math.abs(dy) > 60) pullTab(id); };
+  const end = e => {
+    if (!dragging || e.pointerId !== pid) return; dragging = false; const dx = e.clientX - x0, dy = e.clientY - y0;
+    t.classList.remove('drag', 'pull'); t.style.removeProperty('--dy'); t.style.removeProperty('--dx');
+    if (!moved || e.type !== 'pointerup') return;
+    if (mode === 'y' && Math.abs(dy) > 60) pullTab(id);
+    else if (mode === 'x') { // new place = how many of the other notebook tabs sit left of the finger
+      const others = [...t.parentElement.querySelectorAll('.tab:not(.home)')].filter(o => o !== t);
+      const to = others.filter(o => { const r = o.getBoundingClientRect(); return r.left + r.width / 2 < e.clientX; }).length;
+      const from = tabs.indexOf(id); if (from >= 0 && to !== from) { tabs.splice(from, 1); tabs.splice(to, 0, id); saveTabs(); tabSig = ''; renderTabs(); }
+    }
+  };
   t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end);
   t.onclick = () => { if (moved) { moved = false; return; } if (on) openCreate(ed.nb); else openNotebook(id); };
   return t;
@@ -2171,7 +2184,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-17 f';
+const APP_BUILD = '2026-12-17 g';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
