@@ -2160,7 +2160,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-17 b';
+const APP_BUILD = '2026-12-17 d';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -2198,7 +2198,7 @@ const ufRedo = el('button', { type:'button', 'aria-label':'Làm lại', onclick:
 ufUndo.innerHTML = $('#undoBtn').innerHTML; ufRedo.innerHTML = $('#redoBtn').innerHTML;
 uf.append(ufGrip, ufUndo, ufRedo); stage.append(uf);
 const ufS = { tx:0, ty:0, timer:0, drag:null, last:0, ev:0, idle:false };
-const ufOff = () => { const o = prefs.ufOff; if (!o || (o.x === 64 && o.y === -92)) prefs.ufOff = { x:150, y:-170 }; return prefs.ufOff; }; // (64,-92 was the old, too-close default: moved farther from the pen tip)
+const ufOff = () => { const o = prefs.ufOff; if (!o || (o.x === 64 && o.y === -92) || (o.x === 150 && o.y === -170)) prefs.ufOff = { x:-85, y:-118 }; return prefs.ufOff; }; // default: right above the pen tip (centred), a hand's width away so the writing stays free; older defaults are replaced, a spot dragged by the user is kept
 function ufHide() { clearTimeout(ufS.timer); ufS.timer = 0; uf.hidden = true; }
 function ufSync() { ufUndo.disabled = $('#undoBtn').disabled; ufRedo.disabled = $('#redoBtn').disabled; }
 function ufKeep(ms) { ufSync(); clearTimeout(ufS.timer); ufS.timer = setTimeout(() => { if (!ufS.drag) { ufHide(); ufS.idle = true; } }, ms || 1000); } // (idle: timed out while the pen kept hovering - stay hidden until the pen leaves and comes back, else it blinks forever)
@@ -2220,8 +2220,7 @@ function ufPen(e) {
   if (ufS.idle) return;
   const dist = Math.hypot(tx - ufS.tx, ty - ufS.ty);
   if (uf.hidden) { ufShow(tx, ty); ufKeep(1000); }
-  else if ((gap > 120 || e.type === 'pointerup') && dist > 40) { ufS.tx = tx; ufS.ty = ty; const o = ufOff(); ufPlace(tx + o.x, ty + o.y); ufKeep(1000); } // pen landed somewhere else: the box follows
-  else if (dist > 320) { ufShow(tx, ty); ufKeep(1000); }
+  else if ((gap > 120 && dist > 150) || dist > 400) { ufS.tx = tx; ufS.ty = ty; const o = ufOff(); ufPlace(tx + o.x, ty + o.y); ufKeep(1000); } // pen landed somewhere else: the box follows
   else if (e.type === 'pointerup' || gap > 120 || dist > 30) { if (nowT - ufS.last > 80 || e.type === 'pointerup') { ufS.last = nowT; ufKeep(1000); } } // only real activity re-arms the 1 s timer: a pen merely hovering still lets the box go away
 }
 ufGrip.addEventListener('pointerdown', e => {
