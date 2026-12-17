@@ -3006,6 +3006,7 @@ function applyFloat() {
 }
 const TRAY_HIDE_ICO = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
 const TRAY_SHOW_ICO = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M4 20l1.2-4.6L16.5 4.1a2 2 0 012.8 0l.6.6a2 2 0 010 2.8L8.6 18.8z"/><path d="M14.5 6l3.5 3.5"/></svg><i class="tm-dot"></i>';
+let popEl = null; // declared before the toolbar setup below calls setTrayMini → closePop at startup
 // collapse the toolbar to one small round button (and back); the page keeps its place
 function setTrayMini(on, quiet) {
   prefs.trayMini = !!on;
@@ -3115,7 +3116,6 @@ function setTool(t) {
 }
 document.querySelectorAll('.tool').forEach(b => b.addEventListener('click', () => { const t = b.dataset.tool; if (ed.tool === t && TOOLS[t]) openOptions(b); else setTool(t); }));
 $('#optBtn').addEventListener('click', e => { if (selEditable()) openSelColors(e.currentTarget); else openOptions(e.currentTarget); });
-let popEl = null;
 function closePop() { if (popEl) { popEl.remove(); popEl = null; document.removeEventListener('pointerdown', popOutside, true); } }
 function popOutside(e) { if (popEl && !popEl.contains(e.target) && !(popEl._sel && e.target.closest('.sel-bar')) && !e.target.closest('#optBtn') && !e.target.closest('.tool[aria-pressed="true"]')) closePop(); }
 function openOptions(anchor) {
