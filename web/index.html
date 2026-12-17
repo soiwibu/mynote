@@ -2216,7 +2216,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-17 o';
+const APP_BUILD = '2026-12-17 p';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -2901,8 +2901,11 @@ function placeColorBar() {
   }
   left = Math.max(8, Math.min(br.width - bw - 8, left)); top = Math.max(8, Math.min(br.height - bh - 8, top));
   colorBar.style.left = Math.round(left) + 'px'; colorBar.style.top = Math.round(top) + 'px';
-  // the round X sits on the top-left corner of the whole block (colour bar + toolbar)
-  const bx = $('#trayGrip'); if (bx) { const ul = Math.min(tr.left - br.left, left), ut = Math.min(tr.top - br.top, top); bx.style.left = Math.max(2, Math.round(ul - 17)) + 'px'; bx.style.top = Math.max(2, Math.round(ut - 17)) + 'px'; }
+  // the round X sits in the free space just right of the colour bar's end (above the bar's end when there is no room, or on upright toolbars)
+  const bx = $('#trayGrip'); if (bx) { const S = 32; let x, y;
+    if (!vert && left + bw + G + S <= br.width - 2) { x = left + bw + G; y = top + (bh - S) / 2; }
+    else { x = left + bw - S; y = (dock === 'top' && !vert ? top + bh + G : top - S - 4); }
+    bx.style.left = Math.max(2, Math.min(br.width - S - 2, Math.round(x))) + 'px'; bx.style.top = Math.max(2, Math.min(br.height - S - 2, Math.round(y))) + 'px'; }
 }
 function queueColorBar() { if (!cbQueued) { cbQueued = true; requestAnimationFrame(placeColorBar); } }
 try {
