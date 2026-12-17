@@ -1146,6 +1146,8 @@ function driveBadge(state) {
   return b;
 }
 // "no cover" notebooks show their first page on the shelf, like a loose sheet of paper
+// a notebook made from a PDF shows its first page (with the notes on it) as its cover, whatever cover colour it was given
+const isPdfNb = nb => !!(nb && nb.pdfs && nb.pdfs.length);
 function pageCover(nb) {
   const pc = PAPER_COLORS[nb.pc] || PAPER_COLORS.yellow;
   const cv = el('canvas', { class:'nc-page' });
@@ -1154,13 +1156,20 @@ function pageCover(nb) {
     const pg = nb.pageIds[0] && await store.getPage(nb.pageIds[0]); if (!pg) return;
     const W = 300, k = W / PAGE_W, H = Math.round(W * 4 / 3); cv.width = W; cv.height = H;
     const x = cv.getContext('2d'); drawPaper(x, pg.bg ? 'blank' : pg.paper || nb.paper, pg.bg ? 'white' : nb.pc, k, H / k);
-    x.setTransform(k,0,0,k,0,0); drawImages(x, pg); drawStrokes(x, pg.strokes || []);
+    x.setTransform(k,0,0,k,0,0);
+    if (pg.bg) { // a PDF page: draw the PDF itself under the notes, the whole page fitted into the cover and centred
+      const bgc = await renderPdfPage(pg.bg, 2 * W, true).catch(() => null), s = Math.min(1, H / (pgH(pg) * k));
+      if (bgc) { x.setTransform(1,0,0,1,(W - W * s) / 2,0); x.drawImage(bgc, 0, 0, W * s, pgH(pg) * k * s); }
+      x.setTransform(k * s,0,0,k * s,(W - W * s) / 2,0);
+    }
+    await preloadImages(pg).catch(() => {});
+    drawImages(x, pg); drawStrokes(x, pg.strokes || []);
     for (const t of pg.texts || []) { x.fillStyle = t.c; x.font = `${t.s}px ${bodyFont()}`; String(t.txt).split('\n').forEach((ln, i) => x.fillText(ln, t.x + 6, t.y + t.s * (1.05 + i * 1.35))); }
   } catch {} })();
   return c;
 }
 function nbCard(nb) {
-  const cover = nb.cover === 'none' ? pageCover(nb) : el('div', { class:'cover', style:coverStyle(nb.cover) }, [ el('div', { class:'elastic' }), el('div', { class:'plate', text:nb.title }), driveBadge(nbDriveState(nb)) ]);
+  const cover = nb.cover === 'none' || isPdfNb(nb) ? pageCover(nb) : el('div', { class:'cover', style:coverStyle(nb.cover) }, [ el('div', { class:'elastic' }), el('div', { class:'plate', text:nb.title }), driveBadge(nbDriveState(nb)) ]);
   const more = el('button', { class:'icon-btn sm', type:'button', 'aria-label':'Tuỳ chọn sổ ' + nb.title, onclick:() => notebookMenu(nb) }); more.innerHTML = ICON_MORE;
   return el('div', { class:'nb', 'data-nb':nb.id }, [
     el('button', { class:'nb-open', type:'button', onclick:() => openNotebook(nb.id), 'aria-label':'Mở sổ ' + nb.title }, cover),
@@ -2192,7 +2201,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-17 i';
+const APP_BUILD = '2026-12-17 j';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -3935,7 +3944,7 @@ function cloudFileCard(f, parentId) {
   }
   const nb = localNbForFile(f);
   const title = f.name.replace(/\.pdf$/i, '');
-  const cover = nb ? el('div', { class:'cover', style:coverStyle(nb.cover) }, [ el('div', { class:'elastic' }), el('div', { class:'plate', text:title }), driveBadge(nbDriveState(nb)) ])
+  const cover = nb ? (isPdfNb(nb) || nb.cover === 'none' ? pageCover(nb) : el('div', { class:'cover', style:coverStyle(nb.cover) }, [ el('div', { class:'elastic' }), el('div', { class:'plate', text:title }), driveBadge(nbDriveState(nb)) ]))
     : (() => { const c = el('div', { class:'cover pdf-sheet' }, [ el('div', { class:'pdf-ic' }), el('div', { class:'pdf-t', text:title }) ]); c.firstChild.innerHTML = ICON_PDF; if (cloudNav.email) lazyThumb(c, cloudNav.email, f); return c; })();
   const more = el('button', { class:'icon-btn sm', type:'button', 'aria-label':'Tuỳ chọn ' + f.name, onclick:() => cloudItemMenu(f, parentId) }); more.innerHTML = ICON_MORE;
   const when = f.modifiedTime ? fmtDate(Date.parse(f.modifiedTime)) : '';
