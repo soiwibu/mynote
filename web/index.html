@@ -579,10 +579,12 @@ select.input{appearance:auto;padding-right:10px}
 .opt-sheet .menu-hint{font-size:12.5px;line-height:1.4;padding:0 10px 6px 58px}
 .opt-sheet .menu-danger{border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
 /* floating undo/redo pill next to the pen tip */
-.undo-float{position:absolute;z-index:7;display:flex;align-items:center;gap:2px;padding:4px 6px 4px 2px;background:var(--surface);border:1px solid var(--line);border-radius:999px;box-shadow:var(--shadow);touch-action:none}
-.undo-float button{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center}
-.undo-float button:active{background:var(--surface-2)}
-.undo-float button[disabled]{opacity:.3}
+.undo-float{position:absolute;z-index:7;display:flex;align-items:center;gap:2px;padding:5px 8px 5px 4px;background:var(--ink);color:var(--bg);border:2px solid var(--accent);border-radius:999px;box-shadow:0 6px 22px rgba(0,0,0,.4),0 0 0 3px rgba(255,255,255,.18);touch-action:none}
+.undo-float button{width:50px;height:50px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:inherit}
+.undo-float button svg{width:26px;height:26px;stroke-width:2.4}
+.undo-float .uf-grip{color:inherit;opacity:.7}
+.undo-float button:active{background:rgba(128,128,128,.4)}
+.undo-float button[disabled]{opacity:.38}
 .uf-grip{width:26px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--muted);cursor:grab;touch-action:none}
 .pen-mode .top-hist{display:none}
 .tabs{flex:1;min-width:0;display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none;padding:2px 2px}
@@ -1596,6 +1598,7 @@ function updateChrome() {
   updatePager();
   const h = ed.page ? hist() : { undo:[], redo:[] };
   $('#undoBtn').disabled = !h.undo.length; $('#redoBtn').disabled = !h.redo.length;
+  if (typeof ufSync === 'function') ufSync(); // (the floating undo box mirrors these two buttons)
 }
 
 /* ---------------- Saving ---------------- */
@@ -2189,7 +2192,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-17 h';
+const APP_BUILD = '2026-12-17 i';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
