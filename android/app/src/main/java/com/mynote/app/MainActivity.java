@@ -453,8 +453,8 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         web.evaluateJavascript("(window.__mynoteBack && window.__mynoteBack()) ? '1' : '0'", value -> {
             if (!"\"1\"".equals(value)) {
-                /* an extra window closes for good; the first one behaves as before */
-                if (extraWindow) finishAndRemoveTask(); else finish();
+                /* an extra window closes for good; the MAIN (first) window is never closed: Back just sends it to the background */
+                if (extraWindow) finishAndRemoveTask(); else moveTaskToBack(true);
             }
         });
     }
