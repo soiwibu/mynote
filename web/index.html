@@ -881,6 +881,7 @@ function idbReq(store, mode, fn) {
   });
 }
 const store = {
+  async getNotebook(id) { if (!idb) return mem.notebooks.get(id) || null; try { return await idbReq('notebooks','readonly', st => st.get(id)) || null; } catch { return mem.notebooks.get(id) || null; } },
   async allNotebooks() { if (!idb) return [...mem.notebooks.values()]; try { return await idbReq('notebooks','readonly', s => s.getAll()) || []; } catch { return [...mem.notebooks.values()]; } },
   async putNotebook(nb) { mem.notebooks.set(nb.id, nb); try { await idbReq('notebooks','readwrite', s => s.put(nb)); } catch (e) { console.warn(e); } },
   async delNotebook(id) { mem.notebooks.delete(id); try { await idbReq('notebooks','readwrite', s => s.delete(id)); } catch {} },
@@ -1442,7 +1443,7 @@ function savePrefs() { try { localStorage.setItem('somuc.prefs', JSON.stringify(
 function hist() { const id = ed.page.id; if (!ed.history.has(id)) ed.history.set(id, { undo:[], redo:[] }); return ed.history.get(id); }
 
 async function openNotebook(id) {
-  const nb = (await store.allNotebooks()).find(n => n.id === id); if (!nb) return;
+  const nb = await store.getNotebook(id); if (!nb) return; // (one notebook, not the whole shelf, so switching tabs stays quick)
   if (!(await holdNb(id))) { toast(BUSY_MSG(nb.title)); return; }
   if (ed.nb && ed.nb.id !== id) { await flushSave(); releaseNb(ed.nb.id); }
   // another window may have written these pages since this one last read them
@@ -1551,7 +1552,7 @@ function showPage(i) {
   pdfC.hidden = !pg.bg; if (!pg.bg) { pdfC.width = pdfC.height = 0; pdfC._key = ''; }
   hidePdfTile();
   renderTexts(); renderImages();
-  applyTransform(); resizeCanvases(); redrawInk(); updateChrome();
+  applyTransform(); if (!resizeCanvases()) redrawInk(); updateChrome(); // (resizeCanvases already repaints the ink when it changes anything)
   if (prev && prev !== pg) { const sh = lay.sheets.get(prev.id); if (sh) paintSheet(sh); }
 }
 function curView() { const n = ed.nb.pageIds.length, v = lay.view >= 0 ? lay.view : ed.idx; return Math.max(0, Math.min(n - 1, v)); }
@@ -2160,7 +2161,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-17 d';
+const APP_BUILD = '2026-12-17 e';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
