@@ -1510,20 +1510,19 @@ const FAV_V = 2; // bump to reset everyone's quick colors to FAV_DEFAULT once
 const favs = {}; for (const k in FAV_DEFAULT) favs[k] = (prefs.favV === FAV_V && prefs.favs && Array.isArray(prefs.favs[k]) && prefs.favs[k].length === 7) ? prefs.favs[k].slice() : FAV_DEFAULT[k].slice();
 const PALETTE = ['#000000','#1C1F26','#4A4F59','#8A8F98','#C4C8CF','#FFFFFF','#5C3A1E','#8B5A2B','#D23C3C','#E8475F','#FF7A9E','#E07B1A','#F2A33A','#FFD23F','#B5C900','#1F8A5B','#2BB673','#13A8A8','#2BB3E6','#2453D6','#3D3DB8','#7A3FC4','#B14FC5','#E05FD0','#FFE14D','#8EF0A6','#FF9ED1','#8FD3FF','#FFC078','#C7B3FF','#B8F2E6','#FFB3B3'];
 const ed = { nb:null, idx:0, page:null, tool:prefs.tool || 'pen', fingerDraw: prefs.fingerDraw !== undefined ? prefs.fingerDraw : true, shapeSnap: prefs.shapeSnap !== undefined ? prefs.shapeSnap : true, penSeen:false, s:1, tx:0, ty:0, k:1, history:new Map(), hidden:null, ox:0, oy:0, tiled:false, tileKey:'' };
-function savePrefs() { try { localStorage.setItem('somuc.prefs', JSON.stringify({ lang:LANG, tb2:prefs.tb2, tset, favs, favV:FAV_V, sizeV:SIZE_V, penSeen:!!prefs.penSeen, ufOff:prefs.ufOff, tool:ed.tool, fingerDraw:ed.fingerDraw, shapeSnap:ed.shapeSnap, dock:prefs.dock, floatPos:prefs.floatPos, trayMini:!!prefs.trayMini, theme:prefs.theme })); } catch {} tbSave(); }
+function savePrefs() { try { localStorage.setItem('somuc.prefs', JSON.stringify({ lang:LANG, tb2:prefs.tb2, tset, favs, favV:FAV_V, sizeV:SIZE_V, penSeen:!!prefs.penSeen, tool:ed.tool, fingerDraw:ed.fingerDraw, shapeSnap:ed.shapeSnap, dock:prefs.dock, floatPos:prefs.floatPos, trayMini:!!prefs.trayMini, theme:prefs.theme })); } catch {} tbSave(); }
 /* each notebook (PDF) remembers its own toolbar: where it sits, collapsed or not, where the undo/redo dot is, which tool/colour/size was last used. Local to this device only. */
 const TB_KEY = 'mynote.tbnb'; let tbBusy = false;
 function tbMap() { try { const m = JSON.parse(localStorage.getItem(TB_KEY)); return m && typeof m === 'object' ? m : {}; } catch { return {}; } }
 function tbSave() {
   if (tbBusy || !ed.nb) return;
-  try { const m = tbMap(); m[ed.nb.id] = { dock:prefs.dock, floatPos:prefs.floatPos, trayMini:!!prefs.trayMini, ufOff:prefs.ufOff, tool:ed.tool, tset:JSON.parse(JSON.stringify(tset)) };
+  try { const m = tbMap(); m[ed.nb.id] = { dock:prefs.dock, floatPos:prefs.floatPos, trayMini:!!prefs.trayMini, tool:ed.tool, tset:JSON.parse(JSON.stringify(tset)) };
     const ids = Object.keys(m); if (ids.length > 200) delete m[ids[0]]; localStorage.setItem(TB_KEY, JSON.stringify(m)); } catch {}
 }
 function tbApply(id) {
   const e = tbMap()[id]; if (!e) { tbSave(); return; } // first time here: starts from the toolbar as last used, and remembers it from now on
   tbBusy = true;
   try {
-    prefs.ufOff = e.ufOff || undefined;
     if (e.tset) for (const k of Object.keys(tset)) if (e.tset[k]) Object.assign(tset[k], e.tset[k]);
     if (e.tool && (TOOLS[e.tool] || e.tool === 'hand' || e.tool === 'lasso')) ed.tool = e.tool;
     if (e.dock) { prefs.floatPos = e.floatPos || prefs.floatPos; setDock(e.dock === 'float' && e.floatPos && e.floatPos.vert ? 'floatv' : e.dock, e.floatPos, true); }
@@ -2302,7 +2301,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-19 b';
+const APP_BUILD = '2026-12-19 c';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -2341,7 +2340,7 @@ ufUndo.innerHTML = $('#undoBtn').innerHTML; ufRedo.innerHTML = $('#redoBtn').inn
 uf.append(ufGrip, ufUndo, ufRedo); stage.append(uf);
 const ufS = { tx:0, ty:0, timer:0, drag:null, last:0, ev:0, idle:false, cx:0, cy:0, pw:164, ph:54 };
 const UF_DEF = { x:-142, y:-47 };
-const ufOff = () => { const o = prefs.ufOff; if (!o || (o.x === 64 && o.y === -92) || (o.x === 150 && o.y === -170) || (o.x === -85 && o.y === -118)) prefs.ufOff = { ...UF_DEF }; return prefs.ufOff; }; // default: just to the LEFT of the pen tip (right-handed writer: a small wrist lift reaches it) and a little above it, a finger's width away so the writing stays free; older defaults are replaced, a spot dragged by the user is kept
+const ufOff = () => ufS.sess || UF_DEF; // always just left of the pen tip, every time; a drag only moves it for this session (spots saved by older versions are ignored: they kept it far on the right)
 // where the box's centre goes for a pen at (tx, ty): the saved offset, mirrored to the right of the pen when there is no room on the left
 function ufCentre(tx, ty) {
   const o = ufOff(); let cx = tx + o.x + ufS.pw / 2; const cy = ty + o.y + ufS.ph / 2, sw = stage.clientWidth;
@@ -2387,7 +2386,7 @@ ufGrip.addEventListener('pointerdown', e => {
   ufS.drag = { id:e.pointerId, dx:e.clientX - uf.offsetLeft, dy:e.clientY - uf.offsetTop }; clearTimeout(ufS.timer);
 });
 ufGrip.addEventListener('pointermove', e => { const d = ufS.drag; if (!d || e.pointerId !== d.id) return; ufPlace(e.clientX - d.dx, e.clientY - d.dy); });
-const ufDrop = e => { const d = ufS.drag; if (!d || e.pointerId !== d.id) return; ufS.drag = null; ufS.cx = uf.offsetLeft + uf.offsetWidth / 2; ufS.cy = uf.offsetTop + uf.offsetHeight / 2; prefs.ufOff = { x:Math.round(uf.offsetLeft - ufS.tx), y:Math.round(uf.offsetTop - ufS.ty) }; savePrefs(); ufKeep(2000); };
+const ufDrop = e => { const d = ufS.drag; if (!d || e.pointerId !== d.id) return; ufS.drag = null; ufS.cx = uf.offsetLeft + uf.offsetWidth / 2; ufS.cy = uf.offsetTop + uf.offsetHeight / 2; ufS.sess = { x:Math.round(uf.offsetLeft - ufS.tx), y:Math.round(uf.offsetTop - ufS.ty) }; ufKeep(2000); };
 ufGrip.addEventListener('pointerup', ufDrop); ufGrip.addEventListener('pointercancel', ufDrop);
 uf.addEventListener('pointerdown', () => { if (uf.classList.contains('dot')) { ufOpen(); ufKeep(3000); } });
 document.querySelectorAll('.undo-float button').forEach(b => b.addEventListener('pointerdown', () => ufKeep(2500)));
