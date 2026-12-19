@@ -15,6 +15,13 @@ self.addEventListener('fetch', e => {
     return res;
   });
   const cached = () => caches.match(r).then(m => m || (r.mode === 'navigate' ? caches.match('./index.html') : undefined));
+  // the big reader libraries (lib/: pdf.js, pdf-lib, Word/zip readers) open straight from the saved copy when there is one, so a PDF
+  // opens without waiting on the network; the check for a newer copy still runs in the background and is used next time
+  if (o === self.location.origin && new URL(r.url).pathname.includes('/lib/')) {
+    e.waitUntil(fresh.catch(() => {}));
+    e.respondWith(caches.match(r).then(m => m || fresh));
+    return;
+  }
   // on a slow or flaky connection, don't keep the app waiting: after 2.5 s open the saved copy (the new one still lands in
   // the cache and shows next time). With a normal connection the newest version still opens right away, as before.
   const slow = new Promise(res => setTimeout(res, 2500)).then(() => cached().then(m => m || fresh));
