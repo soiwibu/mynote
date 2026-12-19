@@ -2301,7 +2301,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-19 c';
+const APP_BUILD = '2026-12-19 d';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -2339,11 +2339,11 @@ const ufRedo = el('button', { type:'button', 'aria-label':'Làm lại', onclick:
 ufUndo.innerHTML = $('#undoBtn').innerHTML; ufRedo.innerHTML = $('#redoBtn').innerHTML;
 uf.append(ufGrip, ufUndo, ufRedo); stage.append(uf);
 const ufS = { tx:0, ty:0, timer:0, drag:null, last:0, ev:0, idle:false, cx:0, cy:0, pw:164, ph:54 };
-const UF_DEF = { x:-142, y:-47 };
-const ufOff = () => ufS.sess || UF_DEF; // always just left of the pen tip, every time; a drag only moves it for this session (spots saved by older versions are ignored: they kept it far on the right)
+const UF_DEF = { x:-20, y:-48 }; // the dot's CENTRE, from the pen tip: a little to the left, well above, so the writing hand never covers it
+const ufOff = () => ufS.sess || UF_DEF; // the same spot beside the pen every time; a drag lasts only until the pen lifts (spots saved by older versions are ignored)
 // where the box's centre goes for a pen at (tx, ty): the saved offset, mirrored to the right of the pen when there is no room on the left
 function ufCentre(tx, ty) {
-  const o = ufOff(); let cx = tx + o.x + ufS.pw / 2; const cy = ty + o.y + ufS.ph / 2, sw = stage.clientWidth;
+  const o = ufOff(); let cx = tx + o.x; const cy = ty + o.y, sw = stage.clientWidth;
   if (cx - 22 < 8 && o.x < 0) { const mx = tx + (tx - cx); if (mx + 22 < sw - 8) cx = mx; }
   return { cx, cy };
 }
@@ -2358,7 +2358,7 @@ function ufClose() { if (uf.classList.contains('dot') || ufS.drag) return; uf.cl
 function ufShow(tx, ty) {
   ufSync(); setTimeout(ufSync, 60); // (the stroke that just ended is only added to the history a moment after the pen lifts)
   uf.hidden = false; uf.classList.remove('dot'); if (uf.offsetWidth > 60) { ufS.pw = uf.offsetWidth; ufS.ph = uf.offsetHeight; }
-  ufS.tx = tx; ufS.ty = ty; ufS.idle = false; { const c = ufCentre(tx, ty); ufS.cx = c.cx; ufS.cy = c.cy; }
+  ufS.tx = tx; ufS.ty = ty; ufS.idle = false; ufS.sess = null; { const c = ufCentre(tx, ty); ufS.cx = c.cx; ufS.cy = c.cy; }
   uf.classList.add('dot'); ufCenter();
 }
 const edViewEl = $('#edView');
@@ -2366,7 +2366,7 @@ const edViewEl = $('#edView');
    and goes away only when the pen leaves the screen. It moves only when the pen is set down far from it (another spot on the page). */
 function ufPen(e) {
   if (e.pointerType !== 'pen' || edViewEl.hidden || ufS.drag || e.type === 'pointerrawupdate') return; // (rawupdate fires hundreds of times a second: pointermove is enough)
-  const t = e.target, sr = sRect();
+  const t = e.target, sr = (uf.hidden || e.type === 'pointerdown') ? stage.getBoundingClientRect() : sRect(); // (a fresh box when placing, so the spot is measured from where the page really is)
   if (t && t.closest && t.closest('.undo-float')) { ufOpen(); ufKeep(3000); return; }
   if (e.clientX < sr.left || e.clientX > sr.right || e.clientY < sr.top || e.clientY > sr.bottom || (t && t.closest && t.closest('.tray, .color-bar, .block-x, .ed-top, .pop, .scrim'))) { if (!uf.hidden) ufKeep(3000); return; }
   const tx = e.clientX - sr.left, ty = e.clientY - sr.top;
@@ -2375,8 +2375,9 @@ function ufPen(e) {
   if (gap > 120 || down) ufS.idle = false; // the pen left the screen and came back
   if (ufS.idle) return;
   const dist = Math.hypot(tx - ufS.tx, ty - ufS.ty);
-  if (uf.hidden) ufShow(tx, ty);
-  else if (down && dist > 150) { ufS.tx = tx; ufS.ty = ty; const c = ufCentre(tx, ty); ufS.cx = c.cx; ufS.cy = c.cy; ufCenter(); } // set down somewhere else: the box follows
+  if (e.type === 'pointerup') { ufS.lifted = true; ufS.sess = null; } // lifted straight up: the next touch-down puts the dot back at its normal spot beside the new pen tip
+  if (uf.hidden) { ufShow(tx, ty); ufS.lifted = !down; }
+  else if (down && (ufS.lifted || dist > 150)) { ufS.lifted = false; ufS.sess = null; ufS.tx = tx; ufS.ty = ty; const c = ufCentre(tx, ty); ufS.cx = c.cx; ufS.cy = c.cy; ufCenter(); } // (the first hover is sensed a bit before the pen lands: measure from where it really touches down)
   if (!uf.hidden) ufClose(); // the pen is not over the box: back to the dot
   if (down || e.type === 'pointerup' || nowT - ufS.last > 80) { ufS.last = nowT; ufKeep(3000); } // (3 s is only a safety net; normally the pen leaving the screen hides it, see below)
 }
@@ -2386,7 +2387,7 @@ ufGrip.addEventListener('pointerdown', e => {
   ufS.drag = { id:e.pointerId, dx:e.clientX - uf.offsetLeft, dy:e.clientY - uf.offsetTop }; clearTimeout(ufS.timer);
 });
 ufGrip.addEventListener('pointermove', e => { const d = ufS.drag; if (!d || e.pointerId !== d.id) return; ufPlace(e.clientX - d.dx, e.clientY - d.dy); });
-const ufDrop = e => { const d = ufS.drag; if (!d || e.pointerId !== d.id) return; ufS.drag = null; ufS.cx = uf.offsetLeft + uf.offsetWidth / 2; ufS.cy = uf.offsetTop + uf.offsetHeight / 2; ufS.sess = { x:Math.round(uf.offsetLeft - ufS.tx), y:Math.round(uf.offsetTop - ufS.ty) }; ufKeep(2000); };
+const ufDrop = e => { const d = ufS.drag; if (!d || e.pointerId !== d.id) return; ufS.drag = null; ufS.cx = uf.offsetLeft + uf.offsetWidth / 2; ufS.cy = uf.offsetTop + uf.offsetHeight / 2; ufS.sess = { x:Math.round(ufS.cx - ufS.tx), y:Math.round(ufS.cy - ufS.ty) }; ufKeep(2000); };
 ufGrip.addEventListener('pointerup', ufDrop); ufGrip.addEventListener('pointercancel', ufDrop);
 uf.addEventListener('pointerdown', () => { if (uf.classList.contains('dot')) { ufOpen(); ufKeep(3000); } });
 document.querySelectorAll('.undo-float button').forEach(b => b.addEventListener('pointerdown', () => ufKeep(2500)));
