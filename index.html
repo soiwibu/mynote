@@ -958,6 +958,7 @@ const store = {
     }
     return ids.map(id => mem.pages.get(id) || null);
   },
+  async putPages(ps) { for (const p of ps) mem.pages.set(p.id, p); if (!idb || !ps.length) return; try { await new Promise((res, rej) => { const tx = idb.transaction('pages', 'readwrite'), os = tx.objectStore('pages'); for (const p of ps) os.put(p); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); } catch (e) { console.warn(e); } },
   async putPage(p) { mem.pages.set(p.id, p); try { await idbReq('pages','readwrite', s => s.put(p)); } catch (e) { console.warn(e); } },
   async delPage(id) { mem.pages.delete(id); try { await idbReq('pages','readwrite', s => s.delete(id)); } catch {} },
   /* bookshelf folders: { id, name, color (a COVERS key), created, upd }. A notebook points to its folder with nb.folder (folder id, or null = on the shelf). */
@@ -1536,6 +1537,8 @@ function hist() { const id = ed.page.id; if (!ed.history.has(id)) ed.history.set
 async function openNotebook(id) {
   const nb = await store.getNotebook(id); if (!nb) return; // (one notebook, not the whole shelf, so switching tabs stays quick)
   if (!(await holdNb(id))) { toast(BUSY_MSG(nb.title)); return; }
+  // a notebook made from a PDF: start loading the PDF reader and the file now, while the pages are being laid out
+  if (nb.pdfs && nb.pdfs.length) loadPdfJs().then(() => { for (const p of nb.pdfs) pdfDoc(p).catch(() => {}); }).catch(() => {});
   if (ed.nb && ed.nb.id !== id) { await flushSave(); releaseNb(ed.nb.id); }
   // another window may have written these pages since this one last read them
   if (win.ch && !(ed.nb && ed.nb.id === id)) for (const pid of nb.pageIds) mem.pages.delete(pid);
@@ -2299,7 +2302,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-17 x';
+const APP_BUILD = '2026-12-19 a';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -4948,13 +4951,18 @@ async function importPdf(bytes, fileName, into, noAdopt) {
   let doc;
   try { doc = await openPdfJs(bytes); } catch (e) { console.warn(e); toast(pdfOpenErr(e)); return null; }
   const n = doc.numPages, hs = [];
-  for (let i = 1; i <= n; i++) { const v = (await doc.getPage(i)).getViewport({ scale:1 }); hs.push(Math.max(200, Math.min(6000, Math.round(PAGE_W * v.height / v.width)))); }
-  const pdfId = uid(), buf = new Uint8Array(bytes).slice(0).buffer;
+  // page sizes: ask the PDF worker for several pages at once instead of one round trip per page
+  for (let i = 1; i <= n; i += 16) {
+    const vs = await Promise.all(Array.from({ length:Math.min(16, n - i + 1) }, (_, j) => doc.getPage(i + j).then(p => p.getViewport({ scale:1 }))));
+    for (const v of vs) hs.push(Math.max(200, Math.min(6000, Math.round(PAGE_W * v.height / v.width))));
+  }
+  // (pdf.js got its own copy above, so the original bytes can be stored as they are, without a second full copy)
+  const pdfId = uid(), buf = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).slice(0).buffer;
   await store.putPdf({ id:pdfId, name:title + '.pdf', n, size:buf.byteLength, data:buf, added:now() });
   pdfDocs.set(pdfId, Promise.resolve(doc));
   const nbId = into ? into.nb.id : uid();
   const pages = hs.map((h, i) => ({ id:uid(), nb:nbId, paper:'blank', bg:{ pdf:pdfId, n:i + 1 }, h, strokes:[], texts:[], images:[], upd:now() }));
-  for (const pg of pages) { await store.putPage(pg); queueCloud('pg-' + pg.id, () => pageToCloud(pg)); }
+  await store.putPages(pages); for (const pg of pages) queueCloud('pg-' + pg.id, () => pageToCloud(pg)); // (one database write for all pages)
   if (into) {
     await flushSave();
     const nb = into.nb; nb.pageIds.splice(into.at + 1, 0, ...pages.map(p => p.id)); nb.pdfs = [...new Set([...(nb.pdfs || []), pdfId])]; nb.upd = now();
