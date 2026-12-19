@@ -327,6 +327,8 @@ select.input{appearance:auto;padding-right:10px}
 .pager .icon-btn{width:34px;height:36px}
 .pager-num{font-size:13px;font-weight:600;min-width:44px;text-align:center;font-variant-numeric:tabular-nums;height:36px}
 .stage{flex:1;min-height:0;position:relative;overflow:hidden;background:var(--desk);touch-action:none;user-select:none;-webkit-user-select:none}
+.page.selmv{overflow:visible}
+.sel-over{position:absolute;left:0;top:0;pointer-events:none;z-index:5}
 .page{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 2px 6px rgba(0,0,0,.12),0 18px 50px rgba(0,0,0,.16);border-radius:2px;overflow:hidden}
 .paper{position:absolute;inset:0}
 /* continuous pages: every page stacked in one document; the page being written on is the live .page, the rest are painted .sheet snapshots */
@@ -2143,6 +2145,7 @@ function applyOp(op, dir) {
   }
   else if (op.type === 'text-edit') { const t = pg.texts.find(x => x.id === op.id); if (t) Object.assign(t, dir < 0 ? op.before : op.after); renderTexts(); }
   else if (op.type === 'snap') { restoreSnap(dir < 0 ? op.before : op.after); }
+  else if (op.type === 'xpage') { restoreSnap(dir < 0 ? op.before : op.after); setPageSnap(op.other, dir < 0 ? op.otherBefore : op.otherAfter); } // (content moved between two pages: both go back together)
 }
 /* whole-page snapshot: strokes are treated as immutable (edits make new stroke objects), texts and images are copied */
 function takeSnap() { const pg = ed.page; return { strokes:pg.strokes.slice(), texts:pg.texts.map(t => ({ ...t })), images:(pg.images || []).map(i => ({ ...i })) }; }
@@ -2301,7 +2304,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-19 e';
+const APP_BUILD = '2026-12-19 f';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -2655,7 +2658,8 @@ const mkBarBtn = (ico, label, fn, cls) => { const b = el('button', { type:'butto
 const selColorBtn = mkBarBtn(ICO.color, 'Màu', e => openSelColors(e.currentTarget));
 selBar.append(selColorBtn, mkBarBtn(ICO.dup, 'Nhân bản', () => selDuplicate()), mkBarBtn(ICO.del, 'Xoá', () => selDelete(), 'danger'), mkBarBtn(ICO.x, '', () => clearSel()));
 selBar.lastChild.setAttribute('aria-label', 'Bỏ chọn');
-stage.append(selBox, selBar);
+const selOver = el('canvas', { class:'sel-over', hidden:'' }), selOverX = selOver.getContext('2d');
+stage.append(selOver, selBox, selBar);
 
 function textRect(t) { const n = textsEl.querySelector(`[data-id="${t.id}"]`); const w = n ? n.offsetWidth : 60, h = n ? n.offsetHeight : t.s * 1.4; return [t.x, t.y, t.x + w, t.y + h]; }
 function selBBox() {
@@ -2753,6 +2757,7 @@ function endLasso(cancel) {
 function beginSelDrag(e, mode) {
   const p0 = toPage(e);
   gesture.sel = { id:e.pointerId, type:e.pointerType, mode, p0, bb:sel.bb.slice(), dx:0, dy:0, k:1, raf:0 };
+  gesture.sel.over = mode === 'move'; if (gesture.sel.over) { pageEl.classList.add('selmv'); selOver.hidden = false; } // (moving: the dragged strokes are drawn on a stage-wide layer so they can cross onto the next page)
   ed.hidden = sel.strokes; redrawInk(); renderSelLive();
 }
 function selXform(g) { const ox = g.bb[0], oy = g.bb[1], k = g.k; return { k, ex:ox * (1 - k) + g.dx, ey:oy * (1 - k) + g.dy }; }
@@ -2765,8 +2770,17 @@ function moveSelDrag(e) {
 function renderSelLive() {
   const g = gesture.sel; if (!g || !sel) return; const { k, ex, ey } = selXform(g);
   liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height);
+  if (g.over) {
+    const dpr = window.devicePixelRatio || 1, { w, h } = stageSize(), W = Math.round(w * dpr), H = Math.round(h * dpr);
+    if (selOver.width !== W || selOver.height !== H) { selOver.width = W; selOver.height = H; selOver.style.width = w + 'px'; selOver.style.height = h + 'px'; }
+    selOver.style.mixBlendMode = ed.page.bg ? 'multiply' : 'normal';
+    selOverX.setTransform(1, 0, 0, 1, 0, 0); selOverX.clearRect(0, 0, W, H);
+    selOverX.setTransform(dpr * ed.s, 0, 0, dpr * ed.s, dpr * (ed.tx + ex * ed.s), dpr * (ed.ty + ey * ed.s));
+    drawStrokes(selOverX, ed.page.strokes, s => sel.strokes.has(s));
+  } else {
   liveX.setTransform(ed.k * k, 0, 0, ed.k * k, ed.k * (ex - ed.ox), ed.k * (ey - ed.oy));
   drawStrokes(liveX, ed.page.strokes, s => sel.strokes.has(s));
+  }
   for (const t of ed.page.texts) if (sel.texts.has(t.id)) { const n = textsEl.querySelector(`[data-id="${t.id}"]`); if (n) { n.style.left = (t.x * k + ex) + 'px'; n.style.top = (t.y * k + ey) + 'px'; n.style.fontSize = (t.s * k) + 'px'; } }
   for (const im of ed.page.images) if (sel.images.has(im.id)) { const n = imgsEl.querySelector(`[data-id="${im.id}"]`); if (n) Object.assign(n.style, { left:(im.x * k + ex) + 'px', top:(im.y * k + ey) + 'px', width:(im.w * k) + 'px', height:(im.h * k) + 'px' }); }
   const b = g.bb; sel.live = [b[0] * k + ex, b[1] * k + ey, b[2] * k + ex, b[3] * k + ey]; placeSelUI();
@@ -2775,9 +2789,12 @@ function endSelDrag(cancel) {
   const g = gesture.sel; if (!g) return; gesture.sel = null; if (g.raf) cancelAnimationFrame(g.raf);
   liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height);
   ed.hidden = null; if (sel) sel.live = null;
+  if (g.over) { selOver.hidden = true; selOverX.setTransform(1, 0, 0, 1, 0, 0); selOverX.clearRect(0, 0, selOver.width, selOver.height); pageEl.classList.remove('selmv'); }
   const moved = Math.abs(g.dx) > 0.01 || Math.abs(g.dy) > 0.01 || Math.abs(g.k - 1) > 0.001;
   if (cancel || !moved || !sel) { redrawInk(); renderTexts(); renderImages(); placeSelUI(); return; }
-  const { k, ex, ey } = selXform(g), pg = ed.page, before = takeSnap();
+  const { k, ex, ey } = selXform(g);
+  if (g.mode === 'move' && lay.pages.length > 1) { const tj = pageUnderSel(g, k, ex, ey); if (tj !== ed.idx && selMoveToPage(tj, k, ex, ey)) return; } // dropped on another page: the content moves there
+  const pg = ed.page, before = takeSnap();
   const ns = new Set();
   pg.strokes = pg.strokes.map(s => { if (!sel.strokes.has(s)) return s; const q = new Float32Array(s.p.length); for (let i = 0; i < q.length; i += 3) { q[i] = s.p[i] * k + ex; q[i+1] = s.p[i+1] * k + ey; q[i+2] = s.p[i+2]; } const w = s.w * k; const n = { t:s.t, c:s.c, w, p:q, bb:bbox(q, w) }; ns.add(n); return n; });
   for (const t of pg.texts) if (sel.texts.has(t.id)) { t.x = t.x * k + ex; t.y = t.y * k + ey; t.s = Math.max(6, Math.round(t.s * k * 10) / 10); }
@@ -2785,6 +2802,34 @@ function endSelDrag(cancel) {
   if (sel.poly) sel.poly = sel.poly.map((v, i) => i % 2 ? v * k + ey : v * k + ex);
   sel.strokes = ns; redrawInk(); renderTexts(); renderImages(); pushSnap(before);
   sel.bb = selBBox(); placeSelUI();
+}
+// which page the middle of the dragged selection ended up on (ed.idx if none / the same one)
+function pageUnderSel(g, k, ex, ey) {
+  const b = g.bb, cx = (b[0] + b[2]) / 2 * k + ex, cy = (b[1] + b[3]) / 2 * k + ey;
+  const X = (lay.lefts[ed.idx] || 0) + cx, Y = (lay.tops[ed.idx] || 0) + cy;
+  const i = pageIndexAt(lay.hz ? X : Y), l = lay.lefts[i] || 0, t = lay.tops[i] || 0;
+  return X >= l && X <= l + PAGE_W && Y >= t && Y <= t + pgH(lay.pages[i]) ? i : ed.idx;
+}
+const snapOf = pg => ({ strokes:pg.strokes.slice(), texts:pg.texts.map(t => ({ ...t })), images:(pg.images || []).map(i => ({ ...i })) });
+function setPageSnap(pg, sn) { // (a page that is not the live one: put its content back, save it and repaint its sheet)
+  pg.strokes = sn.strokes.slice(); pg.texts = sn.texts.map(t => ({ ...t })); pg.images = sn.images.map(i => ({ ...i })); pg.upd = now();
+  store.putPage(pg); queueCloud('pg-' + pg.id, () => pageToCloud(pg)); const sh = lay.sheets.get(pg.id); if (sh) paintSoon(sh);
+}
+function selMoveToPage(tj, k, ex, ey) {
+  const src = ed.page, dst = lay.pages[tj]; if (!dst || dst === src || !sel) return false;
+  const dX = (lay.lefts[tj] || 0) - (lay.lefts[ed.idx] || 0), dY = (lay.tops[tj] || 0) - (lay.tops[ed.idx] || 0);
+  const srcBefore = snapOf(src), dstBefore = snapOf(dst), S = new Set(), T = new Set(), I = new Set();
+  for (const st of src.strokes) if (sel.strokes.has(st)) { const q = new Float32Array(st.p.length); for (let i = 0; i < q.length; i += 3) { q[i] = st.p[i] * k + ex - dX; q[i+1] = st.p[i+1] * k + ey - dY; q[i+2] = st.p[i+2]; } const w = st.w * k, n = { t:st.t, c:st.c, w, p:q, bb:bbox(q, w) }; dst.strokes.push(n); S.add(n); }
+  for (const t of src.texts) if (sel.texts.has(t.id)) { const n = { ...t, x:t.x * k + ex - dX, y:t.y * k + ey - dY, s:Math.max(6, Math.round(t.s * k * 10) / 10) }; dst.texts.push(n); T.add(n.id); }
+  for (const im of (src.images || [])) if (sel.images.has(im.id)) { const n = { ...im, x:im.x * k + ex - dX, y:im.y * k + ey - dY, w:im.w * k, h:im.h * k }; (dst.images = dst.images || []).push(n); I.add(n.id); }
+  const poly = sel.poly && sel.poly.map((v, i) => i % 2 ? v * k + ey - dY : v * k + ex - dX);
+  src.strokes = src.strokes.filter(st => !sel.strokes.has(st)); src.texts = src.texts.filter(t => !sel.texts.has(t.id)); src.images = (src.images || []).filter(im => !sel.images.has(im.id));
+  src.upd = now(); store.putPage(src); queueCloud('pg-' + src.id, () => pageToCloud(src));
+  const op = { type:'xpage', other:src, otherBefore:srcBefore, otherAfter:snapOf(src), before:dstBefore, after:snapOf(dst) };
+  ed.history.delete(src.id); // (its older snapshots no longer match the page)
+  showPage(tj); pushOp(op); markDirty();
+  setSel(S, T, I, poly);
+  return true;
 }
 function selDelete() {
   if (!sel) return; const pg = ed.page, before = takeSnap();
