@@ -2313,7 +2313,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-20 a';
+const APP_BUILD = '2026-12-20 b';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -4096,8 +4096,14 @@ function cloudFolderCard(name, onclick, menu, icon, sub) {
     const it = cloudDragItems.get(d.id), email = cloudNav.email; if (!it || !email) return;
     const t = d.tgt, c = cloudCur(); if (!c) return;
     const folder = t.dataset.cfolder; if (folder === it.parent || folder === d.id) return;
-    const tn = t.matches('button') ? JSON.parse(t.dataset.cpath || '[]') : [ ...cloudPath(), (cloudDragItems.get(folder) || {}).f.name ];
-    try { await cloudMoveItem(email, it.f, it.parent, { email, folder, path:tn }); cloudNav.cache.clear(); renderLibrary(); toast('Đã chuyển “' + it.f.name + '” vào “' + tn[tn.length - 1] + '” trên Drive.'); }
+    const tn = t.matches('button') ? JSON.parse(t.dataset.cpath || '[]') : [ ...cloudPath(), ((cloudDragItems.get(folder) || {}).f || {}).name || '' ];
+    try {
+      const back = cloudPath(), parent = it.parent;
+      await cloudMoveItem(email, it.f, it.parent, { email, folder, path:tn }); cloudNav.cache.clear(); renderLibrary();
+      toast('Đã chuyển “' + it.f.name + '” vào “' + tn[tn.length - 1] + '” trên Drive.');
+      const tt = document.querySelector('.toast');
+      if (tt) { tt.classList.add('toast-act'); const u = el('button', { type:'button', text:'Hoàn tác', onclick:async () => { tt.remove(); try { await cloudMoveItem(email, it.f, folder, { email, folder:parent, path:back }); cloudNav.cache.clear(); renderLibrary(); toast('Đã đưa “' + it.f.name + '” về chỗ cũ.'); } catch (er) { toast(gErrText(er)); } } }); tt.append(u); tt.style.pointerEvents = 'auto'; setTimeout(() => tt.remove(), 8000); }
+    }
     catch (err) { toast(gErrText(err)); }
   };
   window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
@@ -4275,6 +4281,7 @@ const withStar = (card, btn) => { const m = card.querySelector('.nb-meta'); m.in
 const favStar = () => { const i = el('span', { class:'fav-star', 'aria-hidden':'true' }); i.innerHTML = ICON_STAR; return i; };
 function renderCloud(host) {
   const my = ++cloudNav.seq;
+  cloudDragItems.clear();
   if (cloudNav.email && !hasAccount(cloudNav.email)) { cloudNav.email = null; cloudNav.stack = []; }
   // two columns: places on the left (Favourites, then each Gmail and its drives), the open place on the right
   const side = el('nav', { class:'cloud-side', 'aria-label':'Chỗ lưu' }), main = el('div', { class:'cloud-main' });
