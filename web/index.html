@@ -137,9 +137,10 @@ svg{display:block}
 .nb-meta>div{min-width:0}
 .cloud-main{min-width:0;display:flex;flex-direction:column;gap:16px}
 .cloud-path{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;flex:1}
-.cloud-path button{color:var(--accent);font-weight:600;font-size:15px;padding:4px 2px}
+.cloud-path button{color:var(--accent);font-weight:600;font-size:15px;padding:4px 2px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cloud-path button.here{color:var(--ink);font-family:var(--f-display);font-size:20px;font-weight:700;cursor:default}
 .cloud-path span{color:var(--muted)}
+.cloud-path .crumb-star{color:#F5B400}
 .cloud-h{margin:0;font-family:var(--f-display);font-size:20px}
 .cloud-off{font-size:12.5px;color:var(--muted)}
 .cloud-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -159,6 +160,13 @@ svg{display:block}
 .cloud-bar>button:not(.icon-btn){padding:5px 7px;border-radius:8px;font-weight:600;color:var(--accent);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cloud-bar>button:not(.icon-btn):last-of-type{color:var(--ink)}
 .cloud-refresh{margin-left:auto}
+.fav-head{grid-column:1/-1;display:flex;align-items:center;gap:10px;min-width:0;padding:6px 2px 0;border-bottom:1px solid var(--line);padding-bottom:8px}
+.fav-head:not(:first-child){margin-top:10px}
+.nb.drop-before::before,.nb.drop-after::before{content:'';position:absolute;top:0;bottom:0;width:4px;border-radius:2px;background:var(--accent);z-index:3}
+.nb.drop-before::before{left:-10px}.nb.drop-after::before{right:-10px}
+.fav-head .shelf-av{width:28px;height:28px;flex:none}
+.fav-head b{font-size:15px}
+.fav-head span{font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 /* Cloud / Favourites cards: star and ⋯ sit on the card's top-right corner, the name gets up to two lines, the small line under it is cut with … so nothing runs into the next card */
 .cloud-grid .nb-meta{display:block}
 .cloud-grid .nb-meta>div{width:100%}
@@ -176,6 +184,19 @@ svg{display:block}
 .lib:has(.cloud-layout) .cloud-layout{height:100%;align-items:stretch}
 .lib:has(.cloud-layout) .cloud-side{position:static;align-self:start;max-height:100%;overflow-y:auto}
 .lib:has(.cloud-layout) .cloud-main{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 2px 28px;margin:-2px}
+/* roomier Cloud view: wider page, slimmer header (no greeting line), a bit more room for cards */
+.lib:has(.cloud-layout){padding-top:10px}
+.lib:has(.cloud-layout) .lib-inner{max-width:1560px;gap:12px}
+.lib:has(.cloud-layout) #libSub{display:none}
+.lib:has(.cloud-layout) .brand h1{font-size:28px}
+@media (min-width:761px){.lib:has(.cloud-layout) .cloud-layout{grid-template-columns:232px minmax(0,1fr);gap:22px}}
+.lib:has(.cloud-layout) .cloud-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:20px 16px}
+.lib:has(.cloud-layout) .fav-head{padding-top:0}
+.cloud-layout.side-off,.lib:has(.cloud-layout) .cloud-layout.side-off{grid-template-columns:minmax(0,1fr)}
+.cloud-layout.side-off .cloud-side{display:none}
+@media (max-width:760px){.lib:has(.cloud-layout) .cloud-layout.side-off{grid-template-rows:minmax(0,1fr)}}
+.cloud-sidebtn{flex:none;margin-right:6px;color:var(--muted);border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.cloud-sidebtn[aria-expanded="false"]{color:var(--accent)}
 @media (max-width:760px){.lib:has(.cloud-layout) .cloud-layout{grid-template-rows:auto minmax(0,1fr)}}
 .cloud-acc{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);text-align:left;box-shadow:var(--shadow)}
 .cloud-go{color:var(--muted);display:flex}
@@ -259,6 +280,7 @@ svg{display:block}
 .shelf .nb.lift{opacity:.35}
 .shelf .nb.drop-on .fcover{transform:scale(1.06)}
 .shelf .nb.drop-on .ffront{outline:3px solid var(--accent);outline-offset:3px}
+.cloud-path button.drop-on{background:var(--accent);color:var(--accent-ink);border-radius:8px;padding:4px 8px}
 .nb-ghost{position:fixed;z-index:70;pointer-events:none;transform:translate(-50%,-60%) rotate(-4deg);box-shadow:0 14px 34px rgba(0,0,0,.32);opacity:.94}
 .out-zone{position:fixed;left:0;right:0;top:0;z-index:65;padding:calc(18px + env(safe-area-inset-top,0px)) 16px 18px;text-align:center;font-weight:600;background:var(--surface);border-bottom:2px dashed var(--accent);color:var(--accent);box-shadow:var(--shadow)}
 .out-zone.on{background:var(--accent);color:var(--accent-ink)}
@@ -2322,7 +2344,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-20 a';
+const APP_BUILD = '2026-12-20 e';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -3912,6 +3934,7 @@ function openFolderDriveSheet(folder) {
    new folder, rename, move, delete, and new notebooks / opened PDFs land in the folder being viewed. Tapping a PDF opens it
    for writing; saving writes back to that same file. Nothing here changes the other two shelf views. */
 const cloudNav = { email:null, stack:[], seq:0, cache:new Map() };
+const cloudDragItems = new Map(); // id -> { f, parent } of the files and folders drawn in the Cloud grid (for drag and drop)
 const shelfMode = () => { const m = lsGet('mynote.shelfMode', null); if (m === 'cloud' || m === 'gmail' || m === 'all') return m; return lsGet('mynote.shelfByAccount', true) !== false ? 'gmail' : 'all'; };
 const cloudCur = () => cloudNav.stack[cloudNav.stack.length - 1] || null;
 const cloudActive = () => !lib.folder && gacc.list.length > 0 && shelfMode() === 'cloud' && !!cloudNav.email && hasAccount(cloudNav.email);
@@ -4005,6 +4028,14 @@ function cloudNewFolder() {
     catch (e) { toast(gErrText(e)); }
   });
 }
+// moves one Drive file or folder to another folder of the same Gmail and keeps local links (folders, notebooks, favourites) in step
+async function cloudMoveItem(email, f, parentId, loc) {
+  const isFolder = f.mimeType === FOLDER_MIME, nb = !isFolder && fileKind(f) === 'pdf' ? localNbForFile(f) : null;
+  await gMove(email, f.id, loc.folder, parentId && parentId !== 'shared' ? parentId : null);
+  if (isFolder) { for (const lf of folders.filter(x => x.drive && x.drive.id === f.id)) { lf.drive.parent = loc.folder; lf.drive.parentPath = loc.path; await store.putFolder(lf); } }
+  else if (nb) { const { link, localFolder } = driveLinkFor(email, loc.folder, loc.path); await relinkNb(nb, link, f.id); await setNbLocalFolder(nb, localFolder); }
+  favPatch(email, f.id, x => { const up = loc.stack && loc.stack.length ? loc.stack : [ { id:loc.folder, name:(loc.path || []).slice(-1)[0] || '' } ]; if (isFolder) { x.stack = [ ...up, { id:f.id, name:x.name } ]; } else { x.parentId = loc.folder; x.stack = up; } });
+}
 function cloudItemMenu(f, parentId, inViewer) {
   const email = cloudNav.email, isFolder = f.mimeType === FOLDER_MIME, isPdf = !isFolder && fileKind(f) === 'pdf', nb = isPdf ? localNbForFile(f) : null;
   const done = (msg, gone) => { if (inViewer && gone) closeViewer(); cloudNav.cache.clear(); renderLibrary(); if (msg) toast(msg); };
@@ -4029,13 +4060,7 @@ function cloudItemMenu(f, parentId, inViewer) {
     items.push(el('button', { class:'menu-item', type:'button', text:'Chuyển tới thư mục khác…', onclick:() => { close(); openFolderPicker({ email }, async loc => {
       if (loc.email !== email) { toast('Chỉ chuyển được trong cùng một Gmail. Mỗi Drive giữ riêng nha.'); return; }
       if (loc.folder === f.id) return;
-      try {
-        await gMove(email, f.id, loc.folder, parentId && parentId !== 'shared' ? parentId : null);
-        if (isFolder) { for (const lf of folders.filter(x => x.drive && x.drive.id === f.id)) { lf.drive.parent = loc.folder; lf.drive.parentPath = loc.path; await store.putFolder(lf); } }
-        else if (nb) { const { link, localFolder } = driveLinkFor(email, loc.folder, loc.path); await relinkNb(nb, link, f.id); await setNbLocalFolder(nb, localFolder); }
-        favPatch(email, f.id, x => { const last = { id:loc.folder, name:(loc.path || []).slice(-1)[0] || '' }; if (isFolder) { x.stack = [ last, { id:f.id, name:x.name } ]; } else { x.parentId = loc.folder; x.stack = [ last ]; } });
-        done('Đã chuyển “' + f.name + '” tới ' + locText(loc) + '.', true);
-      } catch (e) { toast(gErrText(e)); }
+      try { await cloudMoveItem(email, f, parentId, loc); done('Đã chuyển “' + f.name + '” tới ' + locText(loc) + '.', true); } catch (e) { toast(gErrText(e)); }
     }); } }));
     items.push(el('button', { class:'menu-item danger', type:'button', text:'Xoá khỏi Drive', onclick:() => { close(); confirmSheet('Xoá “' + f.name + '” khỏi Drive?', isFolder ? 'Thư mục và mọi thứ bên trong sẽ vào thùng rác của Drive (lấy lại được trong 30 ngày).' : 'Tệp sẽ vào thùng rác của Drive (lấy lại được trong 30 ngày).' + (nb ? ' Sổ trên máy vẫn còn, chỉ thôi lưu lên Drive.' : ''), 'Xoá', async () => {
       try {
@@ -4060,6 +4085,89 @@ function cloudFolderCard(name, onclick, menu, icon, sub) {
   kids.push(el('div', { class:'nb-meta' }, meta));
   return el('div', { class:'nb' }, kids);
 }
+/* Cloud tab drag and drop: hold a file or folder (touch) or just drag it (mouse), drop it on a folder card or on a name in the
+   path bar above to move it inside the same Drive. Acts directly on Drive; the request goes straight from this device to Google. */
+(() => {
+  const shelf = $('#shelf'), libView = $('#libView'); let dr = null, suppress = 0, scrollRaf = 0;
+  const clear = () => document.querySelectorAll('.drop-on,.drop-before,.drop-after').forEach(n => n.classList.remove('drop-on', 'drop-before', 'drop-after'));
+  // Favourites screen: dropping on a pinned folder of the same Gmail moves the item into it on Drive; anywhere else on a card just changes the order
+  const favKey = k => { const i = k.indexOf('|'); return [ k.slice(0, i), k.slice(i + 1) ]; };
+  const favInto = (d, t) => { if (!t.dataset.favfolder) return false; const [ e1 ] = favKey(d.id), [ e2, id2 ] = favKey(t.dataset.fav); const r = t.getBoundingClientRect(); return e1 === e2 && hasAccount(e1) && d.x > r.left + r.width * .2 && d.x < r.right - r.width * .2 && id2 !== favKey(d.id)[1]; };
+  const favAfter = (t, x) => { const r = t.getBoundingClientRect(); return x > r.left + r.width / 2; };
+  async function favDrop(d) {
+    const [ email, id ] = favKey(d.id), t = d.tgt, l = cloudFavs(), from = l.findIndex(x => x.email === email && x.id === id); if (from < 0) return;
+    const item = l[from];
+    if (favInto(d, t)) {
+      const [ , fid ] = favKey(t.dataset.fav), dest = l.find(x => x.email === email && x.id === fid); if (!dest) return;
+      const up = plainStack(dest.stack || [ { id:dest.id, name:dest.name } ]), path = up.map(x => x.name);
+      try {
+        const f = { id:item.id, name:item.name, mimeType:item.mimeType, size:item.size };
+        await cloudMoveItem(email, f, null, { email, folder:fid, path, stack:up }); cloudNav.cache.clear(); renderLibrary();
+        toast('Đã chuyển “' + item.name + '” vào “' + dest.name + '” trên Drive.');
+      } catch (err) { toast(gErrText(err)); }
+      return;
+    }
+    const [ e2, id2 ] = favKey(t.dataset.fav); l.splice(from, 1);
+    let to = l.findIndex(x => x.email === e2 && x.id === id2); if (to < 0) return;
+    if (favAfter(t, d.x)) to++;
+    l.splice(to, 0, item); saveFavs(l); renderLibrary();
+  }
+  const cleanup = () => { if (!dr) return; clearTimeout(dr.timer); cancelAnimationFrame(scrollRaf); scrollRaf = 0; if (dr.ghost) dr.ghost.remove(); dr.card.classList.remove('lift'); clear(); dr = null; };
+  const place = () => { if (dr.ghost) { dr.ghost.style.left = dr.x + 'px'; dr.ghost.style.top = dr.y + 'px'; } };
+  const start = () => {
+    dr.on = true; dr.card.classList.add('lift');
+    const src = dr.card.querySelector('.cover, .fcover') || dr.card; const r = src.getBoundingClientRect();
+    const g = src.cloneNode(true); g.classList.add('nb-ghost'); g.style.width = Math.min(r.width, 120) + 'px';
+    document.body.append(g); dr.ghost = g; place();
+    try { navigator.vibrate && navigator.vibrate(15); } catch {}
+    const tick = () => { if (!dr || !dr.on) return; const h = window.innerHeight; if (dr.y < 90) libView.scrollTop -= 10; else if (dr.y > h - 70) libView.scrollTop += 10; scrollRaf = requestAnimationFrame(tick); }; tick();
+  };
+  const targetAt = (x, y) => {
+    const sel = dr.fav ? '#shelf .nb[data-fav]' : '#shelf .nb[data-cfolder], .cloud-path button[data-cfolder]';
+    for (const c of document.querySelectorAll(sel)) {
+      if (c === dr.card || (c.dataset.cid && c.dataset.cid === dr.id)) continue;
+      const r = c.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return c;
+    }
+    return null;
+  };
+  shelf.addEventListener('pointerdown', e => {
+    if (e.target.closest('.icon-btn') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const favHome = shelfMode() === 'cloud' && !lib.folder && !cloudNav.email;
+    let card;
+    if (favHome) { card = e.target.closest('.nb[data-fav]'); if (!card) return; }
+    else { if (!cloudHere()) return; card = e.target.closest('.nb[data-cid]'); if (!card || !cloudDragItems.has(card.dataset.cid)) return; }
+    cleanup(); dr = { card, id:favHome ? card.dataset.fav : card.dataset.cid, fav:favHome, pid:e.pointerId, type:e.pointerType, x:e.clientX, y:e.clientY, x0:e.clientX, y0:e.clientY, on:false, tgt:null };
+    if (e.pointerType !== 'mouse') dr.timer = setTimeout(() => dr && start(), 400);
+  });
+  window.addEventListener('pointermove', e => {
+    if (!dr || e.pointerId !== dr.pid) return; dr.x = e.clientX; dr.y = e.clientY;
+    if (!dr.on) { if (Math.hypot(e.clientX - dr.x0, e.clientY - dr.y0) > 8) { if (dr.type === 'mouse') start(); else cleanup(); } return; }
+    place(); clear(); dr.tgt = targetAt(e.clientX, e.clientY); if (dr.tgt) dr.tgt.classList.add(dr.fav && !favInto(dr, dr.tgt) ? (favAfter(dr.tgt, e.clientX) ? 'drop-after' : 'drop-before') : 'drop-on');
+  });
+  window.addEventListener('touchmove', e => { if (dr && dr.on) e.preventDefault(); }, { passive:false });
+  shelf.addEventListener('contextmenu', e => { if (e.target.closest('.nb[data-cid]')) e.preventDefault(); });
+  const end = async e => {
+    if (!dr || e.pointerId !== dr.pid) return; const d = dr, was = d.on; cleanup();
+    if (!was) return; suppress = performance.now();
+    if (e.type !== 'pointerup' || !d.tgt) return;
+    if (d.fav) return favDrop(d);
+    const it = cloudDragItems.get(d.id), email = cloudNav.email; if (!it || !email) return;
+    const t = d.tgt, c = cloudCur(); if (!c) return;
+    const folder = t.dataset.cfolder; if (folder === it.parent || folder === d.id) return;
+    const tn = t.matches('button') ? JSON.parse(t.dataset.cpath || '[]') : [ ...cloudPath(), ((cloudDragItems.get(folder) || {}).f || {}).name || '' ];
+    try {
+      const back = cloudPath(), parent = it.parent;
+      const st = t.matches('button') ? JSON.parse(t.dataset.cstack || '[]') : [ ...plainStack(cloudNav.stack), { id:folder, name:tn[tn.length - 1] } ];
+      await cloudMoveItem(email, it.f, it.parent, { email, folder, path:tn, stack:st }); cloudNav.cache.clear(); renderLibrary();
+      toast('Đã chuyển “' + it.f.name + '” vào “' + tn[tn.length - 1] + '” trên Drive.');
+      const tt = document.querySelector('.toast');
+      if (tt) { tt.classList.add('toast-act'); const u = el('button', { type:'button', text:'Hoàn tác', onclick:async () => { tt.remove(); try { await cloudMoveItem(email, it.f, folder, { email, folder:parent, path:back }); cloudNav.cache.clear(); renderLibrary(); toast('Đã đưa “' + it.f.name + '” về chỗ cũ.'); } catch (er) { toast(gErrText(er)); } } }); tt.append(u); tt.style.pointerEvents = 'auto'; setTimeout(() => tt.remove(), 8000); }
+    }
+    catch (err) { toast(gErrText(err)); }
+  };
+  window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+  shelf.addEventListener('click', e => { if (performance.now() - suppress < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
+})();
 /* PDF covers: a standalone PDF shows a picture of its first page instead of the file icon.
    The picture comes straight from Google (the file's own thumbnailLink, loaded as an <img> with no referrer) or, when that is
    not available, from the copy of the PDF kept on this device (Favourites offline), drawn by pdf.js here. Nothing goes anywhere else. */
@@ -4208,18 +4316,20 @@ function favUnstar(x) {
   const b = el('button', { class:'icon-btn sm star-btn', type:'button', 'aria-pressed':'true', 'aria-label':'Bỏ khỏi Mục hay truy cập: ' + x.name, onclick:e => { e.stopPropagation(); unpinFav(x.email, x.id); } });
   b.innerHTML = ICON_STAR; return b;
 }
+// where a Favourite really sits on Drive, e.g. "Drive của tôi › Học › Pháp" (the folder itself is not repeated)
+function favWhere(x) { const n = plainStack(x.stack || []).map(y => y.name); if (x.mimeType === FOLDER_MIME) n.pop(); return n.join(' › '); }
 function favCard(x) {
   const more = el('button', { class:'icon-btn sm', type:'button', 'aria-label':'Tuỳ chọn ' + x.name, onclick:() => favMenu(x) }); more.innerHTML = ICON_MORE;
   const off = !hasAccount(x.email);
   if (x.mimeType === FOLDER_MIME) {
-    const card = withStar(cloudFolderCard(x.name, () => openFav(x), () => favMenu(x), null, x.email), favUnstar(x));
-    card.classList.add('fav'); if (off) card.classList.add('off'); return card;
+    const card = withStar(cloudFolderCard(x.name, () => openFav(x), () => favMenu(x), null, favWhere(x) || 'Drive của tôi'), favUnstar(x));
+    card.classList.add('fav'); if (off) card.classList.add('off'); card.dataset.fav = x.email + '|' + x.id; card.dataset.favfolder = '1'; return card;
   }
   const kind = fileKind(x);
   const c = el('div', { class:'cover pdf-sheet any', style:'color:' + KIND_COLOR[kind] + ';--fb:' + KIND_COLOR[kind] }, [ el('div', { class:'pdf-ic' }), el('div', { class:'fbadge', text:fileBadge(x) }), el('div', { class:'pdf-t', text:x.name }) ]); c.firstChild.innerHTML = ICON_PDF;
   if (kind === 'pdf') lazyThumb(c, x.email, x);
   const open = el('button', { class:'nb-open', type:'button', onclick:() => openFav(x), 'aria-label':'Mở ' + x.name }, c);
-  return el('div', { class:'nb fav' + (off ? ' off' : '') }, [ open, el('div', { class:'nb-meta' }, [ el('div', {}, [ el('b', { text:x.name }), el('span', { text:x.email }) ]), favUnstar(x), more ]) ]);
+  return el('div', { class:'nb fav' + (off ? ' off' : ''), 'data-fav':x.email + '|' + x.id }, [ open, el('div', { class:'nb-meta' }, [ el('div', {}, [ el('b', { text:x.name }), el('span', { text:favWhere(x) || 'Drive của tôi', title:favWhere(x) }) ]), favUnstar(x), more ]) ]);
 }
 // the star sits on every Drive card, next to ⋯: one tap pins it to Favourites, another tap unpins it
 const ICON_STAR_O = ICON_STAR.replace('fill="currentColor"', 'fill="none"');
@@ -4232,11 +4342,14 @@ const withStar = (card, btn) => { const m = card.querySelector('.nb-meta'); m.in
 const favStar = () => { const i = el('span', { class:'fav-star', 'aria-hidden':'true' }); i.innerHTML = ICON_STAR; return i; };
 function renderCloud(host) {
   const my = ++cloudNav.seq;
+  cloudDragItems.clear();
   if (cloudNav.email && !hasAccount(cloudNav.email)) { cloudNav.email = null; cloudNav.stack = []; }
   // two columns: places on the left (Favourites, then each Gmail and its drives), the open place on the right
   const side = el('nav', { class:'cloud-side', 'aria-label':'Chỗ lưu' }), main = el('div', { class:'cloud-main' });
   const shelf = el('div', { class:'shelf cloud-grid' });
-  host.append(el('div', { class:'cloud-layout' }, [ side, main ]));
+  // the Gmail / Drive column can be folded away for more room; the choice is remembered on this device
+  const layout = el('div', { class:'cloud-layout' + (lsGet('mynote.cloudSide', true) ? '' : ' side-off') }, [ side, main ]);
+  host.append(layout);
   const ico = (svg, cls) => { const i = el('span', { class:'cs-ic ' + (cls || '') }); i.innerHTML = svg; return i; };
   const item = (lead, title, sub, on, onclick, cls) => el('button', { class:'cs-item ' + (cls || ''), type:'button', 'aria-current':String(!!on), onclick }, [ lead, el('span', { class:'cs-t' }, [ el('b', { text:title }), sub ? el('span', { text:sub }) : null ]) ]);
   const favs = cloudFavs(), stack0 = cloudNav.stack[0];
@@ -4255,12 +4368,26 @@ function renderCloud(host) {
   side.append(el('button', { class:'cs-item add', type:'button', onclick:async () => { try { const a = await addAccount(); cloudGo(a.email, [{ id:'root', name:'Drive của tôi' }]); } catch (e) { if (e && e.code) toast(gErrText(e)); } } }, [ ico(ICON_PLUS), el('span', { class:'cs-t' }, el('b', { text:'Thêm Gmail' })) ]));
   // header of the right side: where we are, then the actions that make sense here
   const bar = el('div', { class:'cloud-bar' }), path = el('div', { class:'cloud-path' }), acts = el('div', { class:'cloud-acts' });
-  bar.append(path, acts); main.append(bar, shelf);
+  const sideBtn = el('button', { class:'icon-btn sm cloud-sidebtn', type:'button' });
+  const sideSet = () => { const off = layout.classList.contains('side-off'); sideBtn.setAttribute('aria-label', off ? 'Mở cột Google Drive' : 'Thu gọn cột Google Drive'); sideBtn.setAttribute('aria-expanded', String(!off)); sideBtn.title = sideBtn.getAttribute('aria-label'); };
+  sideBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>';
+  sideBtn.onclick = () => { layout.classList.toggle('side-off'); lsSet('mynote.cloudSide', !layout.classList.contains('side-off')); sideSet(); };
+  sideSet();
+  bar.append(sideBtn, path, acts); main.append(bar, shelf);
   const crumb = (text, onclick) => el('button', { type:'button', text, onclick });
   if (!cloudNav.email) { path.append(el('h2', { class:'cloud-h', text:'Mục hay truy cập' })); if (favs.length) { acts.append(el('span', { class:'cloud-off', role:'status' })); setTimeout(offStatus); } }
   else {
     if (!cloudNav.stack.length) path.append(el('h2', { class:'cloud-h', text:cloudNav.email }));
-    cloudNav.stack.forEach((f, i) => { if (i) path.append(el('span', { text:'›' })); const last = i === cloudNav.stack.length - 1; const b = crumb(f.name, last ? null : () => cloudGo(cloudNav.email, cloudNav.stack.slice(0, i + 1))); if (last) b.className = 'here'; if (f.fav) { const st = favStar(); st.className = 'crumb-star'; b.prepend(st); b.title = cloudNav.email; } path.append(b); });
+    // the path is where the folder really is on Drive (a Favourite shows the folders above it too); tap any level to go there
+    const real = fullStack(cloudNav.stack), plain = plainStack(cloudNav.stack);
+    real.forEach((f, i) => {
+      if (i) path.append(el('span', { text:'›' }));
+      const last = i === real.length - 1, fv = f.id === (cloudNav.stack.find(x => x.fav) || {}).id;
+      const b = crumb(f.name, last ? null : () => cloudGo(cloudNav.email, plain.slice(0, i + 1)));
+      if (last) b.className = 'here'; else if (!f.virtual) { b.dataset.cfolder = f.id; b.dataset.cpath = JSON.stringify(real.slice(0, i + 1).map(x => x.name)); b.dataset.cstack = JSON.stringify(plain.slice(0, i + 1)); }
+      if (fv) { const st = favStar(); st.className = 'crumb-star'; b.prepend(st); b.title = cloudNav.email; }
+      path.append(b);
+    });
     if (cloudHere()) {
       const act = (svg, text, onclick, primary) => { const b = el('button', { class:'btn ' + (primary ? 'btn-primary' : 'btn-ghost') + ' sm', type:'button', onclick }, [ text ]); const i = el('span', { class:'cs-btn-ic' }); i.innerHTML = svg; b.prepend(i); return b; };
       acts.append(act(ICON_FOLDER, 'Thư mục mới', cloudNewFolder), act(ICON_PDF, 'Mở PDF', () => $('#pdfBtn').click()), act(ICON_PLUS, 'Sổ mới', () => $('#newBtn').click(), true));
@@ -4269,7 +4396,13 @@ function renderCloud(host) {
   }
   if (!cloudNav.email) {
     if (!favs.length) shelf.append(el('p', { class:'shelf-empty', text:'Bấm ⋯ ở một thư mục hay file trên Drive › “Thêm vào Mục hay truy cập” để ghim nó ra đây, lần sau bấm một cái là vào liền.' }));
-    for (const x of favs) shelf.append(favCard(x));
+    // one group per Gmail, in the order they were first pinned
+    for (const email of [ ...new Set(favs.map(x => x.email)) ]) {
+      const a = gacc.list.find(y => y.email === email) || { email };
+      const av = a.pic ? el('img', { class:'shelf-av', src:a.pic, alt:'', referrerpolicy:'no-referrer' }) : el('span', { class:'shelf-av', text:(a.name || email).slice(0, 1).toUpperCase() });
+      shelf.append(el('div', { class:'fav-head', translate:'no' }, [ av, el('b', { text:a.name && a.name !== email ? a.name : email.split('@')[0] }), el('span', { text:email }) ]));
+      for (const x of favs) if (x.email === email) shelf.append(favCard(x));
+    }
     return;
   }
   const email = cloudNav.email, c = cloudCur();
@@ -4285,8 +4418,8 @@ function renderCloud(host) {
     if (my !== cloudNav.seq) return;
     status.remove(); shelf.querySelectorAll('.cloud-item').forEach(n => n.remove());
     const fs = files.filter(f => f.mimeType === FOLDER_MIME), ps = files.filter(f => f.mimeType !== FOLDER_MIME && f.mimeType !== 'application/vnd.google-apps.shortcut');
-    for (const f of fs) { const card = cloudFolderCard(f.name, () => cloudGo(email, [...cloudNav.stack, { id:f.id, name:f.name }]), () => cloudItemMenu(f, c.id)); card.classList.add('cloud-item'); withStar(card, starBtn(f, email, c.id)); shelf.append(card); }
-    for (const f of ps) { const card = cloudFileCard(f, c.virtual ? null : c.id); card.classList.add('cloud-item'); withStar(card, starBtn(f, email, c.virtual ? null : c.id)); shelf.append(card); }
+    for (const f of fs) { const card = cloudFolderCard(f.name, () => cloudGo(email, [...cloudNav.stack, { id:f.id, name:f.name }]), () => cloudItemMenu(f, c.id)); card.classList.add('cloud-item'); card.dataset.cid = f.id; card.dataset.cfolder = f.id; cloudDragItems.set(f.id, { f, parent:c.id }); withStar(card, starBtn(f, email, c.id)); shelf.append(card); }
+    for (const f of ps) { const card = cloudFileCard(f, c.virtual ? null : c.id); card.classList.add('cloud-item'); card.dataset.cid = f.id; cloudDragItems.set(f.id, { f, parent:c.virtual ? null : c.id }); withStar(card, starBtn(f, email, c.virtual ? null : c.id)); shelf.append(card); }
     if (!files.length) { const p = el('p', { class:'shelf-empty cloud-item', text:c.virtual ? 'Không có gì được chia sẻ với Gmail này.' : 'Thư mục này đang trống. Bấm “Sổ mới”, “Mở PDF” hoặc “Thư mục mới” ở trên, nó sẽ được tạo ngay trong thư mục này trên Drive.' }); shelf.append(p); }
   };
   const cached = cloudNav.cache.get(key);
