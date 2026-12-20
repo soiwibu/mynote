@@ -4100,6 +4100,7 @@ function cloudFolderCard(name, onclick, menu, icon, sub) {
     if (favInto(d, t)) {
       const [ , fid ] = favKey(t.dataset.fav), dest = l.find(x => x.email === email && x.id === fid); if (!dest) return;
       const up = plainStack(dest.stack || [ { id:dest.id, name:dest.name } ]), path = up.map(x => x.name);
+      if (up.some(y => y.id === item.id)) { toast('Không chuyển được: “' + dest.name + '” đang nằm bên trong “' + item.name + '”.'); return; }
       try {
         const f = { id:item.id, name:item.name, mimeType:item.mimeType, size:item.size };
         await cloudMoveItem(email, f, null, { email, folder:fid, path, stack:up }); cloudNav.cache.clear(); renderLibrary();
