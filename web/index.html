@@ -159,6 +159,16 @@ svg{display:block}
 .cloud-bar>button:not(.icon-btn){padding:5px 7px;border-radius:8px;font-weight:600;color:var(--accent);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cloud-bar>button:not(.icon-btn):last-of-type{color:var(--ink)}
 .cloud-refresh{margin-left:auto}
+/* Cloud / Favourites cards: star and ⋯ sit on the card's top-right corner, the name gets up to two lines, the small line under it is cut with … so nothing runs into the next card */
+.cloud-grid .nb-meta{display:block}
+.cloud-grid .nb-meta>div{width:100%}
+.cloud-grid .nb-meta b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3;word-break:break-word}
+.cloud-grid .nb-meta span{display:block;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cloud-grid .nb-meta>.icon-btn{position:absolute;top:8px;width:34px;height:34px;border-radius:50%;background:color-mix(in srgb,var(--surface) 90%,transparent);box-shadow:0 1px 4px rgba(0,0,0,.28);z-index:2;display:flex;align-items:center;justify-content:center}
+.cloud-grid .nb-meta>.icon-btn{right:8px}
+.cloud-grid .nb-meta>.star-btn{right:46px}
+.cloud-grid .nb-meta>.icon-btn svg{width:18px;height:18px}
+.cloud-grid .nb-meta>.star-btn svg{width:19px;height:19px}
 /* Cloud tab: the top (title, view switch) stays put; only the right-hand file area scrolls */
 .lib:has(.cloud-layout){overflow:hidden;padding-bottom:14px}
 .lib:has(.cloud-layout) .lib-inner{flex:1;min-height:0}
@@ -2312,7 +2322,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-19 g';
+const APP_BUILD = '2026-12-20 a';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
