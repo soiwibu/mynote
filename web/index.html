@@ -647,6 +647,16 @@ select.input{appearance:auto;padding-right:10px}
 /* text lock (2026-12-21): nothing in the app can be selected or copied, except while typing in a field or the text tool */
 html,body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea,[contenteditable="true"],[contenteditable="plaintext-only"],[contenteditable="true"] *{-webkit-user-select:text;user-select:text}
+/* top/bottom docks: toolbar and colour bar share ONE row (one joined bar) when they fit; narrow windows fall back to two rows */
+.ed-body.one-row[data-dock="bottom"],.ed-body.one-row[data-dock="top"]{display:grid;grid-template-columns:minmax(0,1fr) auto auto minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+.ed-body.one-row[data-dock="top"]{grid-template-rows:auto minmax(0,1fr)}
+.ed-body.one-row>.stage{grid-column:1/-1;grid-row:1}
+.ed-body.one-row[data-dock="top"]>.stage{grid-row:2}
+.ed-body.one-row[data-dock]>.tray,.ed-body.one-row[data-dock]>.color-bar{grid-row:2;align-self:stretch;max-width:none;margin-top:0;margin-bottom:calc(10px + env(safe-area-inset-bottom,0px));padding-top:4px;padding-bottom:4px}
+.ed-body.one-row[data-dock="top"]>.tray,.ed-body.one-row[data-dock="top"]>.color-bar{grid-row:1;margin-top:10px;margin-bottom:0}
+.ed-body.one-row[data-dock]>.tray{grid-column:2;margin-left:0;margin-right:0;border-radius:22px 0 0 22px;border-right:0}
+.ed-body.one-row[data-dock]>.color-bar{grid-column:3;margin-left:0;margin-right:46px;border-radius:0 22px 22px 0;border-left:1px solid var(--line);align-items:center}
+.ed-body.one-row>.tray.mini{grid-row:auto}
 /* tucked-away toolbar: one round button in the bottom-right corner, whichever edge the toolbar normally lives on */
 .ed-body[data-dock] .tray.mini{left:auto!important;top:auto!important;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:none}
 /* tidy Options sheet: grouped, compact rows */
@@ -2352,7 +2362,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-21 c';
+const APP_BUILD = '2026-12-21 d';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -3071,8 +3081,27 @@ const DOCKS = { bottom:'Dưới', top:'Trên', left:'Trái', right:'Phải', flo
 function curDockKey() { const d = prefs.dock || 'bottom'; return d === 'float' && prefs.floatPos && prefs.floatPos.vert ? 'floatv' : d; }
 // the colour bar: above the toolbar (below it when the toolbar is on top), or beside it (on the inner side) when the toolbar stands upright
 const colorBar = $('#colorBar'); let cbQueued = false;
+// does the toolbar + colour bar + X fit side by side? (top/bottom docks only)
+function updateOneRow(noKeep) {
+  const dock = edBody.dataset.dock, horiz = (dock === 'top' || dock === 'bottom') && !prefs.trayMini;
+  let want = false;
+  if (horiz) want = trayEl.scrollWidth + colorBar.scrollWidth + 46 + 28 <= edBody.clientWidth;
+  if (edBody.classList.contains('one-row') === want) return;
+  const before = noKeep ? null : stage.getBoundingClientRect();
+  edBody.classList.toggle('one-row', want);
+  if (before) keepView(before);
+}
+// the stage grew or shrank because the toolbar moved: keep the zoom and the spot you were looking at
+function keepView(before) {
+  const after = stage.getBoundingClientRect(); dropStageRect();
+  if (ed.nb && (Math.abs(after.width - before.width) > 1 || Math.abs(after.height - before.height) > 1 || before.left !== after.left || before.top !== after.top)) {
+    ed.tx += before.left - after.left; ed.ty += before.top - after.top; lastW = after.width;
+    try { clampView(); applyTransform(); resizeCanvases(); } catch {}
+  }
+}
 function placeColorBar() {
   cbQueued = false;
+  updateOneRow();
   if (prefs.trayMini || !ed.nb) return;
   const br = edBody.getBoundingClientRect(), tr = trayEl.getBoundingClientRect(), dock = edBody.dataset.dock, vert = trayEl.classList.contains('vert');
   colorBar.classList.toggle('v', vert);
@@ -3119,6 +3148,7 @@ function setTrayMini(on, quiet) {
   prefs.trayMini = !!on;
   const b = $('#trayMin'), before = stage.getBoundingClientRect();
   trayEl.classList.toggle('mini', !!on);
+  updateOneRow(true);
   b.innerHTML = on ? TRAY_SHOW_ICO : TRAY_HIDE_ICO;
   b.setAttribute('aria-label', on ? 'Hiện thanh công cụ' : 'Cất thanh công cụ');
   syncTrayMiniDot();
@@ -3142,12 +3172,8 @@ function setDock(key, floatPos, quiet) {
   applyFloat();
   colorBar.classList.toggle('v', trayEl.classList.contains('vert'));
   if (!quiet) savePrefs();
-  const after = stage.getBoundingClientRect(); dropStageRect();
-  // the stage grows or shrinks: keep the zoom and the spot you were looking at (no jump back to "fit page")
-  if (ed.nb && (Math.abs(after.width - before.width) > 1 || Math.abs(after.height - before.height) > 1 || before.left !== after.left || before.top !== after.top)) {
-    ed.tx += before.left - after.left; ed.ty += before.top - after.top; lastW = after.width;
-    try { clampView(); applyTransform(); resizeCanvases(); } catch {}
-  }
+  updateOneRow(true);
+  keepView(before);
 }
 function openDockSheet() {
   openSheet((s, close) => {
