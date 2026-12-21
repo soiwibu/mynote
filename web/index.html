@@ -2381,7 +2381,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-21 e';
+const APP_BUILD = '2026-12-21 f';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -4267,11 +4267,12 @@ const thumbImg = url => new Promise(res => { const i = new Image(); i.referrerPo
 // a picture or Google Docs export is fetched whole only up to THUMB_DL_MAX; all covers together stop at THUMB_SESSION_MAX per session
 const THUMB_DL_MAX = 10e6, THUMB_PDF_MAX = 12e6, THUMB_SESSION_MAX = 300e6, THUMB_KEEP = 300;
 let thumbBytes = 0, thumbRangeOk = true;
-const thumbBudget = n => navigator.onLine !== false && thumbBytes + n <= THUMB_SESSION_MAX;
+const thumbBudget = n => navigator.onLine !== false && !(navigator.connection && navigator.connection.saveData) && thumbBytes + n <= THUMB_SESSION_MAX; // Data Saver on: keep the icons
 const thumbMedia = f => GAPI + '/files/' + encodeURIComponent(f.id) + '?alt=media&supportsAllDrives=true';
 // fetch a Drive file (or an export of it) straight from Google, giving up once it is bigger than max
-async function thumbFetch(email, url, max) {
-  const ac = new AbortController(), res = await gfetch(email, url, { signal:ac.signal }, false);
+async function thumbFetch(email, url, max, signal) {
+  const ac = new AbortController(); if (signal) { if (signal.aborted) return null; signal.addEventListener('abort', () => ac.abort(), { once:true }); }
+  const res = await gfetch(email, url, { signal:ac.signal }, false);
   const len = +res.headers.get('content-length') || 0; if (len > max) { ac.abort(); return null; }
   const rd = res.body.getReader(), parts = []; let got = 0;
   for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; thumbBytes += value.length; if (got > max) { ac.abort(); return null; } parts.push(value); }
@@ -4293,12 +4294,14 @@ async function thumbPage1(doc) {
 }
 const thumbRender = async bytes => thumbPage1(await openPdfJs(bytes));
 // a PDF of any size: pdf.js asks only for the pieces it needs to draw page 1 (the end of the file, then page 1's text and pictures)
-async function thumbPdfRanged(email, f) {
+async function thumbPdfRanged(email, f, signal) {
   const size = +f.size, lib = await loadPdfJs(), ac = new AbortController();
+  if (signal) signal.addEventListener('abort', () => ac.abort(), { once:true });
   const initial = await thumbRange(email, f, 0, Math.min(size, 65536), ac.signal);
   let used = initial.length, task = null, why = null, failRej;
   const failP = new Promise((_, rej) => { failRej = rej; }); failP.catch(() => {});
   const fail = e => { if (why) return; why = e || { code:'thumb_fail' }; ac.abort(); failRej(why); if (task) task.destroy(); };
+  if (signal) signal.addEventListener('abort', () => fail({ code:'thumb_slow' }), { once:true });
   const tr = new lib.PDFDataRangeTransport(size, initial);
   tr.requestDataRange = (begin, end) => {
     used += end - begin;
@@ -4312,15 +4315,30 @@ async function thumbPdfRanged(email, f) {
   finally { clearTimeout(timer); ac.abort(); }
 }
 // a photo or picture file: fetched (up to THUMB_DL_MAX) and scaled down to a small cover
+const THUMB_MAX_PX = 40e6;
+function picSize(b) { // width × height from a PNG / GIF / WebP / JPEG header, without decoding the picture (null if unknown)
+  const u = b, dv = new DataView(u.buffer, u.byteOffset, u.byteLength), n = u.length;
+  try {
+    if (u[0] === 0x89 && u[1] === 0x50) return [ dv.getUint32(16), dv.getUint32(20) ];
+    if (u[0] === 0x47 && u[1] === 0x49) return [ dv.getUint16(6, true), dv.getUint16(8, true) ];
+    if (u[8] === 0x57 && u[9] === 0x45 && u[12] === 0x56) { const t = String.fromCharCode(u[15]);
+      if (t === 'X') return [ 1 + (u[24] | u[25] << 8 | u[26] << 16), 1 + (u[27] | u[28] << 8 | u[29] << 16) ];
+      if (t === ' ') return [ dv.getUint16(26, true) & 0x3fff, dv.getUint16(28, true) & 0x3fff ];
+      if (t === 'L') { const v = dv.getUint32(21, true); return [ 1 + (v & 0x3fff), 1 + ((v >> 14) & 0x3fff) ]; } }
+    if (u[0] === 0xFF && u[1] === 0xD8) for (let i = 2; i + 9 < n;) { if (u[i] !== 0xFF) { i++; continue; } const m = u[i + 1]; if (m >= 0xC0 && m <= 0xCF && ![0xC4, 0xC8, 0xCC].includes(m)) return [ dv.getUint16(i + 7), dv.getUint16(i + 5) ]; i += 2 + dv.getUint16(i + 2); }
+  } catch {}
+  return null;
+}
 async function thumbPicture(bytes, type) {
-  const bmp = await createImageBitmap(new Blob([bytes], { type:type || '' }));
+  const wh = picSize(bytes); if (wh && wh[0] * wh[1] > THUMB_MAX_PX) return null; // a huge picture: keep the icon instead of filling the memory
+  const bmp = await createImageBitmap(new Blob([bytes], { type:type || '' }), wh && wh[0] > THUMB_W ? { resizeWidth:THUMB_W, resizeQuality:'medium' } : undefined);
   const k = Math.min(1, THUMB_W / bmp.width), cv = document.createElement('canvas');
   cv.width = Math.max(1, Math.round(bmp.width * k)); cv.height = Math.max(1, Math.round(bmp.height * k));
   const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height); bmp.close && bmp.close();
   return await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
 }
 // the first page / the picture drawn on this device, straight from Google (nothing is saved but the small cover picture)
-async function thumbFromDevice(email, f) {
+async function thumbFromDevice(email, f, signal) {
   const kind = fileKind(f), size = +f.size || 0;
   let blob = null;
   if (kind === 'pdf') {
@@ -4328,15 +4346,15 @@ async function thumbFromDevice(email, f) {
     if (c && c.blob) blob = await thumbRender(await c.blob.arrayBuffer());
     else if (navigator.onLine !== false && size > 0) {
       if (thumbRangeOk && size > 1e6 && thumbBudget(65536)) {
-        try { blob = await thumbPdfRanged(email, f); }
+        try { blob = await thumbPdfRanged(email, f, signal); }
         catch (e) { if (e && e.code === 'no_range') thumbRangeOk = false; else if (size > THUMB_DL_MAX) throw e; }
       }
-      if (!blob && size <= THUMB_DL_MAX && thumbBudget(size)) { const bytes = await thumbFetch(email, thumbMedia(f), THUMB_DL_MAX); if (bytes) blob = await thumbRender(bytes); }
+      if (!blob && size <= THUMB_DL_MAX && thumbBudget(size)) { const bytes = await thumbFetch(email, thumbMedia(f), THUMB_DL_MAX, signal); if (bytes) blob = await thumbRender(bytes); }
     }
   } else if (kind === 'image' && !/svg/i.test(f.mimeType || '') && size > 0 && size <= THUMB_DL_MAX && thumbBudget(size)) {
-    const bytes = await thumbFetch(email, thumbMedia(f), THUMB_DL_MAX); if (bytes) blob = await thumbPicture(bytes, f.mimeType);
+    const bytes = await thumbFetch(email, thumbMedia(f), THUMB_DL_MAX, signal); if (bytes) blob = await thumbPicture(bytes, f.mimeType);
   } else if (kind === 'gexport' && thumbBudget(THUMB_DL_MAX)) { // Google Docs / Sheets / Slides / Drawings: Google turns it into a PDF for us
-    const bytes = await thumbFetch(email, GAPI + '/files/' + encodeURIComponent(f.id) + '/export?mimeType=' + encodeURIComponent('application/pdf'), THUMB_DL_MAX);
+    const bytes = await thumbFetch(email, GAPI + '/files/' + encodeURIComponent(f.id) + '/export?mimeType=' + encodeURIComponent('application/pdf'), THUMB_DL_MAX, signal);
     if (bytes) blob = await thumbRender(bytes);
   }
   if (!blob) return null;
@@ -4358,9 +4376,10 @@ let thumbRunning = 0; const thumbQueue = [], thumbPending = new Map(); // key ->
 function thumbSlot(job) {
   return new Promise(res => {
     const run = () => {
-      thumbRunning++; let fin = false;
-      const end = v => { if (fin) return; fin = true; thumbRunning--; res(v); const n = thumbQueue.shift(); if (n) n(); };
-      job().then(end, () => end(null)); setTimeout(() => end(null), 60000); // a stuck download never blocks the other covers
+      thumbRunning++; let fin = false; const ac = new AbortController();
+      const end = v => { if (fin) return; fin = true; clearTimeout(t); thumbRunning--; res(v); const n = thumbQueue.shift(); if (n) n(); };
+      const t = setTimeout(() => { ac.abort(); end(null); }, 60000); // a stuck download is stopped and never blocks the other covers
+      job(ac.signal).then(end, () => end(null));
     };
     if (thumbRunning < 2) run(); else thumbQueue.push(run);
   });
@@ -4391,10 +4410,10 @@ async function thumbFor(email, f, alive) {
   let pend = thumbPending.get(key);
   if (pend) { if (alive) pend.alive.push(alive); return pend.p.then(u => u ? thumbImg(u) : null); }
   pend = { alive:alive ? [ alive ] : [] }; thumbPending.set(key, pend);
-  pend.p = thumbSlot(async () => {
+  pend.p = thumbSlot(async signal => {
     if (pend.alive.length && !pend.alive.some(fn => fn())) return null; // left the screen while waiting: someone will ask again
     let u = null;
-    try { u = await thumbFromDevice(email, f); } catch {}
+    try { u = await thumbFromDevice(email, f, signal); } catch {}
     if (u) done(u); else thumbMiss.set(key, Date.now() + 5 * 60 * 1000);
     return u;
   }).finally(() => thumbPending.delete(key));
