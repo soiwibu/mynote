@@ -2344,7 +2344,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-20 e';
+const APP_BUILD = '2026-12-21 a';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -4036,6 +4036,28 @@ async function cloudMoveItem(email, f, parentId, loc) {
   else if (nb) { const { link, localFolder } = driveLinkFor(email, loc.folder, loc.path); await relinkNb(nb, link, f.id); await setNbLocalFolder(nb, localFolder); }
   favPatch(email, f.id, x => { const up = loc.stack && loc.stack.length ? loc.stack : [ { id:loc.folder, name:(loc.path || []).slice(-1)[0] || '' } ]; if (isFolder) { x.stack = [ ...up, { id:f.id, name:x.name } ]; } else { x.parentId = loc.folder; x.stack = up; } });
 }
+// rename a Drive file or folder (straight on Drive), and keep MyNote's own copies of the name in step:
+// linked notebooks and folders, Favourites (the item itself and the paths that run through it) and the open path bar
+function cloudRename(email, f, inViewer, done) {
+  const isFolder = f.mimeType === FOLDER_MIME, isPdf = !isFolder && fileKind(f) === 'pdf', nb = isPdf ? localNbForFile(f) : null;
+  cloudNameSheet('Đổi tên', isPdf ? f.name.replace(/\.pdf$/i, '') : f.name, 'Lưu', async name => {
+    try {
+      const full = isPdf ? name.replace(/\.pdf$/i, '') + '.pdf' : name;
+      await gRename(email, f.id, full);
+      if (isFolder) { for (const lf of folders.filter(x => x.drive && x.drive.id === f.id)) { lf.name = name; lf.drive.name = name; lf.upd = now(); await store.putFolder(lf); } }
+      else if (nb) { const fresh = (await store.allNotebooks()).find(n => n.id === nb.id) || nb; fresh.title = name.replace(/\.pdf$/i, '').slice(0, 60); await store.putNotebook(fresh); queueCloud('nb-' + fresh.id, () => nbToCloud(fresh)); }
+      favPatch(email, f.id, x => { x.name = full; });
+      if (isFolder) {
+        const l = cloudFavs(); let ch = false;
+        for (const x of l) if (x.email === email) for (const y of x.stack || []) if (y.id === f.id) { y.name = full; ch = true; }
+        if (ch) saveFavs(l);
+        if (cloudNav.email === email) for (const y of cloudNav.stack) { if (y.id === f.id) y.name = full; for (const z of y.pre || []) if (z.id === f.id) z.name = full; }
+      }
+      if (inViewer && viewer.el) { f.name = full; const h = viewer.el.querySelector('.fv-title'); if (h) h.textContent = full; }
+      done('Đã đổi tên trên Drive.');
+    } catch (e) { toast(gErrText(e)); }
+  });
+}
 function cloudItemMenu(f, parentId, inViewer) {
   const email = cloudNav.email, isFolder = f.mimeType === FOLDER_MIME, isPdf = !isFolder && fileKind(f) === 'pdf', nb = isPdf ? localNbForFile(f) : null;
   const done = (msg, gone) => { if (inViewer && gone) closeViewer(); cloudNav.cache.clear(); renderLibrary(); if (msg) toast(msg); };
@@ -4046,17 +4068,7 @@ function cloudItemMenu(f, parentId, inViewer) {
     if (isPdf) items.push(el('button', { class:'menu-item', type:'button', text:'Mở để viết', onclick:() => { close(); openCloudFile(f, parentId); } }));
     if (isPdf) items.push(el('button', { class:'menu-item', type:'button', text:'Mở để viết ở cửa sổ mới', onclick:() => { close(); openNewWindow({ drive:{ email, file:{ id:f.id }, parent:parentId || null, stack:cloudNav.stack.map(x => ({ id:x.id, name:x.name })) } }); } }));
     else if (!isFolder && !inViewer) items.push(el('button', { class:'menu-item', type:'button', text:'Xem', onclick:() => { close(); openViewer(f, parentId); } }));
-    items.push(el('button', { class:'menu-item', type:'button', text:'Đổi tên', onclick:() => { close(); cloudNameSheet('Đổi tên', isPdf ? f.name.replace(/\.pdf$/i, '') : f.name, 'Lưu', async name => {
-      try {
-        const full = isPdf ? name.replace(/\.pdf$/i, '') + '.pdf' : name;
-        await gRename(email, f.id, full);
-        if (isFolder) { for (const lf of folders.filter(x => x.drive && x.drive.id === f.id)) { lf.name = name; lf.drive.name = name; lf.upd = now(); await store.putFolder(lf); } }
-        else if (nb) { const fresh = (await store.allNotebooks()).find(n => n.id === nb.id) || nb; fresh.title = name.replace(/\.pdf$/i, '').slice(0, 60); await store.putNotebook(fresh); queueCloud('nb-' + fresh.id, () => nbToCloud(fresh)); }
-        favPatch(email, f.id, x => { x.name = full; });
-        if (inViewer && viewer.el) { f.name = full; const h = viewer.el.querySelector('.fv-title'); if (h) h.textContent = full; }
-        done('Đã đổi tên trên Drive.');
-      } catch (e) { toast(gErrText(e)); }
-    }); } }));
+    items.push(el('button', { class:'menu-item', type:'button', text:'Đổi tên', onclick:() => { close(); cloudRename(email, f, inViewer, done); } }));
     items.push(el('button', { class:'menu-item', type:'button', text:'Chuyển tới thư mục khác…', onclick:() => { close(); openFolderPicker({ email }, async loc => {
       if (loc.email !== email) { toast('Chỉ chuyển được trong cùng một Gmail. Mỗi Drive giữ riêng nha.'); return; }
       if (loc.folder === f.id) return;
@@ -4309,6 +4321,7 @@ function favMenu(x) {
     s.append(el('h2', { text:x.name }), el('p', { class:'fv-hint', style:'text-align:left;margin-top:0', text:x.email }));
     s.append(el('div', { class:'menu-list' }, [
       el('button', { class:'menu-item', type:'button', text:x.mimeType === FOLDER_MIME ? 'Mở thư mục' : 'Mở', onclick:() => { close(); openFav(x); } }),
+      ...(hasAccount(x.email) ? [ el('button', { class:'menu-item', type:'button', text:'Đổi tên', onclick:() => { close(); cloudRename(x.email, { id:x.id, name:x.name, mimeType:x.mimeType, size:x.size }, false, msg => { cloudNav.cache.clear(); renderLibrary(); toast(msg); }); } }) ] : []),
       el('button', { class:'menu-item', type:'button', text:'Bỏ khỏi Mục hay truy cập', onclick:() => { close(); unpinFav(x.email, x.id); } }),
     ]));
   });
