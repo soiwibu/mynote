@@ -237,6 +237,8 @@ svg{display:block}
 .cover.pdf-sheet.any .pdf-ic{opacity:.85}
 .cover.pdf-sheet.thumb{display:block;padding:0;background:#fff}
 .cover.pdf-sheet.thumb .pdf-thumb{display:block;width:100%;height:100%;object-fit:contain;object-position:center top;background:#fff;user-select:none;-webkit-user-drag:none}
+.cover.pdf-sheet.thumb.photo .pdf-thumb{object-fit:cover;object-position:center}
+.cover.pdf-sheet.thumb{position:relative}.cover.pdf-sheet.thumb .fbadge{position:absolute;left:8px;bottom:8px;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .fbadge{font-size:11px;font-weight:800;letter-spacing:.06em;padding:2px 7px;border-radius:6px;color:#fff;background:var(--fb,#5D6470)}
 .fviewer .fv-title{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .fv-status{padding:10px 16px;font-size:14px;color:var(--ink-2)}
@@ -4259,13 +4261,29 @@ function cloudFolderCard(name, onclick, menu, icon, sub) {
    The picture comes straight from Google (the file's own thumbnailLink, loaded as an <img> with no referrer) or, when that is
    not available, from the copy of the PDF kept on this device (Favourites offline), drawn by pdf.js here. Nothing goes anywhere else. */
 const THUMB_W = 640, thumbCache = new Map(); // email|id|modifiedTime -> picture url
-let thumbChain = Promise.resolve();
 const thumbMiss = new Map(); // email|id|modifiedTime -> time until which we don't retry
 const thumbImg = url => new Promise(res => { const i = new Image(); i.referrerPolicy = 'no-referrer'; i.decoding = 'async'; i.alt = ''; i.className = 'pdf-thumb'; i.onload = () => res(i); i.onerror = () => res(null); i.src = url; });
-const THUMB_DL_MAX = 10e6, THUMB_SESSION_MAX = 200e6, THUMB_KEEP = 300; // bigger PDFs, or more than this per session, are not downloaded just to draw a cover
-let thumbBytes = 0;
-async function thumbRender(bytes) {
-  const doc = await openPdfJs(bytes);
+// limits on what covers may pull from Drive: a PDF only fetches the pieces page 1 needs (at most THUMB_PDF_MAX of it),
+// a picture or Google Docs export is fetched whole only up to THUMB_DL_MAX; all covers together stop at THUMB_SESSION_MAX per session
+const THUMB_DL_MAX = 10e6, THUMB_PDF_MAX = 12e6, THUMB_SESSION_MAX = 300e6, THUMB_KEEP = 300;
+let thumbBytes = 0, thumbRangeOk = true;
+const thumbBudget = n => navigator.onLine !== false && thumbBytes + n <= THUMB_SESSION_MAX;
+const thumbMedia = f => GAPI + '/files/' + encodeURIComponent(f.id) + '?alt=media&supportsAllDrives=true';
+// fetch a Drive file (or an export of it) straight from Google, giving up once it is bigger than max
+async function thumbFetch(email, url, max) {
+  const ac = new AbortController(), res = await gfetch(email, url, { signal:ac.signal }, false);
+  const len = +res.headers.get('content-length') || 0; if (len > max) { ac.abort(); return null; }
+  const rd = res.body.getReader(), parts = []; let got = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; thumbBytes += value.length; if (got > max) { ac.abort(); return null; } parts.push(value); }
+  const out = new Uint8Array(got); let o = 0; for (const x of parts) { out.set(x, o); o += x.length; } return out;
+}
+// one piece of a Drive file (bytes begin..end-1), asked from Google with a Range header
+async function thumbRange(email, f, begin, end, signal) {
+  const res = await gfetch(email, thumbMedia(f), { headers:{ Range:'bytes=' + begin + '-' + (end - 1) }, signal }, false);
+  if (res.status !== 206) { try { await res.body.cancel(); } catch {} throw { code:'no_range' }; }
+  const b = new Uint8Array(await res.arrayBuffer()); thumbBytes += b.length; return b;
+}
+async function thumbPage1(doc) {
   try {
     const pg = await doc.getPage(1), v0 = pg.getViewport({ scale:1 }), vp = pg.getViewport({ scale:THUMB_W / v0.width });
     const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
@@ -4273,17 +4291,59 @@ async function thumbRender(bytes) {
     return await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
   } finally { doc.destroy && doc.destroy(); }
 }
-// page 1 drawn on this device: from the copy kept for offline use, else the PDF is downloaded straight from Google (not saved), drawn once and the picture is kept
+const thumbRender = async bytes => thumbPage1(await openPdfJs(bytes));
+// a PDF of any size: pdf.js asks only for the pieces it needs to draw page 1 (the end of the file, then page 1's text and pictures)
+async function thumbPdfRanged(email, f) {
+  const size = +f.size, lib = await loadPdfJs(), ac = new AbortController();
+  const initial = await thumbRange(email, f, 0, Math.min(size, 65536), ac.signal);
+  let used = initial.length, task = null, why = null, failRej;
+  const failP = new Promise((_, rej) => { failRej = rej; }); failP.catch(() => {});
+  const fail = e => { if (why) return; why = e || { code:'thumb_fail' }; ac.abort(); failRej(why); if (task) task.destroy(); };
+  const tr = new lib.PDFDataRangeTransport(size, initial);
+  tr.requestDataRange = (begin, end) => {
+    used += end - begin;
+    if (used > THUMB_PDF_MAX || !thumbBudget(end - begin)) return fail({ code:'thumb_big' });
+    thumbRange(email, f, begin, end, ac.signal).then(c => { if (!why) tr.onDataRange(begin, c); }, fail);
+  };
+  task = lib.getDocument({ range:tr, length:size, rangeChunkSize:131072, disableAutoFetch:true, disableStream:true, cMapUrl:'lib/pdfjs/cmaps/', cMapPacked:true, standardFontDataUrl:'lib/pdfjs/standard_fonts/', isEvalSupported:false });
+  const timer = setTimeout(() => fail({ code:'thumb_slow' }), 45000);
+  try { return await Promise.race([ task.promise.then(doc => { if (why) throw why; return thumbPage1(doc); }), failP ]); }
+  catch (e) { throw why || e; }
+  finally { clearTimeout(timer); ac.abort(); }
+}
+// a photo or picture file: fetched (up to THUMB_DL_MAX) and scaled down to a small cover
+async function thumbPicture(bytes, type) {
+  const bmp = await createImageBitmap(new Blob([bytes], { type:type || '' }));
+  const k = Math.min(1, THUMB_W / bmp.width), cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(bmp.width * k)); cv.height = Math.max(1, Math.round(bmp.height * k));
+  const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height); bmp.close && bmp.close();
+  return await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
+}
+// the first page / the picture drawn on this device, straight from Google (nothing is saved but the small cover picture)
 async function thumbFromDevice(email, f) {
-  const c = await offGet('files', offKey(email, f.id, 'raw'));
-  let bytes = null;
-  if (c && c.blob) bytes = await c.blob.arrayBuffer();
-  else if (navigator.onLine && +f.size > 0 && +f.size <= THUMB_DL_MAX && thumbBytes + +f.size <= THUMB_SESSION_MAX) { thumbBytes += +f.size; bytes = await gDownloadBytes(email, f, null, null, true); }
-  if (!bytes) return null;
-  const blob = await thumbRender(bytes); if (!blob) return null;
+  const kind = fileKind(f), size = +f.size || 0;
+  let blob = null;
+  if (kind === 'pdf') {
+    const c = await offGet('files', offKey(email, f.id, 'raw'));
+    if (c && c.blob) blob = await thumbRender(await c.blob.arrayBuffer());
+    else if (navigator.onLine !== false && size > 0) {
+      if (thumbRangeOk && size > 1e6 && thumbBudget(65536)) {
+        try { blob = await thumbPdfRanged(email, f); }
+        catch (e) { if (e && e.code === 'no_range') thumbRangeOk = false; else if (size > THUMB_DL_MAX) throw e; }
+      }
+      if (!blob && size <= THUMB_DL_MAX && thumbBudget(size)) { const bytes = await thumbFetch(email, thumbMedia(f), THUMB_DL_MAX); if (bytes) blob = await thumbRender(bytes); }
+    }
+  } else if (kind === 'image' && !/svg/i.test(f.mimeType || '') && size > 0 && size <= THUMB_DL_MAX && thumbBudget(size)) {
+    const bytes = await thumbFetch(email, thumbMedia(f), THUMB_DL_MAX); if (bytes) blob = await thumbPicture(bytes, f.mimeType);
+  } else if (kind === 'gexport' && thumbBudget(THUMB_DL_MAX)) { // Google Docs / Sheets / Slides / Drawings: Google turns it into a PDF for us
+    const bytes = await thumbFetch(email, GAPI + '/files/' + encodeURIComponent(f.id) + '/export?mimeType=' + encodeURIComponent('application/pdf'), THUMB_DL_MAX);
+    if (bytes) blob = await thumbRender(bytes);
+  }
+  if (!blob) return null;
   offPut('thumbs', { key:email + '|' + f.id, modifiedTime:f.modifiedTime || '', blob, at:now() }).then(thumbPrune).catch(() => {});
   return URL.createObjectURL(blob);
 }
+const thumbDeviceKinds = new Set([ 'pdf', 'image', 'gexport' ]);
 // keep only the newest THUMB_KEEP first-page pictures, so pictures of deleted or unshared files don't pile up forever
 let thumbPruning = false;
 async function thumbPrune() {
@@ -4293,8 +4353,20 @@ async function thumbPrune() {
     if (all.length > THUMB_KEEP) { all.sort((a, b) => b.at - a.at); for (const x of all.slice(THUMB_KEEP)) await offDel('thumbs', x.key); }
   } catch {} finally { thumbPruning = false; }
 }
+// covers drawn on this device: two at a time; a cover that left the screen meanwhile is skipped
+let thumbRunning = 0; const thumbQueue = [], thumbPending = new Map(); // key -> { p, alive:[fn] }
+function thumbSlot(job) {
+  return new Promise(res => {
+    const run = () => {
+      thumbRunning++; let fin = false;
+      const end = v => { if (fin) return; fin = true; thumbRunning--; res(v); const n = thumbQueue.shift(); if (n) n(); };
+      job().then(end, () => end(null)); setTimeout(() => end(null), 60000); // a stuck download never blocks the other covers
+    };
+    if (thumbRunning < 2) run(); else thumbQueue.push(run);
+  });
+}
 let thumbGoogleFails = 0; // Google's own picture needs a Google sign-in in the browser; inside the app it often does not load, so stop asking after a few misses
-async function thumbFor(email, f) {
+async function thumbFor(email, f, alive) {
   const key = email + '|' + f.id + '|' + (f.modifiedTime || '');
   if (thumbMiss.get(key) > Date.now()) return null; // no picture found a moment ago: don't ask again yet
   if (thumbCache.has(key)) { const img = await thumbImg(thumbCache.get(key)); if (img) return img; thumbCache.delete(key); }
@@ -4306,7 +4378,7 @@ async function thumbFor(email, f) {
   if (navigator.onLine && thumbGoogleFails < 3) {
     try {
       let link = f.thumbnailLink;
-      if (!link) link = (await (await gfetch(email, GAPI + '/files/' + encodeURIComponent(f.id) + '?supportsAllDrives=true&fields=thumbnailLink', {}, false)).json()).thumbnailLink;
+      if (!link && thumbDeviceKinds.has(fileKind(f))) link = (await (await gfetch(email, GAPI + '/files/' + encodeURIComponent(f.id) + '?supportsAllDrives=true&fields=thumbnailLink', {}, false)).json()).thumbnailLink;
       if (link && /^https:\/\/[a-z0-9-]+\.googleusercontent\.com\//i.test(link)) {
         const u = link.replace(/=s\d+$/, '') + '=s' + THUMB_W, img = await thumbImg(u);
         if (img) { thumbGoogleFails = 0; done(u); return img; }
@@ -4314,24 +4386,36 @@ async function thumbFor(email, f) {
       }
     } catch {}
   }
-  // no picture from Google (offline, or Google has none): draw it from the copy on this device, one at a time
-  return (thumbChain = thumbChain.then(async () => {
-    let img = null;
-    try { const u = await thumbFromDevice(email, f); if (u) { img = await thumbImg(u); if (img) done(u); } } catch {}
-    if (!img) thumbMiss.set(key, Date.now() + 5 * 60 * 1000);
-    return img;
-  }));
+  if (!thumbDeviceKinds.has(fileKind(f))) return null;
+  // no picture from Google (inside the app, or offline): draw it here, two at a time, only while the card is still on screen
+  let pend = thumbPending.get(key);
+  if (pend) { if (alive) pend.alive.push(alive); return pend.p.then(u => u ? thumbImg(u) : null); }
+  pend = { alive:alive ? [ alive ] : [] }; thumbPending.set(key, pend);
+  pend.p = thumbSlot(async () => {
+    if (pend.alive.length && !pend.alive.some(fn => fn())) return null; // left the screen while waiting: someone will ask again
+    let u = null;
+    try { u = await thumbFromDevice(email, f); } catch {}
+    if (u) done(u); else thumbMiss.set(key, Date.now() + 5 * 60 * 1000);
+    return u;
+  }).finally(() => thumbPending.delete(key));
+  return pend.p.then(u => u ? thumbImg(u) : null);
 }
 const thumbSeen = 'IntersectionObserver' in window ? new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { thumbSeen.unobserve(e.target); const j = e.target._thumb; e.target._thumb = null; if (j) j(); } }, { rootMargin:'300px' }) : null;
-// swap the icon cover for the first page once it is on screen and the picture has loaded; keeps the icon if there is none
+// swap the icon cover for the first page (or the picture) once it is on screen and loaded; keeps the icon if there is none.
+// Non-PDF files keep their small type badge (DOCX, JPG…) in the corner.
 function lazyThumb(cover, email, f) {
-  const go = () => thumbFor(email, f).then(img => { if (img && cover.isConnected) { cover.classList.add('thumb'); cover.replaceChildren(img); } }).catch(() => {});
+  const go = () => thumbFor(email, f, () => cover.isConnected).then(img => {
+    if (!img || !cover.isConnected) return;
+    const badge = cover.querySelector('.fbadge'); cover.classList.add('thumb'); if (fileKind(f) === 'image') cover.classList.add('photo');
+    cover.replaceChildren(img); if (badge) cover.append(badge);
+  }).catch(() => {});
   if (thumbSeen) { cover._thumb = go; thumbSeen.observe(cover); } else go();
 }
 function cloudFileCard(f, parentId) {
   const kind = fileKind(f);
   if (kind !== 'pdf') {
     const c = el('div', { class:'cover pdf-sheet any', style:'color:' + KIND_COLOR[kind] + ';--fb:' + KIND_COLOR[kind] }, [ el('div', { class:'pdf-ic' }), el('div', { class:'fbadge', text:fileBadge(f) }), el('div', { class:'pdf-t', text:f.name }) ]); c.firstChild.innerHTML = ICON_PDF;
+    if (cloudNav.email) lazyThumb(c, cloudNav.email, f);
     const mo = el('button', { class:'icon-btn sm', type:'button', 'aria-label':'Tuỳ chọn ' + f.name, onclick:() => cloudItemMenu(f, parentId) }); mo.innerHTML = ICON_MORE;
     return el('div', { class:'nb' }, [
       el('button', { class:'nb-open', type:'button', onclick:() => openViewer(f, parentId), 'aria-label':'Xem ' + f.name }, c),
@@ -4415,7 +4499,7 @@ function favCard(x) {
   }
   const kind = fileKind(x);
   const c = el('div', { class:'cover pdf-sheet any', style:'color:' + KIND_COLOR[kind] + ';--fb:' + KIND_COLOR[kind] }, [ el('div', { class:'pdf-ic' }), el('div', { class:'fbadge', text:fileBadge(x) }), el('div', { class:'pdf-t', text:x.name }) ]); c.firstChild.innerHTML = ICON_PDF;
-  if (kind === 'pdf') lazyThumb(c, x.email, x);
+  if (hasAccount(x.email)) lazyThumb(c, x.email, x);
   const open = el('button', { class:'nb-open', type:'button', onclick:() => openFav(x), 'aria-label':'Mở ' + x.name }, c);
   return el('div', { class:'nb fav' + (off ? ' off' : ''), 'data-fav':x.email + '|' + x.id }, [ open, el('div', { class:'nb-meta' }, [ el('div', {}, [ el('b', { text:x.name }), el('span', { text:favWhere(x) || 'Drive của tôi', title:favWhere(x) }) ]), favUnstar(x), more ]) ]);
 }
