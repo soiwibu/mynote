@@ -192,8 +192,31 @@ svg{display:block}
 @media (min-width:761px){.lib:has(.cloud-layout) .cloud-layout{grid-template-columns:232px minmax(0,1fr);gap:22px}}
 .lib:has(.cloud-layout) .cloud-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:20px 16px}
 .lib:has(.cloud-layout) .fav-head{padding-top:0}
+/* column head (title + fold), Sắp xếp, ▲▼ */
+.cs-head{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:2px 2px 4px 10px;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.cs-fold{color:var(--muted)}
+.cs-label{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.cs-sort{font-size:12px;font-weight:650;letter-spacing:0;text-transform:none;color:var(--accent);padding:4px 9px;border-radius:999px;margin:-4px -2px -4px 0}
+.cs-sort:hover{background:var(--accent-soft)}.cs-sort[aria-pressed="true"]{background:var(--accent);color:#fff}
+.cs-row{display:flex;align-items:center;gap:2px;min-width:0}.cs-row>.cs-item{flex:1;min-width:0}
+.acc-mv{display:flex;flex:none;gap:2px}.acc-mv .icon-btn{width:30px;height:30px;color:var(--muted);border-radius:9px}
+.acc-mv .icon-btn:hover:not(:disabled){background:var(--surface-2);color:var(--ink)}.acc-mv .icon-btn:disabled{opacity:.3}
+.fav-head .fav-mv{margin-left:auto}
 .cloud-layout.side-off,.lib:has(.cloud-layout) .cloud-layout.side-off{grid-template-columns:minmax(0,1fr)}
-.cloud-layout.side-off .cloud-side{display:none}
+@media (max-width:760px){.cloud-layout.side-off .cloud-side{display:none}.cs-head{display:none}.cs-label{display:contents}.cs-label>span{display:none}
+  .cs-sort{flex:none;margin:0;border:1px solid var(--line);padding:9px 14px}.cs-row{flex:none}}
+/* wide screens: folded = a slim rail of icons, the files take the rest */
+@media (min-width:761px){
+  .cloud-sidebtn{display:none}
+  .cloud-layout.side-off,.lib:has(.cloud-layout) .cloud-layout.side-off{grid-template-columns:64px minmax(0,1fr);gap:16px}
+  .cloud-layout.side-off .cloud-side{align-items:center;padding:6px 4px;gap:4px}
+  .cloud-layout.side-off .cs-head{padding:2px 0 4px}.cloud-layout.side-off .cs-head>span{display:none}
+  .cloud-layout.side-off .cs-item{width:48px;min-height:48px;padding:7px;justify-content:center}
+  .cloud-layout.side-off .cs-item.add{border:0;margin-top:2px;border-radius:999px;width:40px;min-height:40px;background:var(--accent-soft)}
+  .cloud-layout.side-off .cs-t,.cloud-layout.side-off .cs-sub,.cloud-layout.side-off .acc-mv,.cloud-layout.side-off .cs-sort{display:none}
+  .cloud-layout.side-off .cs-label{font-size:0;padding:0;margin:4px 6px;width:36px;align-self:center}
+  .cloud-layout.side-off .cs-row{display:contents}
+}
 @media (max-width:760px){.lib:has(.cloud-layout) .cloud-layout.side-off{grid-template-rows:minmax(0,1fr)}}
 .cloud-sidebtn{flex:none;margin-right:6px;color:var(--muted);border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .cloud-sidebtn[aria-expanded="false"]{color:var(--accent)}
@@ -2352,7 +2375,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-21 c';
+const APP_BUILD = '2026-12-21 d';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -3469,6 +3492,21 @@ window.addEventListener('storage', e => {
   else if (e.key === 'mynote.cloudFavs' || e.key === 'mynote.offlineAt') winRedraw();
 });
 function saveAccounts() { lsSet('mynote.gaccounts', gacc.list); }
+// the user's own order of Gmail accounts (Cloud column, Favourites groups, shelf sections): put `email` just before / after `other`
+function moveAccount(email, other, after) {
+  const i = gacc.list.findIndex(a => a.email === email); if (i < 0 || email === other) return;
+  const [a] = gacc.list.splice(i, 1), j = gacc.list.findIndex(x => x.email === other);
+  if (j < 0) gacc.list.splice(i, 0, a); else gacc.list.splice(j + (after ? 1 : 0), 0, a);
+  saveAccounts(); renderLibrary();
+}
+const ICON_UP = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>';
+const ICON_DOWN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+// two small ▲▼ buttons that move a Gmail past its neighbour (prev / next are the neighbours' emails, null at the ends)
+function accMoveBtns(email, prev, next, cls) {
+  const b = (up, other) => { const x = el('button', { class:'icon-btn sm', type:'button', 'aria-label':(up ? 'Đưa lên trên: ' : 'Đưa xuống dưới: ') + email, title:up ? 'Đưa lên trên' : 'Đưa xuống dưới', ...(other ? {} : { disabled:'' }), onclick:e => { e.stopPropagation(); moveAccount(email, other, !up); } }); x.innerHTML = up ? ICON_UP : ICON_DOWN; return x; };
+  return el('span', { class:'acc-mv ' + (cls || '') }, [ b(true, prev), b(false, next) ]);
+}
+let cloudSorting = false;
 function saveTokens() { const o = {}; for (const [k, v] of gacc.tokens) if (v.exp > now()) o[k] = v; lsSet('mynote.gtokens', o); }
 const hasAccount = email => gacc.list.some(a => a.email === email);
 const driveReady = () => isApk() || !!GOOGLE_CLIENT_ID;
@@ -4382,15 +4420,24 @@ function renderCloud(host) {
   const layout = el('div', { class:'cloud-layout' + (lsGet('mynote.cloudSide', true) ? '' : ' side-off') }, [ side, main ]);
   host.append(layout);
   const ico = (svg, cls) => { const i = el('span', { class:'cs-ic ' + (cls || '') }); i.innerHTML = svg; return i; };
-  const item = (lead, title, sub, on, onclick, cls) => el('button', { class:'cs-item ' + (cls || ''), type:'button', 'aria-current':String(!!on), onclick }, [ lead, el('span', { class:'cs-t' }, [ el('b', { text:title }), sub ? el('span', { text:sub }) : null ]) ]);
+  const item = (lead, title, sub, on, onclick, cls) => el('button', { class:'cs-item ' + (cls || ''), type:'button', title:title + (sub ? ' · ' + sub : ''), 'aria-current':String(!!on), onclick }, [ lead, el('span', { class:'cs-t' }, [ el('b', { text:title }), sub ? el('span', { text:sub }) : null ]) ]);
   const favs = cloudFavs(), stack0 = cloudNav.stack[0];
+  // fold button at the top of the column: folded, the column becomes a slim rail of icons (on a phone it hides)
+  const fold = el('button', { class:'icon-btn sm cs-fold', type:'button' });
+  const foldSet = () => { const off = layout.classList.contains('side-off'); fold.innerHTML = off ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17l5-5-5-5M13 17l5-5-5-5"/></svg>' : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg>'; const t = off ? 'Mở rộng cột' : 'Thu gọn cột'; fold.setAttribute('aria-label', t); fold.title = t; fold.setAttribute('aria-expanded', String(!off)); };
+  side.append(el('div', { class:'cs-head' }, [ el('span', { text:'Chỗ lưu' }), fold ]));
   side.append(item(ico(ICON_STAR, 'fav-h'), 'Mục hay truy cập', favs.length ? favs.length + ' mục' : '', !cloudNav.email || (stack0 && stack0.fav), () => cloudGo(null, [])));
-  side.append(el('div', { class:'cs-label', text:'Google Drive' }));
-  for (const a of gacc.list) {
+  // "Sắp xếp" shows ▲▼ beside each Gmail; the order is kept on this device and used everywhere
+  const sorting = cloudSorting && gacc.list.length > 1;
+  const accLabel = el('div', { class:'cs-label' }, [ el('span', { text:'Google Drive' }) ]);
+  if (gacc.list.length > 1) accLabel.append(el('button', { class:'cs-sort', type:'button', 'aria-pressed':String(sorting), text:sorting ? 'Xong' : 'Sắp xếp', onclick:() => { cloudSorting = !sorting; renderLibrary(); } }));
+  side.append(accLabel);
+  for (const [k, a] of gacc.list.entries()) {
     const on = cloudNav.email === a.email;
     const av = a.pic ? el('img', { class:'shelf-av', src:a.pic, alt:'', referrerpolicy:'no-referrer' }) : el('span', { class:'shelf-av', text:(a.name || a.email).slice(0, 1).toUpperCase() });
-    side.append(item(av, a.name && a.name !== a.email ? a.name : a.email.split('@')[0], a.email, on && !(stack0 && stack0.fav) && !cloudNav.stack.length, () => cloudGo(a.email, [{ id:'root', name:'Drive của tôi' }]), 'cs-acc' + (on ? ' open' : '')));
-    if (!on) continue;
+    const row = item(av, a.name && a.name !== a.email ? a.name : a.email.split('@')[0], a.email, on && !(stack0 && stack0.fav) && !cloudNav.stack.length, () => cloudGo(a.email, [{ id:'root', name:'Drive của tôi' }]), 'cs-acc' + (on ? ' open' : ''));
+    side.append(sorting ? el('div', { class:'cs-row' }, [ row, accMoveBtns(a.email, k ? gacc.list[k - 1].email : null, gacc.list[k + 1] ? gacc.list[k + 1].email : null) ]) : row);
+    if (!on || sorting) continue;
     const sub = el('div', { class:'cs-sub' }); side.append(sub);
     const place = (svg, name, st) => item(ico(svg), name, '', !!(stack0 && !stack0.fav && stack0.id === st[0].id), () => cloudGo(a.email, st), 'sub');
     sub.append(place(ICON_DRIVE, 'Drive của tôi', [{ id:'root', name:'Drive của tôi' }]), place(ICON_FOLDER, 'Được chia sẻ với tôi', [{ id:'shared', name:'Được chia sẻ với tôi', virtual:true }]));
@@ -4402,8 +4449,8 @@ function renderCloud(host) {
   const sideBtn = el('button', { class:'icon-btn sm cloud-sidebtn', type:'button' });
   const sideSet = () => { const off = layout.classList.contains('side-off'); sideBtn.setAttribute('aria-label', off ? 'Mở cột Google Drive' : 'Thu gọn cột Google Drive'); sideBtn.setAttribute('aria-expanded', String(!off)); sideBtn.title = sideBtn.getAttribute('aria-label'); };
   sideBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>';
-  sideBtn.onclick = () => { layout.classList.toggle('side-off'); lsSet('mynote.cloudSide', !layout.classList.contains('side-off')); sideSet(); };
-  sideSet();
+  sideBtn.onclick = fold.onclick = () => { layout.classList.toggle('side-off'); lsSet('mynote.cloudSide', !layout.classList.contains('side-off')); sideSet(); foldSet(); };
+  sideSet(); foldSet();
   bar.append(sideBtn, path, acts); main.append(bar, shelf);
   const crumb = (text, onclick) => el('button', { type:'button', text, onclick });
   if (!cloudNav.email) { path.append(el('h2', { class:'cloud-h', text:'Mục hay truy cập' })); if (favs.length) { acts.append(el('span', { class:'cloud-off', role:'status' })); setTimeout(offStatus); } }
@@ -4427,11 +4474,14 @@ function renderCloud(host) {
   }
   if (!cloudNav.email) {
     if (!favs.length) shelf.append(el('p', { class:'shelf-empty', text:'Bấm ⋯ ở một thư mục hay file trên Drive › “Thêm vào Mục hay truy cập” để ghim nó ra đây, lần sau bấm một cái là vào liền.' }));
-    // one group per Gmail, in the order they were first pinned
-    for (const email of [ ...new Set(favs.map(x => x.email)) ]) {
+    // one group per Gmail, in the user's account order (Gmails no longer connected go last); ▲▼ on each header moves it
+    const pos = e => { const i = gacc.list.findIndex(a => a.email === e); return i < 0 ? 1e9 : i; };
+    const groups = [ ...new Set(favs.map(x => x.email)) ].sort((p, q) => pos(p) - pos(q)), live = groups.filter(hasAccount);
+    for (const email of groups) {
       const a = gacc.list.find(y => y.email === email) || { email };
       const av = a.pic ? el('img', { class:'shelf-av', src:a.pic, alt:'', referrerpolicy:'no-referrer' }) : el('span', { class:'shelf-av', text:(a.name || email).slice(0, 1).toUpperCase() });
-      shelf.append(el('div', { class:'fav-head', translate:'no' }, [ av, el('b', { text:a.name && a.name !== email ? a.name : email.split('@')[0] }), el('span', { text:email }) ]));
+      const k = live.indexOf(email);
+      shelf.append(el('div', { class:'fav-head', translate:'no' }, [ av, el('b', { text:a.name && a.name !== email ? a.name : email.split('@')[0] }), el('span', { text:email }), live.length > 1 && k >= 0 ? accMoveBtns(email, live[k - 1] || null, live[k + 1] || null, 'fav-mv') : null ]));
       for (const x of favs) if (x.email === email) shelf.append(favCard(x));
     }
     return;
