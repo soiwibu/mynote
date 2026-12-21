@@ -639,6 +639,11 @@ select.input{appearance:auto;padding-right:10px}
 .tray .tray-rot,.tray .tray-min{width:30px;height:34px}
 .tray .tray-rot svg,.tray .tray-min svg{width:18px;height:18px}
 .tray .swatch{width:20px;height:20px}
+/* colour bar (2026-12-21): when the toolbar sits on an edge, the colour bar is part of that dock (between the toolbar and the page), so it never covers the writing */
+.ed-body>.stage{order:0}
+.ed-body>.tray{order:2}
+.ed-body[data-dock]:not([data-dock="float"]) .color-bar{position:relative;order:1;flex:none;align-self:center;left:auto!important;top:auto!important;margin:6px 10px;max-width:calc(100% - 20px)}
+.ed-body[data-dock="left"] .color-bar,.ed-body[data-dock="right"] .color-bar{margin:10px 6px;max-height:calc(100% - 64px)}
 /* tucked-away toolbar: one round button in the bottom-right corner, whichever edge the toolbar normally lives on */
 .ed-body[data-dock] .tray.mini{left:auto!important;top:auto!important;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:none}
 /* tidy Options sheet: grouped, compact rows */
@@ -2344,7 +2349,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-21 a';
+const APP_BUILD = '2026-12-21 b';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -3070,7 +3075,9 @@ function placeColorBar() {
   colorBar.classList.toggle('v', vert);
   const bw = colorBar.offsetWidth, bh = colorBar.offsetHeight, G = 8;
   let left, top;
-  if (vert) {
+  if (dock !== 'float') { // docked: the bar is laid out by CSS as part of the dock; just read where it sits
+    const cr = colorBar.getBoundingClientRect(); left = cr.left - br.left; top = cr.top - br.top;
+  } else if (vert) {
     const right = dock === 'right' || (dock === 'float' && tr.left + tr.width / 2 > br.left + br.width / 2);
     left = right ? tr.left - br.left - bw - G : tr.right - br.left + G;
     top = tr.top - br.top;
@@ -3078,8 +3085,10 @@ function placeColorBar() {
     left = tr.left - br.left;
     top = dock === 'top' ? tr.bottom - br.top + G : tr.top - br.top - bh - G;
   }
-  left = Math.max(8, Math.min(br.width - bw - 8, left)); top = Math.max(8, Math.min(br.height - bh - 8, top));
-  colorBar.style.left = Math.round(left) + 'px'; colorBar.style.top = Math.round(top) + 'px';
+  if (dock === 'float') {
+    left = Math.max(8, Math.min(br.width - bw - 8, left)); top = Math.max(8, Math.min(br.height - bh - 8, top));
+    colorBar.style.left = Math.round(left) + 'px'; colorBar.style.top = Math.round(top) + 'px';
+  }
   // the round X sits in the free space just right of the colour bar's end (above the bar's end when there is no room, or on upright toolbars)
   const bx = $('#trayGrip'); if (bx) { const S = 32; let x, y;
     if (!vert && left + bw + G + S <= br.width - 2) { x = left + bw + G; y = top + (bh - S) / 2; }
@@ -3128,9 +3137,14 @@ function setDock(key, floatPos, quiet) {
   edBody.dataset.dock = d;
   trayEl.classList.toggle('vert', d === 'left' || d === 'right' || (d === 'float' && prefs.floatPos.vert));
   applyFloat();
+  colorBar.classList.toggle('v', trayEl.classList.contains('vert'));
   if (!quiet) savePrefs();
   const after = stage.getBoundingClientRect(); dropStageRect();
-  if (ed.nb && (Math.abs(after.width - before.width) > 1 || Math.abs(after.height - before.height) > 1)) fitPage();
+  // the stage grows or shrinks: keep the zoom and the spot you were looking at (no jump back to "fit page")
+  if (ed.nb && (Math.abs(after.width - before.width) > 1 || Math.abs(after.height - before.height) > 1 || before.left !== after.left || before.top !== after.top)) {
+    ed.tx += before.left - after.left; ed.ty += before.top - after.top; lastW = after.width;
+    try { clampView(); applyTransform(); resizeCanvases(); } catch {}
+  }
 }
 function openDockSheet() {
   openSheet((s, close) => {
