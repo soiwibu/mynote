@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
     private boolean hiddenWhileSplit;
     private String myId() { Uri d = getIntent() == null ? null : getIntent().getData(); return d != null && WIN_SCHEME.equals(d.getScheme()) ? d.toString() : ""; }
 
+    private void closeExport() { if (saveOut != null) try { saveOut.close(); } catch (Exception ignored) { } saveOut = null; }
     /* each window keeps its own temporary export file, so two windows saving at once don't mix their PDFs */
     private File exportTmp() { return new File(getCacheDir(), "export-" + getTaskId() + ".tmp"); }
 
@@ -96,9 +97,12 @@ public class MainActivity extends Activity {
         extraWindow = token != null;
         if (state != null) { partner = state.getString("mynote.partner", partner); hiddenWhileSplit = state.getBoolean("mynote.hiddenSplit", false); }
         makeWeb();
-        if (state == null || web.restoreState(state) == null) web.loadUrl(win != null && win.length() <= 8000 ? HOME + "#win=" + Uri.encode(win) : HOME);
+        if (state == null || web.restoreState(state) == null) web.loadUrl(homeUrl(win));
         UpdateChecker.check(this);
     }
+
+    /* an extra window always says so (#win=, empty when there is nothing to open), or its page would take itself for the main window */
+    private String homeUrl(String win) { return extraWindow ? HOME + "#win=" + (win != null && win.length() <= 8000 ? Uri.encode(win) : "") : HOME; }
 
     /* the WebView that shows MyNote's page, set up and on screen but with nothing loaded yet */
     private void makeWeb() {
@@ -177,7 +181,8 @@ public class MainActivity extends Activity {
                 long now = SystemClock.elapsedRealtime(); boolean again = pageGoneAt != 0 && now - pageGoneAt < 10_000; pageGoneAt = now;
                 if (again) return false;
                 trusted = false; fileCb = null; pendingId = pendingEmail = saveId = null;
-                makeWeb(); v.destroy(); web.loadUrl(HOME);
+                closeExport(); exportTmp().delete();
+                makeWeb(); v.destroy(); web.loadUrl(homeUrl(null));
                 return true;
             }
         });
@@ -252,7 +257,7 @@ public class MainActivity extends Activity {
         public boolean saveBegin(String name) {
             if (!trusted) return false;
             try {
-                if (saveOut != null) try { saveOut.close(); } catch (Exception ignored) { }
+                closeExport();
                 saveOut = new FileOutputStream(exportTmp());
                 saveName = name; return true;
             } catch (Exception e) { saveOut = null; return false; }
@@ -267,8 +272,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void saveEnd(String id, String mime) {
             if (!trusted) return;
-            try { saveOut.close(); } catch (Exception ignored) { }
-            saveOut = null;
+            closeExport();
             runOnUiThread(() -> {
                 if (saveId != null) saved(saveId, false, "canceled");
                 saveId = id;
@@ -286,8 +290,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void shareEnd(String mime, String text) {
             if (!trusted) return;
-            try { saveOut.close(); } catch (Exception ignored) { }
-            saveOut = null;
+            closeExport();
             runOnUiThread(() -> share(mime, text));
         }
     }
