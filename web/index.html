@@ -1876,8 +1876,9 @@ function pageAtClient(cx, cy) {
 }
 // the page that fills most of the screen
 function viewIndex() {
-  const { w, h } = stageSize(), o = lay.hz ? docOx() : docOy(), v0 = -o / ed.s, v1 = ((lay.hz ? w : h) - o) / ed.s, P = lpos(); let best = -1, bestA = -1;
-  for (let i = pageIndexAt(v0); i < lay.pages.length && P[i] <= v1; i++) { const a = Math.min(P[i] + plen(i), v1) - Math.max(P[i], v0); if (a > bestA + 0.5) { bestA = a; best = i; } }
+  if (lay.hz) return lay.pages.length ? pageIndexAt((stageSize().w / 2 - docOx()) / ed.s + GAP / 2) : -1; // (side by side several whole pages can show at once: the one in the middle counts)
+  const { h } = stageSize(), o = docOy(), v0 = -o / ed.s, v1 = (h - o) / ed.s, P = lay.tops; let best = -1, bestA = -1;
+  for (let i = pageIndexAt(v0); i < lay.pages.length && P[i] <= v1; i++) { const a = Math.min(P[i] + pgH(lay.pages[i]), v1) - Math.max(P[i], v0); if (a > bestA + 0.5) { bestA = a; best = i; } }
   return best;
 }
 let sheetRaf = 0;
@@ -1980,33 +1981,69 @@ function placePull() {
   pullEl.style.left = (ed.tx + PAGE_W * ed.s / 2) + 'px'; pullEl.style.top = (docOy() + lay.H * ed.s + (p + 12) / 2) + 'px'; pullEl.style.opacity = Math.min(1, p / 50);
 }
 /* smooth moves: snap back, scroll to a page, and coasting after a quick two-finger swipe */
-let anim = 0;
-function stopAnim() { if (anim) { cancelAnimationFrame(anim); anim = 0; } }
+let anim = 0, hzTo = -1, hzBase = 0; // (pages side by side) hzTo: the page the view is sliding to, -1 when still; hzBase: the page the current swipe started from
+function stopAnim() { hzTo = -1; if (anim) { cancelAnimationFrame(anim); anim = 0; } }
 function animateOy(to, ms = 240) {
   stopAnim(); const from = docOy(), t0 = performance.now();
   const step = t => { const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - k, 3); ed.ty = from + (to - from) * e + (lay.tops[ed.idx] || 0) * ed.s; applyTransform(); anim = k < 1 ? requestAnimationFrame(step) : 0; if (!anim) settleView(true); };
   anim = requestAnimationFrame(step);
 }
-function animateOx(to, ms = 240) { // (pages side by side) slide so the live page's left edge is at `to`
-  stopAnim(); const from = ed.tx, t0 = performance.now();
-  const step = t => { const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - k, 3); ed.tx = from + (to - from) * e; applyTransform(); anim = k < 1 ? requestAnimationFrame(step) : 0; if (!anim) { settleView(true); resizeCanvases(); } };
+const vel = [];
+let vel0 = null; // where and when the swipe began
+function velReset() { vel.length = 0; vel0 = null; }
+function velAdd(x, y) { const t = performance.now(); vel.push({ t, x, y }); if (!vel0) vel0 = { t, x, y }; while (vel.length > 2 && t - vel[0].t > 110) vel.shift(); }
+// a finger joined or left mid-swipe: carry on from (x, y) without losing the distance and speed so far (two fingers never lift at exactly the same moment)
+function velCarry(x, y) { if (!vel.length) { velAdd(x, y); return; } const b = vel[vel.length - 1], dx = x - b.x, dy = y - b.y; for (const p of new Set([...vel, vel0])) { p.x += dx; p.y += dy; } }
+/* Pages side by side: letting go always ends on a page, never between two. A quick swipe turns exactly one page however short it is; a slow drag turns it
+   once it has gone about 110 px. Zoomed in so far that the page is wider than the screen, the page turns when you swipe on from its edge.
+   (sx, sy: how far the finger went; vx, vy: its speed when it left, px/ms) */
+function hzFling(vx, vy, sx, sy, dur) {
+  const w = stageSize().w, pw = PAGE_W * ed.s, st = (PAGE_W + GAP) * ed.s, n = lay.pages.length, base = Math.max(0, Math.min(n - 1, hzBase));
+  let dir = 0; // which way the swipe goes: 1 = next page, -1 = page before
+  if (Math.abs(vx) > 0.2 && Math.abs(vx) > Math.abs(vy) * 0.6) dir = vx < 0 ? 1 : -1;
+  else if (dur < 260 && Math.abs(sx) > 24 && Math.abs(sx) > Math.abs(sy)) dir = sx < 0 ? 1 : -1;
+  let to = base;
+  if (pw <= w - 23) {
+    const d = -sx / st, thr = Math.min(0.18, 110 / st); // pages dragged so far
+    to = base + (dir > 0 ? Math.floor(d) + 1 : dir < 0 ? Math.ceil(d) - 1 : d > 0 ? Math.floor(d + 1 - thr) : Math.ceil(d - 1 + thr));
+  } else {
+    const X = docOx() + lay.lefts[base] * ed.s, far = Math.min(0.15 * w, 110), next = w - 12 - (X + pw), back = X - 12; // how far past the page's right / left edge the view is
+    if (next > far || (dir > 0 && next > 0 && (next + sx > -40 || next > 30))) to = base + 1;
+    else if (back > far || (dir < 0 && back > 0 && (back - sx > -40 || back > 30))) to = base - 1;
+  }
+  to = Math.max(0, Math.min(n - 1, to));
+  hzGo(to, to === base ? vx : 0, to === base || !dir ? vy : 0);
+}
+// is the view resting between two pages?
+function hzAway() { const w = stageSize().w, pw = PAGE_W * ed.s, X = docOx() + (lay.lefts[viewIndex()] || 0) * ed.s; return pw > w - 23 ? X > 14 || X + pw < w - 14 : Math.abs(X - (w - pw) / 2) > 2; }
+// slides until page i is in place (centred, or lined up with its edge when it is wider than the screen), then makes it the live page. The heavy part (making a page live) waits until the slide is over, so the slide stays smooth.
+function hzGo(i, vx = 0, vy = 0) {
+  stopAnim();
+  const w = stageSize().w, pw = PAGE_W * ed.s, wide = pw > w - 23, shift = ((lay.lefts[ed.idx] || 0) - (lay.lefts[i] || 0)) * ed.s; // (ed.tx is measured from the live page)
+  const lo = shift + (wide ? w - pw - 12 : (w - pw) / 2), hi = shift + (wide ? 12 : (w - pw) / 2), from = ed.tx, to = Math.max(lo, Math.min(hi, from));
+  let coast = wide && from >= lo && from <= hi && Math.abs(vx) > 0.3; // (gliding on inside the same zoomed-in page)
+  const dist = Math.abs(to - from), ms = Math.max(130, Math.min(230, 110 + dist * 0.16));
+  let last = 0, p = 0, xDone = !coast && dist < 1; if (Math.abs(vy) < 0.3) vy = 0;
+  const land = () => { hzTo = -1; if (i !== ed.idx && !gesture.mode && !gesture.drawing && !editingText()) showPage(i); };
+  if (xDone && !vy) { ed.tx = to; land(); applyTransform(); return; }
+  hzTo = i;
+  const step = t => {
+    const dt = last ? Math.min(34, t - last) : 16; last = t; // (a slow frame delays the slide instead of skipping part of it)
+    if (coast) { ed.tx += vx * dt; vx *= Math.pow(0.996, dt); if (ed.tx <= lo || ed.tx >= hi || Math.abs(vx) < 0.03) { ed.tx = Math.max(lo, Math.min(hi, ed.tx)); coast = false; xDone = true; } }
+    else if (!xDone) { p = Math.min(1, p + dt / ms); ed.tx = from + (to - from) * (1 - Math.pow(1 - p, 3)); xDone = p >= 1; }
+    if (vy) { const y = ed.ty + vy * dt; ed.ty = y; clampView(); vy = Math.abs(ed.ty - y) > 0.01 ? 0 : vy * Math.pow(0.996, dt); if (Math.abs(vy) < 0.03) vy = 0; }
+    applyTransform();
+    if (!xDone || vy) anim = requestAnimationFrame(step); else { anim = 0; land(); }
+  };
   anim = requestAnimationFrame(step);
 }
-const vel = [];
-function velReset() { vel.length = 0; }
-function velAdd(x, y) { const t = performance.now(); vel.push({ t, x, y }); while (vel.length > 2 && t - vel[0].t > 110) vel.shift(); }
 function fling() {
   if (lay.pull > 0) { settleView(); return; }
   let vx = 0, vy = 0; const a = vel[0], b = vel[vel.length - 1];
   if (vel.length > 1 && b.t - a.t > 16 && performance.now() - b.t < 90) { vx = (b.x - a.x) / (b.t - a.t); vy = (b.y - a.y) / (b.t - a.t); }
+  const sx = vel0 && b ? b.x - vel0.x : 0, sy = vel0 && b ? b.y - vel0.y : 0, dur = vel0 ? performance.now() - vel0.t : 1e9;
   velReset();
-  if (lay.hz && !lay.zoomed && ed.s <= (ed.fitS || ed.s) * 1.05 && !gesture.drawing) { // pages side by side: a flick turns one page (no coasting past several)
-    let v = viewIndex(); if (v < 0) v = ed.idx;
-    if (Math.abs(vx) > 0.35 && v === ed.idx) v = Math.max(0, Math.min(lay.pages.length - 1, ed.idx + (vx < 0 ? 1 : -1)));
-    if (v !== ed.idx) showPage(v);
-    const c = (stageSize().w - PAGE_W * ed.s) / 2; if (Math.abs(ed.tx - c) > 2) animateOx(c, 240); else settleView(true);
-    return;
-  }
+  if (lay.hz && !gesture.drawing) { if (lay.zoomed) settleView(); else hzFling(vx, vy, sx, sy, dur); return; }
   if (Math.hypot(vx, vy) < 0.3 || lay.zoomed) { settleView(); return; }
   stopAnim(); let last = performance.now();
   const step = t => {
@@ -2024,8 +2061,8 @@ function settleView(noSnap) {
   const zoomed = lay.zoomed; lay.zoomed = false;
   if (lay.pull >= PULL_ADD && !zoomed) { lay.pull = 0; placePull(); const n = ed.nb.pageIds.length; addPage(n - 1).then(() => toast('Đã thêm trang ' + (n + 1))); return; }
   const v = viewIndex();
+  if (lay.hz && !noSnap && v >= 0 && !gesture.drawing && !gesture.pinch) { hzGo(v); return; } // (never rest between two pages)
   if (v >= 0 && v !== ed.idx && !gesture.drawing && !gesture.erase && !gesture.lasso && !gesture.sel && !editingText()) showPage(v);
-  if (lay.hz && !noSnap && !gesture.drawing && !gesture.pinch && ed.s <= (ed.fitS || ed.s) * 1.05) { const c = (stageSize().w - PAGE_W * ed.s) / 2; if (Math.abs(ed.tx - c) > 2) animateOx(c, 220); return; } // (zoomed out to a whole page: settle with the page in the middle)
   if (!noSnap && lay.pull > 0) { const ty = ed.ty; clampView(); const to = docOy(); ed.ty = ty; lay.pull = 0; animateOy(to, 200); }
 }
 let zoomBadgeT = null;
@@ -2387,7 +2424,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-22 d';
+const APP_BUILD = '2026-12-22 e';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -2408,6 +2445,7 @@ function dropTouchGestures() {
   if (wasPinch || (gesture.mode === 'pan' && gesture.pan && gesture.touches.has(gesture.pan.id))) { gesture.mode = null; gesture.pan = null; gesture.pinch = null; }
   gesture.tap = null; gesture.touches.clear();
   if (wasPinch) scheduleRez();
+  if (lay.hz && !gesture.mode && hzAway()) settleView(); // (the pen came near mid-swipe: don't leave the view between two pages)
 }
 function penHere(e) { if (e.pointerType !== 'pen') return; pen.last = performance.now(); dropTouchGestures(); ufPen(e); }
 function penUp(e) { if (e.pointerType === 'pen') { pen.last = performance.now(); ufPen(e); } else pen.held.delete(e.pointerId); }
@@ -2429,8 +2467,8 @@ const ufS = { tx:0, ty:0, timer:0, drag:null, last:0, ev:0, idle:false, cx:0, cy
 // up and a little to the left, so it never gets in the way of the writing
 const UF_ANG = 25 * Math.PI / 180;
 function ufDef() { const R = Math.max(80, Math.min(170, 45 * (ed.s || 1))); return { x:Math.round(-R * Math.sin(UF_ANG)), y:Math.round(-R * Math.cos(UF_ANG)), R }; }
-// the box stays put until the pen has moved farther than this from where the box was placed: the circle's radius plus about 3.5 handwriting letters (a letter ≈ 30 page units)
-const ufThr = () => ufDef().R + 105 * (ed.s || 1);
+// the box stays put until the pen has moved farther than this from where the box was placed: about 2 handwriting letters (a letter ≈ 30 page units, so it grows with the zoom)
+const ufThr = () => Math.max(55, 60 * (ed.s || 1));
 // where the box's centre goes for a pen at (tx, ty): ON the circle round the pen tip (radius R). First choice up-left; when that spot would fall off the screen
 // it slides along the SAME circle (up-right, then further round), so it is never pulled away from the circle. (A drag within one pen session is the only exception.)
 function ufCentre(tx, ty) {
@@ -2512,14 +2550,17 @@ function startPinch() {
   const [a, b] = [...gesture.touches.values()];
   gesture.pinch = { d0:Math.hypot(b.x - a.x, b.y - a.y) || 1, s0:ed.s, mx:(a.x + b.x)/2, my:(a.y + b.y)/2, tx0:ed.tx, ty0:ed.ty, t:performance.now(), moved:0 };
   if (!gesture.snap || performance.now() - gesture.snap.t > 600) gesture.snap = { tx:ed.tx, ty:ed.ty, s:ed.s, t:performance.now() };
-  gesture.mode = 'pinch'; velReset(); lay.zoomed = false;
+  if (gesture.mode === 'pan') velCarry(gesture.pinch.mx, gesture.pinch.my); else { velReset(); velAdd(gesture.pinch.mx, gesture.pinch.my); }
+  gesture.mode = 'pinch'; lay.zoomed = false;
 }
 function stageDown(e) {
   if (e.target.closest('.tb') && ed.tool === 'text') return;
   if (e.target.closest('.sel-bar, .undo-float')) return;
-  if (e.pointerType === 'mouse' && e.button !== 0) { if (e.button === 1) { e.preventDefault(); gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; stage.setPointerCapture(e.pointerId); } return; }
+  if (e.pointerType === 'mouse' && e.button !== 0) { if (e.button === 1) { e.preventDefault(); if (lay.hz) hzBase = viewIndex(); stopAnim(); gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; velReset(); velAdd(e.clientX, e.clientY); stage.setPointerCapture(e.pointerId); } return; }
   if (!gesture.drawing && !gesture.erase && !gesture.lasso && !gesture.sel && !gesture.touches.size) dropStageRect();
   const sr = sRect();
+  if (e.pointerType === 'touch' && (penBlocksTouch() || isPalm(e))) { pen.held.add(e.pointerId); return; } // stylus is near, or a resting hand: ignored completely (it must not stop a page that is still sliding)
+  if (!gesture.touches.size) hzBase = hzTo >= 0 ? hzTo : lay.hz ? viewIndex() : 0; // (swiping again before the last slide is over counts from the page it was going to)
   stopAnim();
   // writing on another page makes that page the live one (not while the pen is mid-stroke, and not for the second finger of a pinch)
   if (ed.tool !== 'hand' && !gesture.drawing && !gesture.erase && !gesture.lasso && !gesture.sel && !gesture.touches.size && (e.pointerType !== 'touch' || ed.fingerDraw || ed.tool === 'text' || ed.tool === 'lasso')) {
@@ -2528,7 +2569,6 @@ function stageDown(e) {
   if (e.pointerType === 'pen' && !prefs.penSeen) { prefs.penSeen = true; savePrefs(); $('#edView').classList.add('pen-mode'); }
   if (e.pointerType === 'pen' && !ed.penSeen) { ed.penSeen = true; if (ed.fingerDraw) { ed.fingerDraw = false; savePrefs(); toast('Đã nhận bút cảm ứng. Giờ bút để viết, ngón tay để lướt trang. Khi bút ở gần màn hình thì ngón tay bị bỏ qua.'); } }
   if (e.pointerType === 'touch') {
-    if (penBlocksTouch() || isPalm(e)) { pen.held.add(e.pointerId); return; } // stylus is near: only the pen counts (picked up on the next move once the pen is gone)
     gesture.touches.set(e.pointerId, { x:e.clientX - sr.left, y:e.clientY - sr.top });
     if (gesture.touches.size === 2) {
       if (gesture.drawing && gesture.drawing.type === 'touch') endStroke(true);
@@ -2541,12 +2581,12 @@ function stageDown(e) {
     if (gesture.drawing || gesture.erase || gesture.lasso || gesture.sel) return; // pen is writing: ignore palm
     if (ed.tool === 'lasso' && sel && selHit(e)) { try { stage.setPointerCapture(e.pointerId); } catch {} beginSelDrag(e, selHit(e)); gesture.mode = 'draw'; return; }
     // one finger scrolls the page when fingers don't draw (the pen-near check above keeps the palm out)
-    if (ed.tool === 'hand' || !ed.fingerDraw) { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; gesture.snap = { tx:ed.tx, ty:ed.ty, s:ed.s, t:performance.now() }; velReset(); if (ed.tool === 'lasso' && sel) gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY }; return; }
+    if (ed.tool === 'hand' || !ed.fingerDraw) { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; gesture.snap = { tx:ed.tx, ty:ed.ty, s:ed.s, t:performance.now() }; velReset(); velAdd(e.clientX, e.clientY); if (ed.tool === 'lasso' && sel) gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY }; return; }
     if (ed.tool === 'text') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY, still:true }; gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY }; return; }
     if (!ed.fingerDraw) return;
   }
-  if (ed.tool === 'hand') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; velReset(); stage.setPointerCapture(e.pointerId); return; }
-  if (ed.tool === 'text') { gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY }; gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; return; }
+  if (ed.tool === 'hand') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; velReset(); velAdd(e.clientX, e.clientY); stage.setPointerCapture(e.pointerId); return; }
+  if (ed.tool === 'text') { gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY }; gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; velReset(); velAdd(e.clientX, e.clientY); return; }
   if (gesture.drawing || gesture.erase || gesture.lasso || gesture.sel) return;
   if (document.activeElement && document.activeElement.isContentEditable) document.activeElement.blur();
   try { stage.setPointerCapture(e.pointerId); } catch {}
@@ -2568,7 +2608,7 @@ stage.addEventListener('pointermove', e => {
     const px = (g.mx - g.tx0) / g.s0, py = (g.my - g.ty0) / g.s0;
     ed.s = s; ed.tx = mx - px * s; ed.ty = my - py * s;
     g.moved = Math.max(g.moved, Math.abs(d - g.d0), Math.hypot(mx - g.mx, my - g.my));
-    velAdd(mx, my); clampView(true); applyTransform(); if (Math.abs(s - g.s0) > g.s0 * 0.03) showZoom(); if (Math.abs(s - g.s0) > g.s0 * 0.12) lay.zoomed = true; return;
+    velAdd(mx, my); clampView(true); applyTransform(); if (Math.abs(s - g.s0) > g.s0 * 0.03) showZoom(); lay.zoomed = Math.abs(s - g.s0) > g.s0 * 0.12; return; // (the two fingers report one after the other, so a fast two-finger swipe looks like a zoom for a moment: only the end result counts)
   }
   if (gesture.drawing && gesture.drawing.id === e.pointerId) { extendStroke(e); return; }
   if (gesture.lasso && gesture.lasso.id === e.pointerId) { extendLasso(e); return; }
@@ -2591,7 +2631,7 @@ function pointerEnd(e) {
     if (gesture.touches.size < 2) {
       const g = gesture.pinch; gesture.mode = null; gesture.pinch = null;
       scheduleRez(); // (two-finger-tap undo removed: a resting palm kept triggering it)
-      if (gesture.touches.size === 1 && fingerPans()) { const [id, t] = [...gesture.touches.entries()][0]; const r = sRect(); gesture.mode = 'pan'; gesture.pan = { id, x:t.x + r.left, y:t.y + r.top }; velReset(); }
+      if (gesture.touches.size === 1 && fingerPans()) { const [id, t] = [...gesture.touches.entries()][0]; const r = sRect(); gesture.mode = 'pan'; gesture.pan = { id, x:t.x + r.left, y:t.y + r.top }; velCarry(t.x + r.left, t.y + r.top); }
       else fling();
     }
     return;
@@ -2600,6 +2640,7 @@ function pointerEnd(e) {
     const still = gesture.pan.still || !!(gesture.tap && gesture.tap.id === e.pointerId);
     gesture.mode = null; gesture.pan = null;
     if (!still) fling();
+    else if (lay.hz) setTimeout(() => { if (ed.nb && !gesture.mode && !editingText() && hzAway()) settleView(); }, 0); // (a tap that stopped a slide halfway: finish it)
     if (gesture.tap && gesture.tap.id === e.pointerId && e.type === 'pointerup' && ed.tool === 'lasso') { gesture.tap = null; clearSel(); return; }
     if (gesture.tap && gesture.tap.id === e.pointerId && e.type === 'pointerup' && ed.tool === 'text') {
       const hadFocus = document.activeElement && document.activeElement.isContentEditable;
@@ -3336,7 +3377,7 @@ async function addPage(afterIdx, paper) {
   await syncLayout();
   const i = lay.ids.indexOf(pg.id); if (i < 0) return;
   showPage(i);
-  if (lay.hz) { animateOx((stageSize().w - PAGE_W * ed.s) / 2, 320); return; }
+  if (lay.hz) { hzGo(i); return; }
   const { h } = stageSize(), minOy = Math.min(12, h - lay.H * ed.s - 12);
   animateOy(Math.max(minOy, 12 - lay.tops[i] * ed.s), 320);
 }
