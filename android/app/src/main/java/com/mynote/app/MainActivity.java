@@ -11,9 +11,11 @@ import android.content.IntentSender;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.util.Base64;
 import android.view.View;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.ValueCallback;
@@ -55,6 +57,7 @@ public class MainActivity extends Activity {
     private WebView web;
     /* true only while MyNote's own page (https://soiwibu.github.io/...) is showing; the app's bridge refuses everything else */
     private volatile boolean trusted;
+    private long pageGoneAt; // when the page's process was last lost (see onRenderProcessGone)
 
     static boolean isOurs(Uri u) {
         return u != null && "https".equalsIgnoreCase(u.getScheme()) && HOST.equalsIgnoreCase(u.getHost());
@@ -80,12 +83,29 @@ public class MainActivity extends Activity {
     private boolean hiddenWhileSplit;
     private String myId() { Uri d = getIntent() == null ? null : getIntent().getData(); return d != null && WIN_SCHEME.equals(d.getScheme()) ? d.toString() : ""; }
 
+    private void closeExport() { if (saveOut != null) try { saveOut.close(); } catch (Exception ignored) { } saveOut = null; }
     /* each window keeps its own temporary export file, so two windows saving at once don't mix their PDFs */
     private File exportTmp() { return new File(getCacheDir(), "export-" + getTaskId() + ".tmp"); }
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        String token = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_WIN);
+        String[] got = token == null ? null : WINS.remove(token);
+        String win = got == null ? null : got[0];
+        if (got != null) partner = got[1];
+        extraWindow = token != null;
+        if (state != null) { partner = state.getString("mynote.partner", partner); hiddenWhileSplit = state.getBoolean("mynote.hiddenSplit", false); }
+        makeWeb();
+        if (state == null || web.restoreState(state) == null) web.loadUrl(homeUrl(win));
+        UpdateChecker.check(this);
+    }
+
+    /* an extra window always says so (#win=, empty when there is nothing to open), or its page would take itself for the main window */
+    private String homeUrl(String win) { return extraWindow ? HOME + "#win=" + (win != null && win.length() <= 8000 ? Uri.encode(win) : "") : HOME; }
+
+    /* the WebView that shows MyNote's page, set up and on screen but with nothing loaded yet */
+    private void makeWeb() {
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -152,19 +172,22 @@ public class MainActivity extends Activity {
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame()) v.loadDataWithBaseURL(null, OFFLINE, "text/html", "utf-8", null);
             }
+
+            /* The page's own process was closed by Android (memory ran out) or crashed. Without this, Android closes the whole
+               app; here the page just opens again. Twice within 10 seconds: let Android close it, so it can't go round forever. */
+            @Override
+            public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+                if (v != web) return true;
+                long now = SystemClock.elapsedRealtime(); boolean again = pageGoneAt != 0 && now - pageGoneAt < 10_000; pageGoneAt = now;
+                if (again) return false;
+                trusted = false; fileCb = null; pendingId = pendingEmail = saveId = null;
+                closeExport(); exportTmp().delete();
+                makeWeb(); v.destroy(); web.loadUrl(homeUrl(null));
+                return true;
+            }
         });
         web.addJavascriptInterface(new Bridge(), "MyNoteAndroid");
         setContentView(web);
-        String token = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_WIN);
-        String[] got = token == null ? null : WINS.remove(token);
-        String win = got == null ? null : got[0];
-        if (got != null) partner = got[1];
-        extraWindow = token != null;
-        if (state != null) { partner = state.getString("mynote.partner", partner); hiddenWhileSplit = state.getBoolean("mynote.hiddenSplit", false); }
-        if (state != null) web.restoreState(state);
-        else if (win != null && win.length() <= 8000) web.loadUrl(HOME + "#win=" + Uri.encode(win));
-        else web.loadUrl(HOME);
-        UpdateChecker.check(this);
     }
 
     /* Google sign-in for Drive. Google blocks its sign-in page inside a WebView, so the page asks
@@ -203,7 +226,7 @@ public class MainActivity extends Activity {
         public void checkUpdate() {
             if (!trusted) return;
             runOnUiThread(() -> UpdateChecker.checkNow(MainActivity.this, (st, latest) ->
-                web.evaluateJavascript("window.mynoteAppUpdate&&window.mynoteAppUpdate('" + st + "'," + latest + ")", null)));
+                js("window.mynoteAppUpdate&&window.mynoteAppUpdate('" + st + "'," + latest + ")")));
         }
 
         /* "Mở ở cửa sổ mới": starts another MyNote window next to this one (split screen when there is room).
@@ -234,7 +257,7 @@ public class MainActivity extends Activity {
         public boolean saveBegin(String name) {
             if (!trusted) return false;
             try {
-                if (saveOut != null) try { saveOut.close(); } catch (Exception ignored) { }
+                closeExport();
                 saveOut = new FileOutputStream(exportTmp());
                 saveName = name; return true;
             } catch (Exception e) { saveOut = null; return false; }
@@ -249,8 +272,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void saveEnd(String id, String mime) {
             if (!trusted) return;
-            try { saveOut.close(); } catch (Exception ignored) { }
-            saveOut = null;
+            closeExport();
             runOnUiThread(() -> {
                 if (saveId != null) saved(saveId, false, "canceled");
                 saveId = id;
@@ -268,8 +290,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void shareEnd(String mime, String text) {
             if (!trusted) return;
-            try { saveOut.close(); } catch (Exception ignored) { }
-            saveOut = null;
+            closeExport();
             runOnUiThread(() -> share(mime, text));
         }
     }
@@ -307,7 +328,7 @@ public class MainActivity extends Activity {
     private void toast(String m) { Toast.makeText(this, m, Toast.LENGTH_LONG).show(); }
 
     private void saved(String id, boolean ok, String msg) {
-        web.evaluateJavascript("window.__mynoteSaved && window.__mynoteSaved(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(msg) + ")", null);
+        js("window.__mynoteSaved && window.__mynoteSaved(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(msg) + ")");
     }
 
     private void finishSave(int res, Intent data) {
@@ -330,7 +351,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean onOurPage() {
-        String u = web.getUrl();
+        String u = web == null ? null : web.getUrl();
         return u != null && isOurs(Uri.parse(u));
     }
 
@@ -392,14 +413,15 @@ public class MainActivity extends Activity {
 
     private void ok(String id, String token, String email) {
         if (token == null) { fail(id, "auth_failed", "no token"); return; }
-        js("window.__mynoteAuth(" + JSONObject.quote(id) + ",true," + JSONObject.quote(token) + "," + JSONObject.quote(email) + ")");
+        js("window.__mynoteAuth && window.__mynoteAuth(" + JSONObject.quote(id) + ",true," + JSONObject.quote(token) + "," + JSONObject.quote(email) + ")");
     }
 
     private void fail(String id, String code, String msg) {
-        js("window.__mynoteAuth(" + JSONObject.quote(id) + ",false," + JSONObject.quote(code) + "," + JSONObject.quote(msg == null ? "" : msg) + ")");
+        js("window.__mynoteAuth && window.__mynoteAuth(" + JSONObject.quote(id) + ",false," + JSONObject.quote(code) + "," + JSONObject.quote(msg == null ? "" : msg) + ")");
     }
 
-    private void js(String code) { web.evaluateJavascript("window.__mynoteAuth && " + code, null); }
+    /* runs code in the page. An answer (sign-in, save, update check) can arrive after its window was closed: then there is no page */
+    private void js(String code) { if (web != null) web.evaluateJavascript(code, null); }
 
     @Override
     protected void onSaveInstanceState(Bundle out) {
