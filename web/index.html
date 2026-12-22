@@ -426,12 +426,11 @@ select.input{appearance:auto;padding-right:10px}
 .codes{position:absolute;inset:0;pointer-events:none;z-index:1}
 .tb.code{padding:0;min-width:0;max-width:none;overflow:hidden;border-radius:.5em;background:#0F1B2E;color:#D8E1F0;box-shadow:0 .1em .5em rgba(10,20,40,.28);font-family:"JetBrains Mono",ui-monospace,"Droid Sans Mono",Menlo,Consolas,monospace;line-height:1.5;font-variant-ligatures:none;font-feature-settings:"calt" 0;white-space:pre;word-break:normal;cursor:inherit}
 .text-mode .tb.code,.text-mode .tb.code:focus-within{background:#0F1B2E;box-shadow:0 .1em .5em rgba(10,20,40,.28)}
-.text-mode .tb.code.sel{box-shadow:0 0 0 calc(2px/var(--ps,1)) #5B8CFF}
 .tb.code canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;image-rendering:auto}
 .cb-hl{opacity:.42}
-.cb-head{position:absolute;left:0;right:0;top:0;height:1.75em;background:#17263D;border-bottom:.05em solid #26395A;display:flex;align-items:center;gap:.3em;padding:0 .8em 0 .65em;box-sizing:border-box;touch-action:none}
-.tb.code.sel .cb-head{cursor:move}
-.cb-head i{width:.5em;height:.5em;border-radius:50%;background:#FF6B62;flex:none}.cb-head i:nth-child(2){background:#FFC24B}.cb-head i:nth-child(3){background:#3FD07F}
+.cb-head{position:absolute;left:0;right:0;top:0;height:1.75em;background:#17263D;border-bottom:.05em solid #26395A;display:flex;align-items:center;gap:.3em;padding:0 .8em 0 .65em;box-sizing:border-box;touch-action:none;pointer-events:auto;cursor:grab} /* the strip on top only moves the box; everything under it is for typing */
+.cb-head i{position:absolute;left:50%;top:50%;width:3em;height:.95em;margin:-.5em 0 0 -1.5em;border-radius:.5em;background:radial-gradient(circle,#A9BDDE .085em,transparent .115em) center/.42em .36em,#2C4164;background-size:.42em .36em;background-origin:content-box;background-clip:content-box,border-box;padding:.115em .66em;box-sizing:border-box}
+.tb.code.mv{box-shadow:0 .3em 1.2em rgba(10,20,40,.5)}.tb.code.mv .cb-head{cursor:grabbing}.tb.code.mv .cb-head i{background-color:#4A6BA3}
 .cb-head b{margin-left:auto;font-size:.74em;font-weight:700;color:#7388A8}
 .cb-view{position:absolute;left:0;right:0}.cb-view div{height:1.5em;position:relative}.cb-view u{position:absolute;left:0;top:0;text-align:right;text-decoration:none;color:#4F6385}
 .cb-cur{position:absolute;left:0;right:0;height:1.5em;background:rgba(140,175,255,.08)}
@@ -443,10 +442,11 @@ select.input{appearance:auto;padding-right:10px}
 .cb-main,.cb-langs{display:flex;gap:2px;align-items:center}.cb-langs{margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}.cb-langs[hidden]{display:none}
 .code-bar button{height:36px;min-width:36px;padding:0 8px;border-radius:10px;font-size:13.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:5px}
 .code-bar button:hover{background:var(--surface-2)}.code-bar button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
-.code-bar .grip{cursor:move;touch-action:none}.code-bar .danger{color:#D23C3C}
+.code-bar .danger{color:#D23C3C}
 .code-h{position:absolute;z-index:5;width:36px;height:36px;margin:-18px 0 0 -18px;touch-action:none;display:flex;align-items:center;justify-content:center}.code-h[hidden]{display:none}
 .code-h::after{content:"";background:#fff;border:2px solid #5B8CFF;box-sizing:border-box;box-shadow:0 1px 4px rgba(0,0,0,.3);border-radius:99px;width:16px;height:16px}
 .code-h.h-x{cursor:ew-resize}.code-h.h-x::after{width:10px;height:28px}.code-h.h-y{cursor:ns-resize}.code-h.h-y::after{width:28px;height:10px}.code-h.h-xy{cursor:nwse-resize}.code-h.h-xy::after{width:20px;height:20px;background:#5B8CFF;border-color:#fff}
+.code-h.in{margin:0}.code-h.in::after{display:none}.code-h.h-xy.in::after{display:block;width:12px;height:12px;background:none;border:solid #8FA9D6;border-width:0 3px 3px 0;border-radius:0 0 5px 0;box-shadow:none} /* on a code box: no frame, only a small mark inside the corner; its right and bottom edges can still be pulled */
 .tray{display:flex;align-items:center;justify-content:center;gap:6px;padding-block:8px calc(8px + env(safe-area-inset-bottom,0px));padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px));background:var(--surface);border-top:1px solid var(--line);z-index:5;flex-wrap:wrap}
 .tools{display:flex;gap:2px;background:var(--surface-2);border-radius:14px;padding:3px;border:1px solid var(--line)}
 .tool{width:44px;height:44px;border-radius:11px;display:flex;align-items:center;justify-content:center;color:var(--muted);position:relative}
@@ -2504,7 +2504,6 @@ function drawCodes(c, pg) {
     const L = codeLayout(t), s = t.s, W = L.w * s, H = L.h * s, m = c.getTransform(), k = Math.min(m.a, 3000 / Math.max(W, H)), base = codeMetrics().base, r = [t.x, t.y, t.x + W, t.y + H];
     c.save(); c.beginPath(); if (c.roundRect) c.roundRect(t.x, t.y, W, H, .5 * s); else c.rect(t.x, t.y, W, H); c.clip();
     c.fillStyle = CODE_COL.bg; c.fillRect(t.x, t.y, W, H); c.fillStyle = CODE_COL.head; c.fillRect(t.x, t.y, W, CB.head * s); c.fillStyle = CODE_COL.line; c.fillRect(t.x, t.y + CB.head * s - .05 * s, W, .05 * s);
-    ['#FF6B62', '#FFC24B', '#3FD07F'].forEach((col, i) => { c.fillStyle = col; c.beginPath(); c.arc(t.x + (CB.padL + .25 + i * .8) * s, t.y + CB.head / 2 * s, .25 * s, 0, Math.PI * 2); c.fill(); });
     c.textBaseline = 'middle'; c.textAlign = 'right'; c.font = `700 ${.74 * s}px ${CODE_FONT}`; c.fillStyle = CODE_COL.com; c.fillText(codeName(t), t.x + W - CB.padR * s, t.y + (CB.head / 2 + .02) * s);
     const over = (pg.strokes || []).filter(q => !q.bb || !(q.bb[2] < r[0] || q.bb[0] > r[2] || q.bb[3] < r[1] || q.bb[1] > r[3])), hl = over.filter(q => q.t === 'hl');
     if (hl.length) { const o = document.createElement('canvas'); o.width = Math.ceil(W * k); o.height = Math.ceil(H * k); const ox = o.getContext('2d'); ox.setTransform(k, 0, 0, k, -t.x * k, -t.y * k); codeStrokes(ox, hl); c.globalAlpha = HL_ON_CODE; c.drawImage(o, t.x, t.y, o.width / k, o.height / k); c.globalAlpha = 1; o.width = o.height = 0; }
@@ -2542,7 +2541,7 @@ let codeNow = null, textNow = null; // the code box / the ordinary text box bein
 const zoomBy = (s, w, h, dx, dy, lo, hi) => Math.round(Math.max(lo, Math.min(hi, s * ((w + dx) * w + (h + dy) * h) / (w * w + h * h))) * 10) / 10;
 function codeEl(t) {
   const box = el('div', { class:'tb code', translate:'no', 'data-id':t.id }), hl = el('canvas', { class:'cb-hl' }), pen = el('canvas', { class:'cb-pen' }), view = el('div', { class:'cb-view', 'aria-hidden':'true' }), cur = el('div', { class:'cb-cur' });
-  const head = el('div', { class:'cb-head' }), name = el('b'); head.append(el('i'), el('i'), el('i'), name); box.append(cur, head, hl, view, pen); // (ink goes over the title strip too, as in the PDF)
+  const head = el('div', { class:'cb-head' }), name = el('b'); head.append(el('i'), name); box.append(cur, head, hl, view, pen); // (ink goes over the title strip too, as in the PDF)
   const api = { t, box, hl, pen, view, head, cur, L:null, onsize:null,
     place() { box.style.left = t.x + 'px'; box.style.top = t.y + 'px'; box.style.fontSize = t.s + 'px'; },
     refresh() {
@@ -2649,11 +2648,10 @@ function makeCodeBox(t) {
   });
   ta.addEventListener('scroll', () => { ta.scrollTop = ta.scrollLeft = 0; });
   box.addEventListener('mousedown', e => { if (e.target !== ta) e.preventDefault(); });
-  box.addEventListener('click', e => { if (codeNow === api && e.target !== ta && !api.moved && navigator.maxTouchPoints) { const c = ta.selectionStart; ta.blur(); if (box.isConnected) { ta.focus({ preventScroll:true }); ta.setSelectionRange(c, c); api.line(); } } api.moved = false; }); // (brings the keyboard back after it was put away) // (tapping the edge of the box keeps the keyboard open)
-  api.head.addEventListener('pointerdown', e => { if (codeNow === api) api.drag(e, 'move'); });
+  box.addEventListener('click', e => { if (codeNow === api && e.target !== ta && !e.target.closest('.cb-head') && !api.moved && navigator.maxTouchPoints) { const c = ta.selectionStart; ta.blur(); if (box.isConnected) { ta.focus({ preventScroll:true }); ta.setSelectionRange(c, c); api.line(); } } api.moved = false; }); // (brings the keyboard back after it was put away) // (tapping the edge of the box keeps the keyboard open)
   // moving and resizing by hand
-  api.drag = (e, how) => {
-    e.preventDefault(); e.stopPropagation(); const n = e.currentTarget, p0 = toPage(e), s0 = { x:t.x, y:t.y, cols:t.cols, rows:t.rows, fix:t.fix || 0, s:t.s }, L0 = codeLayout(t), w0 = Math.max(6, t.cols || 40), h0 = L0.vis; try { n.setPointerCapture(e.pointerId); } catch {}
+  api.drag = (e, how, n = e.currentTarget) => { // (returns a function that calls the move off)
+    e.preventDefault(); const p0 = toPage(e), s0 = { x:t.x, y:t.y, cols:t.cols, rows:t.rows, fix:t.fix || 0, s:t.s }, L0 = codeLayout(t), w0 = Math.max(6, t.cols || 40), h0 = L0.vis; try { n.setPointerCapture(e.pointerId); } catch {}
     const mv = ev => {
       if (ev.pointerId !== e.pointerId) return; const p = toPage(ev), dx = p.x - p0.x, dy = p.y - p0.y; if (Math.hypot(dx, dy) * ed.s > 6) api.moved = true;
       if (how === 'move') { t.x = Math.max(0, Math.min(PAGE_W - 40, s0.x + dx)); t.y = Math.max(0, Math.min(curH() - 30, s0.y + dy)); api.place(); api.ink(ed.page, null); }
@@ -2665,11 +2663,13 @@ function makeCodeBox(t) {
       placeCodeBar();
     };
     const up = ev => {
-      if (ev.pointerId !== e.pointerId) return; for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) n.removeEventListener(k, up); n.removeEventListener('pointermove', mv);
+      if (ev && ev.pointerId !== e.pointerId) return; for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) n.removeEventListener(k, up); n.removeEventListener('pointermove', mv); box.classList.remove('mv');
+      if (!ev) { Object.assign(t, s0); api.refresh(); api.ink(ed.page, null); placeCodeBar(); return; }
       const s1 = { x:t.x, y:t.y, cols:t.cols, rows:t.rows, fix:t.fix || 0, s:t.s }; if (!Object.keys(s0).some(k => s0[k] !== s1[k])) return;
       if (before) Object.assign(before, s1); if (pendingNewText !== t) pushOp({ type:'text-edit', id:t.id, before:s0, after:s1 }); markDirty();
     };
     n.addEventListener('pointermove', mv); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) n.addEventListener(k, up);
+    if (how === 'move') box.classList.add('mv'); return up;
   };
   api.resize = s => { t.s = s; t.cols = Math.min(t.cols, codeFit(t)); api.sync(); api.touch(); };
   api.del = () => { const was = before || { ...t }; before = null; codeNow = null; removeText(t, was.txt ? was : null); placeCodeBar(); };
@@ -2684,15 +2684,14 @@ function addCodeAt(x, y) {
 const codeBar = (() => {
   const ic = p => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
   const btn = (label, ico, fn, txt) => { const b = el('button', { type:'button', 'aria-label':label, title:label }); b.innerHTML = ico; if (txt) b.append(el('span', { text:txt })); if (fn) b.onclick = () => { if (codeNow) fn(codeNow); }; return b; };
-  const grip = btn('Kéo để di chuyển', ic('<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>')); grip.classList.add('grip');
   const lang = btn('Ngôn ngữ code', '<b translate="no"></b>' + ic('<path d="M7 10l5 5 5-5"/>'), () => bar.langs(row.hidden));
   const row = el('div', { class:'cb-langs', hidden:'' }); const opts = [['auto', 'Tự nhận'], ...Object.keys(LANGS).map(k => [k, k === 'code' ? 'Khác' : LANGS[k].name])];
   for (const [k, n] of opts) { const b = el('button', { type:'button', 'data-l':k, text:n }); b.onclick = () => { if (codeNow) codeNow.lang(k); bar.langs(false); }; row.append(b); }
-  const main = el('div', { class:'cb-main' }, [ grip, lang, btn('Lùi ra', ic('<path d="M4 5v14M20 12H9M13 8l-4 4 4 4"/>'), a => a.indent(true)), btn('Thụt vào (Tab)', ic('<path d="M20 5v14M4 12h11M11 8l4 4-4 4"/>'), a => a.indent(false)), btn('Sắp xếp code cho ngay ngắn', ic('<path d="M4 6h16M8 12h12M8 18h8"/>'), a => a.format(), 'Format'), btn('Xoá ô code', ic('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/>'), a => a.del()) ]);
+  const main = el('div', { class:'cb-main' }, [ lang, btn('Lùi ra', ic('<path d="M4 5v14M20 12H9M13 8l-4 4 4 4"/>'), a => a.indent(true)), btn('Thụt vào (Tab)', ic('<path d="M20 5v14M4 12h11M11 8l4 4-4 4"/>'), a => a.indent(false)), btn('Sắp xếp code cho ngay ngắn', ic('<path d="M4 6h16M8 12h12M8 18h8"/>'), a => a.format(), 'Format'), btn('Xoá ô code', ic('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/>'), a => a.del()) ]);
   const bar = el('div', { class:'code-bar', hidden:'', role:'toolbar', 'aria-label':'Ô code' }, [ main, row ]); bar.lastChild.previousSibling.lastChild.classList.add('danger');
   bar.langs = on => { row.hidden = !on; placeCodeBar(); }; bar.name = lang.firstChild; bar.row = row;
-  bar.addEventListener('mousedown', e => e.preventDefault()); grip.addEventListener('pointerdown', e => { if (codeNow) codeNow.drag(e, 'move'); });
-  bar.hs = ['x', 'y', 'xy'].map(h => { const n = el('div', { class:'code-h h-' + h, hidden:'', 'aria-label':h === 'xy' ? 'Kéo để phóng to, thu nhỏ cả chữ' : 'Kéo để co giãn khung' }); n.addEventListener('mousedown', e => e.preventDefault()); n.addEventListener('pointerdown', e => { if (codeNow) codeNow.drag(e, h); else if (textNow) textNow.drag(e); }); stage.append(n); return n; });
+  bar.addEventListener('mousedown', e => e.preventDefault());
+  bar.hs = ['x', 'y', 'xy'].map(h => { const n = el('div', { class:'code-h h-' + h, hidden:'', 'aria-label':h === 'xy' ? 'Kéo để phóng to, thu nhỏ cả chữ' : 'Kéo để co giãn khung' }); n.addEventListener('mousedown', e => e.preventDefault()); n.addEventListener('pointerdown', e => { if (codeNow) { e.stopPropagation(); codeNow.drag(e, h); } else if (textNow) textNow.drag(e); }); stage.append(n); return n; });
   $('#sizes').addEventListener('mousedown', e => { if (codeNow) e.preventDefault(); }); // (changing the letter size keeps the keyboard open)
   stage.append(bar); return bar;
 })();
@@ -2700,21 +2699,22 @@ function placeCodeBar() {
   const a = codeNow, corner = codeBar.hs[2];
   if (!a) { // an ordinary text box only has the corner handle
     if (!codeBar.hidden) { codeBar.hidden = true; for (const n of codeBar.hs) n.hidden = true; }
-    if (!textNow || !textNow.box.isConnected) { if (!corner.hidden) corner.hidden = true; return; }
-    const { t, box } = textNow; corner.hidden = false; corner.style.left = ed.tx + (t.x + box.offsetWidth) * ed.s + 'px'; corner.style.top = ed.ty + (t.y + box.offsetHeight) * ed.s + 'px'; return;
+    if (!textNow || !textNow.box.isConnected) { if (!corner.hidden) corner.hidden = true; return; } corner.classList.remove('in');
+    const { t, box } = textNow; corner.hidden = false; corner.style.width = corner.style.height = ''; corner.style.left = ed.tx + (t.x + box.offsetWidth) * ed.s + 'px'; corner.style.top = ed.ty + (t.y + box.offsetHeight) * ed.s + 'px'; return;
   }
   const t = a.t, L = codeLayout(t), x = ed.tx + t.x * ed.s, y = ed.ty + t.y * ed.s, w = L.w * t.s * ed.s, h = L.h * t.s * ed.s, { w:sw, h:sh } = stageSize();
-  a.box.style.setProperty('--ps', ed.s); codeBar.hidden = false; const nm = codeName(t); if (codeBar.name.textContent !== nm) codeBar.name.textContent = nm;
+  codeBar.hidden = false; const nm = codeName(t); if (codeBar.name.textContent !== nm) codeBar.name.textContent = nm;
   const on = t.auto ? 'auto' : langOf(t); for (const b of codeBar.row.children) b.setAttribute('aria-pressed', String(b.dataset.l === on));
-  const bw = codeBar.offsetWidth, bh = codeBar.offsetHeight; let top = y - bh - 8; if (top < 6) top = y + h + 16 + bh < sh ? y + h + 16 : 6;
+  const bw = codeBar.offsetWidth, bh = codeBar.offsetHeight; let top = y - bh - 8; codeBar.low = 0; if (top < 6) { top = y + h + 16 + bh < sh ? y + h + 16 : 6; if (top === 6 && y + CB.head * t.s * ed.s > 6) { top = sh - bh - 8; codeBar.low = bh + 8; } } // (it never lies on the strip that moves the box)
   codeBar.style.left = Math.max(6, Math.min(sw - bw - 6, x)) + 'px'; codeBar.style.top = top + 'px';
-  const P = [[x + w, y + h / 2], [x + w / 2, y + h], [x + w, y + h]]; codeBar.hs.forEach((n, i) => { n.hidden = false; n.style.left = P[i][0] + 'px'; n.style.top = P[i][1] + 'px'; });
+  const hd = CB.head * t.s * ed.s, P = [[x + w - 7, y + hd, 22, Math.max(0, h - hd - 22)], [x, y + h - 7, Math.max(0, w - 22), 22], [x + w - 24, y + h - 24, 36, 36]];
+  codeBar.hs.forEach((n, i) => { n.hidden = false; n.classList.add('in'); ['left', 'top', 'width', 'height'].forEach((k, j) => { n.style[k] = P[i][j] + 'px'; }); });
 }
 // keeps the line being typed in sight when the keyboard takes half of the screen
 function keepCaret() {
   const a = codeNow; if (!a || !ed.page || gesture.mode) return; stage.scrollTop = stage.scrollLeft = 0;
   const t = a.t, L = codeLayout(t), c = a.caret(a.ta.selectionEnd), y0 = ed.ty + (t.y + codeY(c.r) * t.s) * ed.s, y1 = y0 + CB.lh * t.s * ed.s, x = ed.tx + (t.x + (L.x + c.c * L.cw) * t.s) * ed.s, { w, h } = stageSize(); let dx = 0, dy = 0;
-  if (y1 > h - 14) dy = h - 14 - y1; else if (y0 < 58) dy = Math.min(58 - y0, Math.max(0, 58 - ed.ty - t.y * ed.s)); if (PAGE_W * ed.s > w) dx = x > w - 24 ? w - 24 - x : x < 24 ? 24 - x : 0;
+  const lo = h - 14 - (codeBar.low || 0); if (y1 > lo) dy = lo - y1; else if (y0 < 58) dy = Math.min(58 - y0, Math.max(0, 58 - ed.ty - t.y * ed.s)); if (PAGE_W * ed.s > w) dx = x > w - 24 ? w - 24 - x : x < 24 ? 24 - x : 0;
   if (Math.abs(dx) + Math.abs(dy) < 1) return; stopAnim(); ed.tx += dx; ed.ty += dy; clampView(); applyTransform();
 }
 stage.addEventListener('scroll', e => { if (codeNow && e.target.scrollTop + e.target.scrollLeft) e.target.scrollTop = e.target.scrollLeft = 0; }, true);
@@ -2743,6 +2743,18 @@ function openBoxAt(cx, cy) {
   }
   return false;
 }
+/* The strip on top of a code box moves it, whatever tool is chosen and without opening it. Only a stylus that is writing draws over the strip instead. A second finger calls the move off and zooms. */
+function headDrag(e) {
+  const hd = e.target.closest && e.target.closest('.cb-head'); if (!hd || gesture.touches.size || gesture.drawing || gesture.erase || gesture.lasso || gesture.sel || (e.pointerType === 'mouse' && e.button !== 0)) return false;
+  if (!typingTool(ed.tool) && (ed.tool === 'hand' ? false : e.pointerType === 'pen' || (ed.tool === 'lasso' && sel && selHit(e)))) return false;
+  if (e.pointerType === 'touch' && performance.now() - pen.last < 800) return false;
+  const id = hd.parentNode.dataset.id, j = pageAtClient(e.clientX, e.clientY); if (j < 0) return false; if (j !== ed.idx) showPage(j);
+  let n = textNode(id); if (!n || !n._code) return false; if (!n.classList.contains('sel') && editingText()) { blurText(); if (backTool) { const b = backTool; backTool = null; setTool(b); } n = textNode(id); if (!n) return false; }
+  if (sel) clearSel(); stopAnim(); const off = n._code.drag(e, 'move', n._code.head); gesture.mode = null; gesture.tap = null; gesture.head = { id:e.pointerId, off };
+  if (e.pointerType === 'touch') { const r = sRect(); gesture.touches.set(e.pointerId, { x:e.clientX - r.left, y:e.clientY - r.top }); }
+  return true;
+}
+const headOff = () => { const h = gesture.head; if (h) { gesture.head = null; h.off(); } };
 const blurText = () => { const a = document.activeElement; if (a && (a.isContentEditable || a.classList.contains('cb-ta'))) a.blur(); };
 
 /* ---------------- Text boxes ---------------- */
@@ -3008,7 +3020,7 @@ function isPalm(e) { return !IOS && Math.max(e.width || 0, e.height || 0) >= 40;
 function dropTouchGestures() {
   if (!gesture.touches.size) return;
   for (const id of gesture.touches.keys()) pen.held.add(id);
-  revertPalmMove();
+  revertPalmMove(); headOff();
   if (gesture.drawing && gesture.drawing.type === 'touch') endStroke(true);
   if (gesture.erase && gesture.erase.type === 'touch') cancelErase();
   if (gesture.lasso && gesture.lasso.type === 'touch') endLasso(true);
@@ -3034,13 +3046,18 @@ const ufUndo = el('button', { type:'button', 'aria-label':'Hoàn tác', onclick:
 const ufRedo = el('button', { type:'button', 'aria-label':'Làm lại', onclick:() => { redo(); ufKeep(2500); } });
 ufUndo.innerHTML = $('#undoBtn').innerHTML; ufRedo.innerHTML = $('#redoBtn').innerHTML;
 uf.append(ufGrip, ufUndo, ufRedo); stage.append(uf);
-const ufS = { tx:0, ty:0, timer:0, drag:null, last:0, ev:0, idle:false, cx:0, cy:0 };
+const ufS = { tx:0, ty:0, timer:0, drag:null, last:0, ev:0, idle:false, cx:0, cy:0, up:0, g0:0 }; // (up, g0: when the pen last wrote, and how far from the box)
 // the dot's CENTRE sits on a circle around the pen tip, 1.5 handwriting letters out (a letter ≈ 30 page units, so it grows with the zoom; never closer than 80 px),
 // up and a little to the left, so it never gets in the way of the writing
 const UF_ANG = 25 * Math.PI / 180;
 function ufDef() { const R = Math.max(80, Math.min(170, 45 * (ed.s || 1))); return { x:Math.round(-R * Math.sin(UF_ANG)), y:Math.round(-R * Math.cos(UF_ANG)), R }; }
 // the box stays put until the pen has moved farther than this from where the box was placed: about 2 handwriting letters (a letter ≈ 30 page units, so it grows with the zoom)
 const ufThr = () => Math.max(55, 60 * (ed.s || 1));
+/* It only jumps when the pen goes AWAY from it (a pen coming nearer wants to press it, so then it waits), and not while words are being written: it catches up at a short pause,
+   or between two strokes when it has fallen far behind. The one exception is handwriting that runs into it. (Compared with other rules on simulated pen paths: fewest jumps, always reachable.) */
+const ufGap = (x, y) => Math.hypot(x - ufS.cx, y - ufS.cy), ufOut = (x, y) => Math.hypot(x - ufS.tx, y - ufS.ty);
+const ufAway = (x, y) => ufOut(x, y) > ufThr() && ufGap(x, y) > ufGap(ufS.tx, ufS.ty) + 10;
+const ufFar = (x, y, ink) => ink ? ufGap(x, y) < 44 : ufAway(x, y) && ufGap(x, y) > ufS.g0 - 12 && (performance.now() - ufS.up > 180 || ufOut(x, y) > 2.5 * ufThr());
 // where the box's centre goes for a pen at (tx, ty): ON the circle round the pen tip (radius R). First choice up-left; when that spot would fall off the screen
 // it slides along the SAME circle (up-right, then further round), so it is never pulled away from the circle. (A drag within one pen session is the only exception.)
 function ufCentre(tx, ty) {
@@ -3067,13 +3084,13 @@ function ufShow(tx, ty) {
   uf.hidden = false; uf.classList.remove('dot');
   ufS.idle = false;
   // the box is STILL: when it comes back after a short pause and the pen is still near the old spot, it reappears exactly where it was
-  if (ufS.has && Math.hypot(tx - ufS.tx, ty - ufS.ty) <= ufThr()) { /* keep the old spot and the old anchor */ }
+  if (ufS.has && !ufAway(tx, ty)) { /* keep the old spot and the old anchor */ }
   else { ufS.tx = tx; ufS.ty = ty; ufS.sess = null; const c = ufCentre(tx, ty); ufS.cx = c.cx; ufS.cy = c.cy; ufS.has = true; }
-  uf.classList.add('dot'); ufCenter();
+  ufS.g0 = ufGap(tx, ty); uf.classList.add('dot'); ufCenter();
 }
 const edViewEl = $('#edView');
 /* The box is STILL: it appears above the pen tip when the pen first touches / hovers, stays exactly there while the pen is on the screen (hovering or writing),
-   and goes away only when the pen leaves the screen. It moves only when the pen is set down far from it (another spot on the page). */
+   and goes away only when the pen leaves the screen. It moves only when the pen goes away from it, never because the pen comes near. */
 function ufPen(e) {
   if (e.pointerType !== 'pen' || edViewEl.hidden || ufS.drag || e.type === 'pointerrawupdate') return; // (rawupdate fires hundreds of times a second: pointermove is enough)
   const t = e.target, sr = (uf.hidden || e.type === 'pointerdown') ? stage.getBoundingClientRect() : sRect(); // (a fresh box when placing, so the spot is measured from where the page really is)
@@ -3084,9 +3101,10 @@ function ufPen(e) {
   const down = e.type === 'pointerdown';
   if (gap > 120 || down) ufS.idle = false; // the pen left the screen and came back
   if (ufS.idle) return;
-  if (uf.hidden) ufShow(tx, ty);
-  else if (Math.hypot(tx - ufS.tx, ty - ufS.ty) > ufThr()) { ufS.tx = tx; ufS.ty = ty; ufS.sess = null; const c = ufCentre(tx, ty); ufS.cx = c.cx; ufS.cy = c.cy; ufCenter(); } // the pen went far from the box: it jumps to its default spot on the circle round the pen tip, then stays still again
-  if (!uf.hidden) ufClose(); // the pen is not over the box: back to the dot
+  const ink = !!(e.buttons & 1); if (uf.hidden) ufShow(tx, ty);
+  else if (ufFar(tx, ty, ink)) { ufS.tx = tx; ufS.ty = ty; ufS.sess = null; const c = ufCentre(tx, ty); ufS.cx = c.cx; ufS.cy = c.cy; ufS.g0 = ufGap(tx, ty); ufCenter(); } // the pen went far from the box: it jumps to its default spot on the circle round the pen tip, then stays still again
+  if (ink) { ufS.up = nowT; ufS.g0 = ufGap(tx, ty); }
+  if (!uf.hidden) { if (!ink && ufGap(tx, ty) < (uf.classList.contains('dot') ? 44 : 78)) ufOpen(); else ufClose(); } // it opens just before a hovering pen reaches it, and is a dot again once the pen has left
   if (down || e.type === 'pointerup' || nowT - ufS.last > 80) { ufS.last = nowT; ufKeep(3000); } // (3 s is only a safety net; normally the pen leaving the screen hides it, see below)
 }
 document.addEventListener('pointerout', e => { if (e.pointerType === 'pen' && !e.relatedTarget && !ufS.drag) { clearTimeout(ufS.timer); ufS.timer = setTimeout(ufHide, 500); } }, { capture:true, passive:true }); // pen lifted off the screen: the box goes away after half a second
@@ -3126,6 +3144,7 @@ function startPinch() {
   gesture.mode = 'pinch'; lay.zoomed = false;
 }
 function stageDown(e) {
+  if (!(e.pointerType === 'touch' && (penBlocksTouch() || isPalm(e))) && headDrag(e)) return;
   const onBox = typingTool(ed.tool) && e.target.closest('.tb'); if (onBox && (!onBox._code || onBox.classList.contains('sel'))) return;
   if (e.target.closest('.sel-bar, .undo-float, .code-bar, .code-h')) return;
   if (e.pointerType === 'mouse' && e.button !== 0) { if (e.button === 1) { e.preventDefault(); if (lay.hz) hzBase = viewIndex(); stopAnim(); gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; velReset(); velAdd(e.clientX, e.clientY); stage.setPointerCapture(e.pointerId); } return; }
@@ -3147,7 +3166,7 @@ function stageDown(e) {
       if (gesture.erase && gesture.erase.type === 'touch') cancelErase();
       if (gesture.lasso && gesture.lasso.type === 'touch') endLasso(true);
       if (gesture.sel && gesture.sel.type === 'touch') endSelDrag(true);
-      gesture.tap = null; startPinch(); return;
+      headOff(); gesture.tap = null; startPinch(); return;
     }
     if (gesture.touches.size > 2) { dropTouchGestures(); return; } // three or more contacts at once: that's a hand, not a gesture
     if (gesture.drawing || gesture.erase || gesture.lasso || gesture.sel) return; // pen is writing: ignore palm
@@ -3195,6 +3214,7 @@ stage.addEventListener('pointermove', e => {
 });
 function pointerEnd(e) {
   if (e.pointerType === 'touch') gesture.touches.delete(e.pointerId);
+  if (gesture.head && gesture.head.id === e.pointerId) { gesture.head = null; return; }
   if (gesture.drawing && gesture.drawing.id === e.pointerId) { endStroke(e.type === 'pointercancel'); gesture.mode = null; return; }
   if (gesture.erase && gesture.erase.id === e.pointerId) { endErase(); gesture.mode = null; return; }
   if (gesture.lasso && gesture.lasso.id === e.pointerId) { endLasso(e.type === 'pointercancel'); gesture.mode = null; return; }
