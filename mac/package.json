@@ -1,0 +1,18 @@
+{
+  "name": "mynote-mac",
+  "productName": "MyNote",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MyNote for Mac: a window that loads the same web app as the Android app",
+  "author": "MyNote",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
+    "dist": "electron-builder --mac --universal --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}
