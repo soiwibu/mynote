@@ -31,6 +31,8 @@ jobs:
       - run: npm test
       - name: Build .dmg and .zip
         run: npm run dist
+        env:
+          CSC_FOR_PULL_REQUEST: 'true' # sign pull request builds too (ad hoc, no certificate or secret involved), so they are tested as they ship
       # Installs from the .dmg the way a person does, opens the real app and checks that it loads, then tries the self-update swap.
       - name: Try the app
         run: node test/mac-smoke.mjs "dist/$MAC_NAME.dmg" "dist/$MAC_NAME.zip"
