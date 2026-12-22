@@ -35,6 +35,7 @@ jobs:
           timeout 90 adb wait-for-device || { cat /tmp/emu.log; df -h; exit 1; }
           for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done; tail -5 /tmp/emu.log
           adb shell dumpsys package com.google.android.webview | grep versionName | head -1
+      - run: command -v convert || (sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick > /dev/null)
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node --experimental-websocket android/try/try.mjs /tmp/old.apk /tmp/new.apk
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
