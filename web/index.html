@@ -6,6 +6,10 @@
 <!-- Security: the page may only load code from MyNote itself and Google sign-in, and may only send data to Google (Drive, sign-in). Blocks injected scripts from sending notes or tokens anywhere else. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' data: blob: https://www.googleapis.com https://accounts.google.com https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://accounts.google.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script>
+// iPhone, iPad (which calls itself a Mac, but has a touch screen): tapping a small text field must not zoom the whole page in, because pinching it back out is off here
+if (/iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) document.querySelector('meta[name=viewport]').content += ',maximum-scale=1';
+</script>
 <meta name="theme-color" content="#ECEEF2">
 <script>try{var _t=(JSON.parse(localStorage.getItem("somuc.prefs"))||{}).theme;if(_t==="light"||_t==="dark")document.documentElement.setAttribute("data-theme",_t)}catch(e){}</script>
 <script>
@@ -2261,7 +2265,10 @@ function drawLo() { // (its timer lives on ed, so nothing here can be touched be
 const words = s => new Set(s.split(' '));
 const RX_WORD = "[\\p{L}_][\\p{L}\\p{N}_]*";
 // token groups, in this order: comment, string, quoted name, number, word, space, operator, anything else
-const mkRx = (com, str, name, word, op) => new RegExp(`(${com})|(${str})|(${name})|(\\d+(?:\\.\\d+)?(?:[eE][-+]?\\d+)?)|(${word})|(\\s+)|(${op})|([\\s\\S])`, 'gu');
+const mkRx = (...a) => {
+  const rx = ([com, str, name, word, op]) => new RegExp(`(${com})|(${str})|(${name})|(\\d+(?:\\.\\d+)?(?:[eE][-+]?\\d+)?)|(${word})|(\\s+)|(${op})|([\\s\\S])`, 'gu');
+  try { return rx(a); } catch { return rx(a.map(s => s.replace(/\(\?<=(?:[^()\\]|\\.)*\)/g, ''))); } // (Safari before 16.4 has no "(?<=": without this the whole app would not start there)
+};
 const LANGS = {
   sql: { name:'SQL', upper:true,
     rx:mkRx("--[^\\n]*|/\\*[\\s\\S]*?(?:\\*/|$)", "'(?:[^'\\n]|'')*'?", '"[^"\\n]*"?|`[^`\\n]*`?|\\[[^\\]\\n]*\\]?', "[\\p{L}_@#][\\p{L}\\p{N}_$@#]*", "<>|!=|<=|>=|\\|\\||::|[-+*/%=<>]"),
@@ -2969,7 +2976,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-22 j';
+const APP_BUILD = '2026-12-22 k';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -6584,6 +6591,8 @@ function deviceDefaultName() {
   const ua = navigator.userAgent || '';
   const m = /Android [\d.]+; ([^;)]+?)(?: Build\/[^;)]*)?(?:; wv)?\)/.exec(ua);
   if (/Android/.test(ua)) return m && m[1].trim().length > 1 ? m[1].trim().slice(0, 40) : 'Android';
+  if (/iP(hone|od)/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad'; // (an iPad's Safari says it is a Mac)
   const br = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
   const os = /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Máy';
   return br ? os + ' · ' + br : os;
