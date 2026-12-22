@@ -7531,11 +7531,11 @@ function makeLive() {
       for (const x of mine) { const o = st.get(x.id), v = favVal(x), at = Math.min(Math.max(0, v.at) || 1, hi); if (!o || (!o[1] && at > o[0])) st.set(x.id, [at, v, ++last]); }
     } else {
       for (const [id, e] of st) if (e[1] && !seen.has(id)) st.set(id, [hi++, 0, 0]);
-      let prev = 0;
+      let prev = 0, prevId = ''; // (same place on two devices: the id decides, as in the sort below, so nobody has to renumber)
       for (const x of mine) {
-        const e = st.get(x.id), v = favVal(x), pos = e && e[1] && e[2] > prev ? e[2] : prev + 1;
+        const e = st.get(x.id), v = favVal(x), pos = e && e[1] && (e[2] > prev || e[2] === prev && x.id > prevId) ? e[2] : prev + 1;
         if (!e || pos !== e[2] || !favSame(v, e[1])) st.set(x.id, [hi++, v, pos]);
-        prev = pos;
+        prev = pos; prevId = x.id;
       }
       for (const [id, e] of remote) favPut(st, id, e);
     }
