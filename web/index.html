@@ -2993,7 +2993,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-22 l';
+const APP_BUILD = '2026-12-22 m';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -3001,7 +3001,9 @@ function revertPalmMove() {
   if (!sn || performance.now() - sn.t > 600) return;
   stopAnim(); ed.tx = sn.tx; ed.ty = sn.ty; if (ed.s !== sn.s) { ed.s = sn.s; scheduleRez(); } applyTransform();
 }
-function isPalm(e) { return Math.max(e.width || 0, e.height || 0) >= 40; } // a resting hand has a much bigger contact than a fingertip
+// a resting hand has a much bigger contact than a fingertip. Not on iPhone / iPad: Safari reports much bigger contacts for an ordinary fingertip, so a finger was taken for a palm and could not draw (there the pen check above keeps the hand out)
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+function isPalm(e) { return !IOS && Math.max(e.width || 0, e.height || 0) >= 40; }
 function dropTouchGestures() {
   if (!gesture.touches.size) return;
   for (const id of gesture.touches.keys()) pen.held.add(id);
