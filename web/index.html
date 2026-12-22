@@ -7513,8 +7513,9 @@ function makeLive() {
   }
   async function favSync(email) {
     const A = { email, rec:{ hlc:0 } }, isMine = x => x && x.email === email && favIdOk(x.id);
-    const files = (await find(email, 'mynoteKind', 'favs')).sort((a, b) => a.createdTime < b.createdTime ? -1 : 1);
+    let files = (await find(email, 'mynoteKind', 'favs')).filter(f => f.mimeType === 'application/json').sort((a, b) => a.createdTime < b.createdTime ? -1 : 1);
     if (!files.length && !cloudFavs().some(isMine) && !(lsGet(FAVST_KEY, {})[email])) return; // (nothing starred anywhere: leave this Drive alone)
+    const dir = await syncFolder(email); files = files.filter(f => (f.parents || []).includes(dir)); // (the tag alone is not enough: someone a file was once shared with could have put it on)
     await clock(A);
     const remote = new Map();
     for (const f of files) {
