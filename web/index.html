@@ -44,7 +44,7 @@
 <title>MyNote</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=JetBrains+Mono:wght@400;700&display=swap">
 <style>
 /* Layout: a desk-grey library of physical-looking notebooks; inside, one paper page floats on the desk with a pen tray at the bottom. */
 :root{
@@ -417,6 +417,30 @@ select.input{appearance:auto;padding-right:10px}
 .tb-grip,.tb-del{position:absolute;top:-30px;width:26px;height:26px;border-radius:8px;display:none;align-items:center;justify-content:center;background:#2B54D9;color:#fff;font-size:14px;pointer-events:auto;touch-action:none}
 .tb-grip{left:-2px;cursor:move}.tb-del{left:28px;background:#C93A3A}
 .text-mode .tb.sel .tb-grip,.text-mode .tb.sel .tb-del{display:flex}
+.codes{position:absolute;inset:0;pointer-events:none;z-index:1}
+.tb.code{padding:0;min-width:0;max-width:none;overflow:hidden;border-radius:.5em;background:#0F1B2E;color:#D8E1F0;box-shadow:0 .1em .5em rgba(10,20,40,.28);font-family:"JetBrains Mono",ui-monospace,"Droid Sans Mono",Menlo,Consolas,monospace;line-height:1.5;font-variant-ligatures:none;font-feature-settings:"calt" 0;white-space:pre;word-break:normal;cursor:inherit}
+.text-mode .tb.code,.text-mode .tb.code:focus-within{background:#0F1B2E;box-shadow:0 .1em .5em rgba(10,20,40,.28)}
+.text-mode .tb.code.sel{box-shadow:0 0 0 calc(2px/var(--ps,1)) #5B8CFF}
+.tb.code canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;image-rendering:auto}
+.cb-hl{opacity:.42}
+.cb-head{position:absolute;left:0;right:0;top:0;height:1.75em;background:#17263D;border-bottom:.05em solid #26395A;display:flex;align-items:center;gap:.3em;padding:0 .8em 0 .65em;box-sizing:border-box;touch-action:none}
+.tb.code.sel .cb-head{cursor:move}
+.cb-head i{width:.5em;height:.5em;border-radius:50%;background:#FF6B62;flex:none}.cb-head i:nth-child(2){background:#FFC24B}.cb-head i:nth-child(3){background:#3FD07F}
+.cb-head b{margin-left:auto;font-size:.74em;font-weight:700;color:#7388A8}
+.cb-view{position:absolute;left:0;right:0}.cb-view div{height:1.5em;position:relative}.cb-view u{position:absolute;left:0;top:0;text-align:right;text-decoration:none;color:#4F6385}
+.cb-cur{position:absolute;left:0;right:0;height:1.5em;background:rgba(140,175,255,.08)}
+.c-kw{color:#7FB2FF;font-weight:700}.c-fn{color:#FFD37A}.c-typ{color:#5FD9C4}.c-str{color:#A5E08A}.c-num{color:#FFA873}.c-com{color:#7388A8}.c-nam{color:#F3B3D3}.c-op{color:#8FD0E8}.c-pun{color:#A9B8D0}
+.cb-ta{position:absolute;display:block;margin:0;padding:0;border:0;outline:0;background:none;resize:none;overflow:hidden;font:inherit;font-variant-ligatures:none;line-height:1.5;letter-spacing:0;color:transparent;-webkit-text-fill-color:transparent;caret-color:#FFD166;white-space:break-spaces;word-break:break-all;line-break:anywhere;tab-size:4;pointer-events:none;touch-action:none;border-radius:0}
+.cb-ta::selection{background:rgba(110,160,255,.38)}
+.text-mode .tb.code.sel .cb-ta{pointer-events:auto;cursor:text}
+.code-bar{position:absolute;z-index:6;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:4px;white-space:nowrap}
+.cb-main,.cb-langs{display:flex;gap:2px;align-items:center}.cb-langs{margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}.cb-langs[hidden]{display:none}
+.code-bar button{height:36px;min-width:36px;padding:0 8px;border-radius:10px;font-size:13.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:5px}
+.code-bar button:hover{background:var(--surface-2)}.code-bar button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.code-bar .grip{cursor:move;touch-action:none}.code-bar .danger{color:#D23C3C}
+.code-h{position:absolute;z-index:5;width:36px;height:36px;margin:-18px 0 0 -18px;touch-action:none;display:flex;align-items:center;justify-content:center}.code-h[hidden]{display:none}
+.code-h::after{content:"";background:#fff;border:2px solid #5B8CFF;box-sizing:border-box;box-shadow:0 1px 4px rgba(0,0,0,.3);border-radius:99px;width:16px;height:16px}
+.code-h.h-x{cursor:ew-resize}.code-h.h-x::after{width:10px;height:28px}.code-h.h-y{cursor:ns-resize}.code-h.h-y::after{width:28px;height:10px}.code-h.h-xy{cursor:nwse-resize}
 .tray{display:flex;align-items:center;justify-content:center;gap:6px;padding-block:8px calc(8px + env(safe-area-inset-bottom,0px));padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px));background:var(--surface);border-top:1px solid var(--line);z-index:5;flex-wrap:wrap}
 .tools{display:flex;gap:2px;background:var(--surface-2);border-radius:14px;padding:3px;border:1px solid var(--line)}
 .tool{width:44px;height:44px;border-radius:11px;display:flex;align-items:center;justify-content:center;color:var(--muted);position:relative}
@@ -804,6 +828,7 @@ input,textarea,[contenteditable="true"],[contenteditable="plaintext-only"],[cont
         <button class="tool" data-tool="eraser" type="button" aria-label="Tẩy"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M8.5 19.5L3.8 14.8a1.8 1.8 0 010-2.6l8.4-8.4a1.8 1.8 0 012.6 0l5.4 5.4a1.8 1.8 0 010 2.6L12 19.5z"/><path d="M8 8l8 8M12 19.5h8"/></svg></button>
         <button class="tool" data-tool="lasso" type="button" aria-label="Khoanh vùng (lasso)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-dasharray="3 2.6"><path d="M12 4c5 0 8.5 2.4 8.5 5.6S17 15 12 15s-8.5-2.2-8.5-5.4S7 4 12 4z"/><path d="M6.5 14c-1.2 1.6-.4 3.6 1.8 3.6 1.6 0 2 1.4 1.2 2.9" stroke-dasharray="none"/></svg></button>
         <button class="tool" data-tool="text" type="button" aria-label="Gõ chữ"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 6V4.5h14V6M12 4.5v15M9 19.5h6"/></svg></button>
+        <button class="tool" data-tool="code" type="button" aria-label="Ô code"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.7 5l-3.4 14"/></svg></button>
         <button class="tool" data-tool="hand" type="button" aria-label="Kéo trang"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V5.5a1.5 1.5 0 013 0V12M11 11V4a1.5 1.5 0 013 0v7M14 11V5.5a1.5 1.5 0 013 0V13M17 9.5a1.5 1.5 0 013 0V15a6 6 0 01-6 6h-1.5a6 6 0 01-4.7-2.3L4.4 14a1.6 1.6 0 012.4-2.1L8 13"/></svg></button>
       </div>
       <div class="sizes" id="sizes" role="group" aria-label="Độ dày nét"></div>
@@ -833,7 +858,7 @@ const el = (tag, attrs = {}, kids = []) => { const n = document.createElement(ta
    The app is written in Vietnamese. In English mode a watcher translates every piece of UI text as it appears
    (exact phrases first, then numbered patterns, then known phrase fragments). Typed notes are never touched. */
 const LANG = (() => { try { return (JSON.parse(localStorage.getItem('somuc.prefs')) || {}).lang === 'en' ? 'en' : 'vi'; } catch { return 'vi'; } })();
-const EN = {"Có bản MyNote mới": "A new MyNote is ready", "Bấm Cập nhật ngay là app tự mở lại bằng bản mới, mất vài giây. Ghi chú vẫn giữ nguyên.": "Tap Update now and the app reopens on the new version in a few seconds. Your notes stay as they are.", "Bản đang dùng": "Current version", "Bản mới": "New version", "Cập nhật ngay": "Update now", "Đang cập nhật…": "Updating\u2026", "Thu gọn thanh công cụ (bấm). Giữ và kéo để dời": "Tuck the toolbar away (tap). Hold and drag to move", "Đã chuyển sổ về cửa sổ chính.": "Sent the notebook to the main window.", "Có sổ vừa được gộp vào cửa sổ chính.": "A notebook was added to the main window.", "Home": "Home", "Xếp trang ngang": "Pages side by side", "Xếp trang dọc": "Pages in a column", "Xếp trang dọc (cuộn xuống)": "Pages in a column (scroll down)", "Xếp trang ngang (vuốt sang bên)": "Pages side by side (swipe across)", "Các trang nối tiếp theo chiều ngang. Vuốt sang ngang để đổi trang.": "Pages now run side by side. Swipe across to change page.", "Các trang nối tiếp theo chiều dọc.": "Pages now run in a column.", "Mở sổ này ở cửa sổ mới": "Open this notebook in a new window", "Chuyển sổ này về cửa sổ chính": "Move this notebook to the main window", "Đặt cửa sổ này làm cửa sổ chính": "Make this the main window", "Giao diện sáng / tối": "Light / dark mode", "Tự động": "Auto", "Sáng": "Light", "Tối": "Dark", "Trang chủ (kệ sách)": "Home (bookshelf)", "Sổ đang mở": "Open notebooks", "Đóng tab": "Close tab", "Hoàn tác và làm lại": "Undo and redo", "Kéo để dời ô hoàn tác": "Drag to move the undo box", "Trang này": "This page", "Cách viết": "Writing", "Sổ này": "This notebook", "Ứng dụng": "App", "Tắt khi dùng bút cảm ứng: ngón tay lướt trang, hai ngón phóng to, lòng bàn tay không vẽ bậy.": "Turn off when using a stylus: a finger scrolls the page, two fingers zoom, and your palm can't draw.", "Không bìa": "No cover", "Không bìa (chỉ thấy trang 1)": "No cover (just page 1)", "Thêm màu": "More colors", "Cất thanh công cụ": "Hide toolbar", "Hiện thanh công cụ": "Show toolbar", "Mở ở cửa sổ mới": "Open in a new window", "Mở để viết ở cửa sổ mới": "Open to write in a new window", "Mở thêm một cửa sổ MyNote": "Open another MyNote window", "Đang tải Mục hay truy cập về máy…": "Saving Favorites to this device…", "Đang không có mạng · mở từ bản trên máy": "Offline · opening the copies on this device", "Có sẵn ngoài mạng · cập nhật lúc ": "Available offline · updated at ", "Không có mạng. Thư mục này chưa được tải về máy.": "No internet. This folder isn't saved on this device.", "Bỏ khỏi Mục hay truy cập: ": "Remove from Favorites: ", "Thêm vào Mục hay truy cập: ": "Add to Favorites: ", "Chỗ lưu": "Places", "Thêm Gmail": "Add Gmail", "Giống bản gốc": "As original", "Dạng bảng": "Table view", "Chỉ chữ": "Text only", "Google đang dựng lại tệp y như bản gốc…": "Google is rendering the file exactly like the original…", "Đang tải bản xem… ": "Downloading preview… ", "Không dựng được bản giống gốc (tệp quá lớn, mất mạng, hoặc chủ tệp chặn sao chép). Đang hiện dạng ": "Couldn't render it like the original (file too large, no connection, or the owner blocks copying). Showing it as ", "bảng.": "a table.", "chữ.": "text.", "Đang nhờ Google vẽ hình này…": "Asking Google to draw this image…", "Theo Gmail": "By Gmail", "Mục hay truy cập": "Favorites", "Thêm vào Mục hay truy cập": "Add to Favorites", "Bỏ khỏi Mục hay truy cập": "Remove from Favorites", "Đã thêm vào Mục hay truy cập.": "Added to Favorites.", "Đã bỏ khỏi Mục hay truy cập.": "Removed from Favorites.", "Chưa có mục nào": "Nothing here yet", " mục": " items", "Bấm ⋯ ở một thư mục hay file trên Drive › “Thêm vào Mục hay truy cập” để ghim nó ra đây, lần sau bấm một cái là vào liền.": "Tap ⋯ on a Drive folder or file › “Add to Favorites” to pin it here, so next time it's one tap away.", "Google Drive": "Google Drive", "Chọn một Gmail để mở Drive của nó": "Pick a Gmail to open its Drive", "Mở": "Open", " chưa nối trên máy này. Vào bánh răng › Google Drive để nối lại.": " isn't connected on this device. Open the gear › Google Drive to reconnect it.", "Xem": "View", "Xem ": "View ", "Vẫn mở": "Open anyway", "Đang tải từ Google Drive… ": "Downloading from Google Drive… ", "Tệp này lớn quá (": "This file is too large (", ") để mở trong app.": ") to open in the app.", "Tệp này nặng ": "This file is ", "Video được tải hết về bộ nhớ máy rồi mới phát, nên tốn dung lượng mạng và có thể chậm.": "The video is downloaded fully into memory before it plays, so it uses data and may be slow.", "Không mở được tệp này. Có thể nó bị hỏng hoặc là định dạng app chưa đọc được.": "Couldn't open this file. It may be damaged or in a format the app can't read yet.", "Đây là định dạng Office đời cũ (.doc, .xls, .ppt…), app chưa đọc được. Mở bằng Word/Excel/PowerPoint rồi lưu lại thành .docx, .xlsx hoặc .pptx là đọc được trong MyNote.": "This is an old Office format (.doc, .xls, .ppt…) the app can't read yet. Open it in Word/Excel/PowerPoint and save it as .docx, .xlsx or .pptx to read it in MyNote.", "Loại tệp Google này (biểu mẫu, bản đồ…) chỉ mở được trong app của Google.": "This kind of Google file (forms, maps…) only opens in Google's apps.", "MyNote chưa đọc được loại tệp này.": "MyNote can't read this kind of file yet.", "Máy này chưa đọc được ảnh HEIC. Trên điện thoại, chỉnh Camera chụp ở định dạng JPG (“Tương thích nhất”) là xem được.": "This device can't read HEIC photos. Set your camera to JPG (“Most compatible”) to view them.", "Không hiện được hình này.": "Couldn't show this image.", "Chạm vào hình để xem cỡ thật, kéo để xem các góc.": "Tap the image to see full size, then drag to look around.", "Máy này không phát được định dạng này (": "This device can't play this format (", "). MP4 và WebM thì chắc chắn được.": "). MP4 and WebM always work.", "Tệp dài quá, chỉ hiện phần đầu.": "The file is very long; only the beginning is shown.", "Bảng lớn quá, chỉ hiện ": "The table is very large; showing only the first ", " dòng và ": " rows and ", " cột đầu.": " columns.", "Đang mở tệp Word…": "Opening Word file…", "(Tệp Word này không có chữ.)": "(This Word file has no text.)", "Đang mở tệp Excel…": "Opening Excel file…", "Trang tính này trống.": "This sheet is empty.", "Đang mở tệp PowerPoint…": "Opening PowerPoint file…", "Bản trình chiếu này không có trang nào.": "This presentation has no slides.", "(Trang này chỉ có hình vẽ hoặc biểu đồ, app chưa vẽ lại được.)": "(This slide only has drawings or charts the app can't redraw yet.)", "Bảng tính": "Spreadsheet", "Hình ảnh": "Image", "Âm thanh": "Audio", "Văn bản": "Text", "Office cũ": "Old Office", "Tệp": "File", "Google Tài liệu": "Google Docs", "Google Trang tính": "Google Sheets", "Google Trang trình bày": "Google Slides", "Google Bản vẽ": "Google Drawings", "Đang tải từ Google Drive…": "Loading from Google Drive…", "Cloud": "Cloud", "Cloud · Google Drive": "Cloud · Google Drive", "Làm mới": "Refresh", "Chọn một Gmail để mở Drive của nó. Ở đây ông tạo thư mục, chuyển, đổi tên, thêm sổ hay mở PDF là làm thẳng trên Google Drive.": "Pick a Gmail to open its Drive. Here, creating folders, moving, renaming, adding notebooks or opening PDFs happens directly on Google Drive.", "Đang tải từ Google Drive…": "Loading from Google Drive…", "Không có gì được chia sẻ với Gmail này.": "Nothing is shared with this Gmail.", "Thư mục này đang trống. Bấm “Sổ mới”, “Mở PDF” hoặc “Thư mục mới” ở trên, nó sẽ được tạo ngay trong thư mục này trên Drive.": "This folder is empty. Tap “New notebook”, “Open PDF” or “New folder” above and it will be created right in this Drive folder.", "Thư mục trên Drive": "Drive folder", "Sổ MyNote": "MyNote notebook", "PDF": "PDF", "Thư mục mới trên Drive": "New folder on Drive", "Tên": "Name", "Đổi tên": "Rename", "Mở để viết": "Open to write", "Chuyển tới thư mục khác…": "Move to another folder…", "Xoá khỏi Drive": "Delete from Drive", "Chỉ chuyển được trong cùng một Gmail. Mỗi Drive giữ riêng nha.": "You can only move within the same Gmail. Each Drive stays separate.", "Đã đổi tên trên Drive.": "Renamed on Drive.", "Đã bỏ vào thùng rác của Drive.": "Moved to the Drive bin.", "Thư mục và mọi thứ bên trong sẽ vào thùng rác của Drive (lấy lại được trong 30 ngày).": "The folder and everything inside will go to the Drive bin (recoverable for 30 days).", "Tệp sẽ vào thùng rác của Drive (lấy lại được trong 30 ngày).": "The file will go to the Drive bin (recoverable for 30 days).", " Sổ trên máy vẫn còn, chỉ thôi lưu lên Drive.": " The notebook stays on this device; it just stops saving to Drive.", "Đã tạo thư mục “": "Created folder “", "” trên Drive.": "” on Drive.", "Đã chuyển “": "Moved “", "” tới ": "” to ", "Sẽ lưu vào ": "Will save to ", "” khỏi Drive?": "” from Drive?", "Xoá “": "Delete “", "Mở ": "Open ", "Tuỳ chọn ": "Options ", " (Tài khoản trường đôi khi bị nhà trường chặn app ngoài.)": " (School accounts sometimes block outside apps.)", " (đang ở đây)": " (you are here)", " Chưa được: ": " Not done: ", " rồi dán lời nhờ đã chép sẵn.": " and paste the request that was already copied.", " sổ": " notebooks", " trang thành PDF…": " pages into a PDF…", " trang từ “": " pages from “", " trang). Viết thoải mái, xong bấm ⋯ để lưu ra PDF.": " pages). Write freely, then tap ⋯ to save it as a PDF.", " · Drive lỗi": " · Drive error", " · chưa nối trên máy này": " · not connected on this device", " · cần đăng nhập lại": " · needs sign-in again", "), bấm Cập nhật trên hộp thoại.": "), tap Update in the dialog.", "), bấm Tải lại.": "), tap Reload.", "+ Thêm Gmail khác…": "+ Add another Gmail…", "+ Thêm tài khoản": "+ Add account", "+ Thêm tài khoản Google": "+ Add Google account", ". Giữ lâu để đổi màu này": ". Long-press to change this color", "5–10 ý chính, đọc trong 1 phút.": "5–10 key points, a 1-minute read.", "App Android: bản này chưa có nút kiểm tra. Tắt hẳn MyNote rồi mở lại, app sẽ tự báo nếu có bản mới.": "Android app: this version can't check yet. Close MyNote fully and reopen it; the app will tell you if there is a new version.", "App Android: chưa hỏi được máy chủ, kiểm tra mạng rồi thử lại.": "Android app: couldn't reach the server. Check your connection and try again.", "App Android: chưa hỏi được máy chủ, thử lại sau nha.": "Android app: couldn't reach the server. Try again later.", "App Android: có bản mới (số ": "Android app: a new version is available (no. ", "App Android: đang cập nhật rồi.": "Android app: already updating.", "App Android: đang là bản mới nhất.": "Android app: up to date.", "Bìa": "Cover", "Bìa sổ": "Notebook cover", "Bút": "Pen", "Bút dạ quang": "Highlighter", "Bản app Android": "Android app version", "Bản web (ghi chú, công cụ)": "Web version (notes, tools)", "Bản web: chưa kiểm tra được (cần có mạng).": "Web version: couldn't check (needs internet).", "Bản web: có bản mới (": "Web version: a new version is available (", "Bản web: đang là bản mới nhất.": "Web version: up to date.", "Bỏ chọn": "Deselect", "Bộ câu hỏi kèm đáp án để tự kiểm tra.": "A set of questions with answers to test yourself.", "Bộ nhớ sao lưu đã đầy. Ghi chú vẫn lưu trên máy này.": "Backup storage is full. Your notes are still saved on this device.", "Chi tiết": "Detailed", "Chia theo từng phần, giữ định nghĩa, công thức, ví dụ.": "Split by section, keeping definitions, formulas and examples.", "Chuyển vào thư mục…": "Move to folder…", "Chuyển “": "Move “", "Chào ông! Đây là sổ mẫu.": "Hi there! This is a sample notebook.", "Chèn hình ảnh": "Insert image", "Chèn trang từ tệp PDF": "Insert pages from a PDF", "Chưa có thư mục hay sổ nào lưu vào Gmail này. Bấm ⋯ ở một thư mục › “Lưu cả thư mục lên Google Drive” rồi chọn Gmail này.": "No folders or notebooks save to this Gmail yet. Tap ⋯ on a folder › “Save whole folder to Google Drive” and pick this Gmail.", "Chưa lưu lên Google Drive": "Not saved to Google Drive", "Chưa nối tài khoản Google nào. Ông nối được nhiều tài khoản, vd Gmail trường cho sổ học, Gmail riêng cho việc cá nhân.": "No Google account connected yet. You can connect several, e.g. a school Gmail for class notes and a personal Gmail for personal ones.", "Chưa sao lưu lần nào từ máy này.": "Never backed up from this device.", "Chưa sổ nào có chỗ lưu trên Drive. Bấm dấu ba chấm ở một sổ › “Lưu lên Google Drive” để chọn.": "No notebook has a Drive location yet. Tap the three dots on a notebook › “Save to Google Drive” to pick one.", "Chưa thấy bản sao lưu MyNote nào trong Drive của tài khoản này.": "No MyNote backups found in this account's Drive.", "Chạm vào nét nào là xoá nguyên nét đó.": "Touch a stroke to erase the whole stroke.", "Chấm": "Dotted", "Chỉ lưu trên máy": "Saved on this device only", "Chỉ tẩy bút dạ quang": "Erase highlighter only", "Chỉ xoá phần nét mà tẩy đi qua.": "Erase only the part of the stroke the eraser passes over.", "Chọn PDF trong điện thoại": "Choose a PDF on this device", "Chọn PDF trên Google Drive": "Choose a PDF on Google Drive", "Chọn PDF từ Google Drive": "Choose a PDF from Google Drive", "Chọn bản muốn lấy về (mới nhất ở trên):": "Choose the backup to restore (newest first):", "Chọn chỗ lưu": "Choose location", "Chọn chỗ lưu trên Drive": "Choose a location on Drive", "Chọn chỗ lưu trên Drive cho sổ này trước nha.": "Choose a Drive location for this notebook first.", "Chọn loại giấy cho trang mới. Trang sẽ được thêm vào cuối sổ.": "Choose the paper for the new page. It will be added at the end of the notebook.", "Chọn màu tuỳ ý": "Custom color", "Chọn một Gmail thì sau khi tạo, MyNote mở Drive của Gmail đó để ông chọn chỗ lưu luôn.": "Pick a Gmail and, after creating, MyNote opens that Gmail's Drive so you can choose where to save.", "Chọn một chỗ, hoặc giữ nút chấm ⠿ ở đầu thanh công cụ rồi kéo nó tới bất kỳ đâu trên màn hình. Thả sát mép thì nó dính vào mép đó.": "Pick a spot, or hold the ⠿ handle at the start of the toolbar and drag it anywhere on screen. Drop it near an edge and it sticks to that edge.", "Chọn trang": "Choose pages", "Chọn tài khoản Google và chỗ để đặt thư mục. MyNote sẽ tạo trên Drive một thư mục tên “": "Choose a Google account and where to put the folder. MyNote will create a Drive folder named “", "Các trang của tệp PDF sẽ được chèn ngay sau trang đang mở.": "The PDF's pages will be inserted right after the current page.", "Cách xếp kệ sách": "Shelf layout", "Có lỗi với Google Drive": "Google Drive error", "Cả sổ (": "Whole notebook (", "Cần cập nhật app MyNote bản mới để chọn PDF trong máy (mở lại app sẽ có thông báo cập nhật). Tạm thời chọn PDF từ Google Drive được nha.": "Update the MyNote app to pick PDFs on this device (reopen the app to see the update prompt). For now you can pick a PDF from Google Drive.", "Cần cập nhật app MyNote bản mới để gửi cho Claude. Mở lại app sẽ có thông báo cập nhật nha.": "Update the MyNote app to send to Claude. Reopen the app to see the update prompt.", "Cần cập nhật app MyNote bản mới để lưu PDF vào máy (mở lại app sẽ có thông báo cập nhật). Tạm thời ông lưu lên Google Drive được nha.": "Update the MyNote app to save PDFs to this device (reopen the app to see the update prompt). For now you can save to Google Drive.", "Cần đăng nhập lại Google": "Google sign-in needed again", "Cỡ chữ ": "Text size ", "Cỡ tẩy ": "Eraser size ", "Drive của tôi": "My Drive", "Drive: bấm để đăng nhập lại": "Drive: tap to sign in again", "Dưới": "Bottom", "Dời lên trước một trang": "Move up one page", "Dời ra sau một trang": "Move down one page", "Dời thanh công cụ (kéo đi, hoặc bấm để chọn vị trí)": "Move toolbar (drag, or tap to choose a position)", "Dụng cụ": "Tools", "Giấy ": "Paper ", "Giữ bút để nắn hình (thẳng, tròn, vuông…)": "Hold the pen to snap shapes (lines, circles, squares…)", "Giữ một trang rồi kéo để đổi thứ tự (chuột thì kéo luôn). Bấm dấu ba chấm để nhân bản, dời hoặc xoá trang.": "Hold a page and drag to reorder (with a mouse, just drag). Tap the three dots to duplicate, move or delete a page.", "Google Drive từ chối": "Google Drive refused", "Gõ chữ": "Text", "Gạch nung": "Brick", "Gỡ": "Remove", "Gỡ ": "Remove ", "Gửi cho Claude": "Send to Claude", "Gửi cho Claude tóm tắt": "Send to Claude to summarize", "Gửi phần nào": "What to send", "Hoàn tác": "Undo", "Huỷ": "Cancel", "Hỏi–đáp ôn thi": "Exam Q&A", "Hồng đào": "Peach", "Khoanh vùng (lasso)": "Lasso select", "Không có mạng, chưa gửi lên Drive được. Có mạng lại thì thử lại nha.": "No internet, couldn't upload to Drive. Try again when you're back online.", "Không có thư mục nào được chia sẻ với tài khoản này.": "No folders are shared with this account.", "Không gửi được cho Claude. Thử lại nha.": "Couldn't send to Claude. Please try again.", "Không lưu được tệp vào máy. Thử lại hoặc lưu lên Google Drive nha.": "Couldn't save the file to this device. Try again or save to Google Drive.", "Không mở được hình này. Thử ảnh JPG hoặc PNG nha.": "Couldn't open this image. Try a JPG or PNG.", "Không mở được tệp này. Có thể nó không phải PDF hoặc đã bị hỏng.": "Couldn't open this file. It may not be a PDF, or it may be damaged.", "Không thấy PDF nào có tên như vậy.": "No PDF with that name.", "Không tìm thấy thư mục hoặc tệp trên Drive (có thể đã bị xoá). Chọn lại chỗ lưu nha.": "Folder or file not found on Drive (it may have been deleted). Please choose the location again.", "Không tạo được PDF. Thử lại nha.": "Couldn't create the PDF. Please try again.", "Không tải được bộ tạo PDF. Kiểm tra mạng rồi thử lại.": "Couldn't load the PDF maker. Check your connection and try again.", "Không tải được bộ đọc PDF. Kiểm tra mạng rồi thử lại.": "Couldn't load the PDF reader. Check your connection and try again.", "Không tải được phần đăng nhập Google. Kiểm tra mạng rồi thử lại.": "Couldn't load Google sign-in. Check your connection and try again.", "Không vẽ được trang PDF này. Kiểm tra mạng (lần đầu cần tải bộ đọc PDF) rồi mở lại.": "Couldn't draw this PDF page. Check your connection (the PDF reader downloads the first time) and reopen.", "Kiểm tra cập nhật": "Check for updates", "Kiểm tra lại": "Check again", "Kiểu tóm tắt": "Summary style", "Kiểu tẩy": "Eraser type", "Kéo thêm để thêm trang mới": "Pull more to add a new page", "Kéo trang": "Pan", "Kéo để di chuyển": "Drag to move", "Kéo để đổi cỡ": "Drag to resize", "Kẻ dòng": "Lined", "Kệ sách": "Bookshelf", "Kệ sách (ngoài thư mục)": "Bookshelf (outside folders)", "Loại giấy": "Paper", "Loại giấy cho trang ": "Paper for page ", "Loại giấy cho trang mới": "Paper for the new page", "Làm lại": "Redo", "Lúc đăng nhập ông chưa cho phép Google Drive. Thử lại và nhớ tích ô Drive nha.": "Google Drive access wasn't allowed at sign-in. Try again and remember to tick the Drive box.", "Lưu": "Save", "Lưu PDF lên Drive ngay": "Save PDF to Drive now", "Lưu cả thư mục lên Google Drive": "Save whole folder to Google Drive", "Lưu lên Google Drive": "Save to Google Drive", "Lưu lên Google Drive bị lỗi": "Saving to Google Drive failed", "Lưu ra tệp PDF trong máy": "Save as a PDF on this device", "Lưu sổ này lên Google Drive": "Save this notebook to Google Drive", "Lưu sổ này ra tệp PDF trong máy": "Save this notebook as a PDF on this device", "Lưu thư mục này lên Google Drive": "Save this folder to Google Drive", "Lưu trên máy này": "Saved on this device", "Lưu vào đây": "Save here", "Lấy bản này về máy?": "Restore this backup?", "Lấy sổ từ Drive về": "Restore notebooks from Drive", "Lấy về": "Restore", "Lần sao lưu gần nhất: ": "Last backup: ", "Lần tự sao lưu trước bị lỗi: ": "Last automatic backup failed: ", "MyNote chưa được cài mã đăng nhập Google, nên chưa dùng Drive được.": "MyNote has no Google sign-in key set up yet, so Drive can't be used.", "MyNote gói các trang thành một tệp PDF rồi mở app Claude. Lời nhờ tóm tắt đã được chép sẵn: nếu ô chat còn trống, ông giữ tay vào ô chat và chọn Dán là xong.": "MyNote packs the pages into a PDF and opens the Claude app. The summary request is already copied: if the chat box is empty, long-press it and choose Paste.", "MyNote sẽ thôi dùng tài khoản này trên máy này. Sổ và các bản trên Drive vẫn còn nguyên. Những sổ đang lưu vào tài khoản này sẽ ngưng tự sao lưu cho tới khi ông nối lại.": "MyNote will stop using this account on this device. Your notebooks and the copies on Drive stay as they are. Notebooks saving to this account will pause automatic backup until you reconnect it.", "Màu": "Color", "Màu ": "Color ", "Màu giấy": "Paper color", "Màu hay dùng": "Favorite colors", "Màu khác": "More colors", "Màu nhanh": "Quick colors", "Màu thư mục": "Folder color", "Màu và cỡ nét": "Color and size", "Máy này không còn tệp PDF gốc của trang này (khôi phục bản sao lưu để lấy lại).": "This device no longer has the original PDF for this page (restore a backup to get it back).", "Mù tạt": "Mustard", "Mận chín": "Plum", "Mẹo: giữ lâu một ô màu trên thanh công cụ để thay nó bằng màu ông hay dùng.": "Tip: long-press a color on the toolbar to replace it with one you use often.", "Mọi thứ trên trang này sẽ mất và không lấy lại được.": "Everything on this page will be lost and can't be recovered.", "Mỗi sổ là một file PDF trong thư mục này, mở bằng app nào cũng đọc được. MyNote vẫn lấy PDF đó về để viết tiếp được.": "Each notebook is a PDF in this folder that any app can open. MyNote can still bring that PDF back so you can keep writing.", "Mỗi sổ lưu vào một tài khoản và thư mục riêng do ông chọn: bấm dấu ba chấm ở sổ › “Lưu lên Google Drive”. Sổ có chỗ lưu sẽ tự sao lưu khi ông viết thêm.": "Each notebook saves to an account and folder you choose: tap the three dots on a notebook › “Save to Google Drive”. Notebooks with a location back up automatically as you write.", "Mỗi trang PDF thành một trang trong sổ mới để ông viết, tô, gõ chữ lên. Xong thì lưu lại thành tệp PDF (chữ gốc vẫn sắc nét).": "Each PDF page becomes a page in a new notebook you can write, highlight and type on. Then save it back as a PDF (the original text stays crisp).", "Một trang quá dày để sao lưu lên mạng, nhưng vẫn lưu an toàn trên máy này.": "One page is too heavy to back up online, but it is still saved safely on this device.", "Mở PDF": "Open PDF", "Mở sổ": "Open notebook", "Mở sổ ": "Open notebook ", "Mở thư mục": "Open folder", "Mở thư mục ": "Open folder ", "Mở thư mục trên Drive": "Open folder on Drive", "Mở trang ": "Open page ", "Mở trang này": "Open this page", "Mở tệp PDF": "Open a PDF", "Ngắn gọn": "Short", "Nhân bản": "Duplicate", "Nhân bản trang này": "Duplicate this page", "Nổi dọc": "Floating, vertical", "Nổi ngang": "Floating, horizontal", "PDF gần đây": "Recent PDFs", "PDF mở gần đây": "Recently opened PDFs", "PDF này có mật khẩu. Ông mở khoá nó trước (bỏ mật khẩu) rồi thử lại nha.": "This PDF has a password. Unlock it first (remove the password) and try again.", "Phiên bản": "Version", "Phiên bản và cập nhật": "Version and updates", "Phiên bản và kiểm tra cập nhật": "Version and update check", "Phải": "Right", "Phần lưu cả thư mục lên Drive đang được làm, sắp có nha.": "Saving whole folders to Drive is being built and coming soon.", "Rừng thông": "Pine", "Sao lưu chưa trọn": "Backup incomplete", "Sao lưu cả thư mục ngay": "Back up whole folder now", "Sao lưu mọi sổ ngay": "Back up all notebooks now", "Sổ": "Notebook", "Sổ chưa đặt tên": "Untitled notebook", "Sổ mới": "New notebook", "Sổ mới trong thư mục": "New notebook in folder", "Sổ này chưa chọn chỗ lưu trên Drive.": "This notebook has no Drive location yet.", "Sổ này chưa có chỗ lưu. Chọn tài khoản Google và thư mục, MyNote sẽ cất sổ vào đó và tự sao lưu mỗi khi ông viết thêm.": "This notebook has no save location yet. Choose a Google account and folder, and MyNote will keep it there and back it up whenever you write.", "Sổ này chỉ còn lưu trên máy. Các bản đã có trên Drive vẫn còn nguyên.": "This notebook is now saved on this device only. Copies already on Drive stay as they are.", "Sổ này nằm trong thư mục “": "This notebook is in the folder “", "Sổ tay viết tay của ông": "Your handwritten notebooks", "Sổ trong bản sao lưu này sẽ thay cho sổ cùng tên đang có trên máy (nếu có). Muốn chắc ăn thì sao lưu sổ hiện tại trước.": "Notebooks in this backup will replace notebooks with the same name on this device (if any). To be safe, back up your current notebooks first.", "Sổ đầu tiên": "First notebook", "Sổ “": "Notebook “", "Sửa sổ": "Edit notebook", "Sửa thư mục": "Edit folder", "Than chì": "Graphite", "Thêm một tài khoản Google ở trên trước nha.": "Add a Google account above first.", "Thêm một tài khoản Google ở trên để chọn PDF.": "Add a Google account above to choose a PDF.", "Thêm một tài khoản Google ở trên để chọn chỗ lưu.": "Add a Google account above to choose a location.", "Thêm trang": "Add page", "Thêm trang mới": "Add a new page", "Thêm trang trống phía sau": "Add a blank page after", "Thêm tuỳ chọn": "More options", "Thôi lưu sổ này lên Drive": "Stop saving this notebook to Drive", "Thôi lưu thư mục này lên Drive": "Stop saving this folder to Drive", "Thư mục chưa đặt tên": "Untitled folder", "Thư mục mới": "New folder", "Thư mục này chưa có PDF, mở thư mục con để tìm tiếp.": "No PDFs in this folder yet; open a subfolder to keep looking.", "Thư mục này chưa có thư mục con. Bấm “Lưu vào đây” để lưu ngay tại đây.": "This folder has no subfolders. Tap “Save here” to save right here.", "Thư mục này chỉ còn lưu trên máy. Những gì đã có trên Drive vẫn còn nguyên.": "This folder is now saved on this device only. What's already on Drive stays as it is.", "Thư mục · ": "Folder · ", "Thư mục đang trống.": "This folder is empty.", "Thư mục “": "Folder “", "Thư viện sổ tay": "Notebook library", "Thả tay để thêm trang mới": "Release to add a new page", "Thả vào đây để đưa ra kệ sách": "Drop here to move to the bookshelf", "Trang này": "This page", "Trang trước": "Previous page", "Trang sau": "Next page", "Trang viết": "Page", "Trái": "Left", "Trên": "Top", "Trình duyệt chặn cửa sổ đăng nhập Google. Bấm lại nút một lần nữa nha.": "The browser blocked the Google sign-in window. Tap the button once more.", "Trình duyệt này không cho lưu lâu dài. Ghi chú sẽ được sao lưu lên mạng nếu có thể.": "This browser doesn't allow long-term storage. Notes will be backed up online when possible.", "Trơn": "Plain", "Trả về màu mặc định": "Reset to default colors", "Trắng": "White", "Trống": "Empty", "Trời trong": "Sky", "Tuỳ chọn": "Options", "Tuỳ chọn sổ ": "Notebook options ", "Tuỳ chọn thư mục ": "Folder options ", "Tuỳ chọn trang ": "Page options ", "Tuỳ chọn trang này (nhân bản, dời, đổi giấy…)": "Options for this page (duplicate, move, change paper…)", "Tài khoản Google": "Google account", "Tài khoản Google của chỗ lưu này chưa được nối trên máy này. Vào nút bánh răng › Google Drive để thêm tài khoản.": "The Google account for this location isn't connected on this device. Open the gear button › Google Drive to add it.", "Tài khoản đã nối": "Connected accounts", "Tên sổ": "Notebook name", "Tên thư mục": "Folder name", "Tên thư mục mới": "New folder name", "Tìm PDF theo tên…": "Search PDFs by name…", "Tóm tắt ngắn gọn thành 5–10 ý chính.": "Summarize briefly in 5–10 key points.", "Tạo": "Create", "Tạo sổ": "Create notebook", "Tạo sổ mới": "Create a new notebook", "Tạo thư mục": "Create folder", "Tạo thư mục mới rồi chuyển vào": "Create a new folder and move it there", "Tải lại để dùng bản mới": "Reload to use the new version", "Tất cả": "All", "Tất cả trang": "All pages", "Tẩy": "Eraser", "Tẩy cả nét": "Stroke eraser", "Tẩy từng phần": "Partial eraser", "Tắt khi dùng bút cảm ứng: ngón tay sẽ không vẽ, tránh lòng bàn tay vẽ bậy. Khi tắt: một ngón để lướt trang, hai ngón để phóng to. Bút ở gần màn hình thì ngón tay bị bỏ qua. Hai ngón chạm nhẹ một cái để hoàn tác.": "Turn off when using a stylus: fingers won't draw, so your palm can't make stray marks. When off: one finger scrolls, two fingers zoom. Fingers are ignored while the pen is near the screen. Tap with two fingers to undo.", "Tệp PDF": "PDF file", "Tệp này không phải bản sao lưu của MyNote, hoặc đã bị hỏng.": "This file isn't a MyNote backup, or it is damaged.", "Tệp này không phải hình ảnh.": "This file isn't an image.", "Từ trang": "From page", "Tự động sao lưu khi có thay đổi": "Back up automatically on changes", "Viết bằng ngón tay": "Draw with finger", "Ví dụ: Ghi chú Toán": "e.g. Math notes", "Ví dụ: Học kỳ 1": "e.g. Semester 1", "Vùng đã chọn": "Selection", "Về kệ sách": "Back to bookshelf", "Vị trí thanh công cụ": "Toolbar position", "Vừa khung trang": "Fit page", "Xanh bạc hà": "Mint", "Xanh mực": "Ink blue", "Xem tất cả trang": "All pages", "Xoay thanh công cụ (ngang/dọc)": "Rotate toolbar (horizontal/vertical)", "Xoá": "Delete", "Xoá hết nét trên trang này": "Clear this page", "Xoá sổ": "Delete notebook", "Xoá sổ này": "Delete this notebook", "Xoá sổ “": "Delete notebook “", "Xoá thư mục": "Delete folder", "Xoá thư mục “": "Delete folder “", "Xoá trang": "Delete page", "Xoá trang ": "Delete page ", "Xoá trang này": "Delete this page", "Xoá ô chữ": "Delete text box", "Xuất PDF lên Google Drive": "Export PDF to Google Drive", "Xuất sổ này ra PDF lên Google Drive": "Export this notebook as a PDF to Google Drive", "bản cũ": "older", "không đọc được email": "couldn't read email", "mới": "new", "Ô vuông": "Grid", "Ông đã huỷ, chưa lưu tệp nào.": "Cancelled; no file was saved.", "Ông đã đóng cửa sổ đăng nhập Google, chưa làm gì cả.": "You closed the Google sign-in window; nothing was changed.", "Đang chờ lưu lên Google Drive": "Waiting to save to Google Drive", "Đang có một cửa sổ đăng nhập Google mở rồi.": "A Google sign-in window is already open.", "Đang gói ": "Packing ", "Đang gửi lên Drive…": "Uploading to Drive…", "Đang kiểm tra…": "Checking…", "Đang mở thư mục…": "Opening folder…", "Đang mở “": "Opening “", "Đang sao lưu…": "Backing up…", "Đang tìm các bản sao lưu…": "Looking for backups…", "Đang tìm…": "Searching…", "Đang tạo PDF cho “": "Creating PDF for “", "Đang tạo thư mục “": "Creating folder “", "Đang tải bản sao lưu…": "Downloading backup…", "Đang tải “": "Downloading “", "Đang đồng bộ…": "Syncing…", "Đã chuyển vào “": "Moved to “", "Đã chèn ": "Inserted ", "Đã chèn hình. Kéo hình để dời chỗ, kéo chấm tròn ở góc để đổi cỡ.": "Image inserted. Drag it to move; drag the corner dot to resize.", "Đã lưu lên Google Drive": "Saved to Google Drive", "Đã lưu “": "Saved “", "Đã mở “": "Opened “", "Đã nhân bản trang ": "Duplicated page ", "Đã nhận bút cảm ứng. Giờ bút để viết, ngón tay để lướt trang. Khi bút ở gần màn hình thì ngón tay bị bỏ qua.": "Stylus detected. Now the pen writes and fingers scroll. Fingers are ignored while the pen is near the screen.", "Đã nối ": "Connected ", "Đã sao lưu": "Backed up", "Đã thêm trang ": "Added page ", "Đã tải “": "Downloaded “", "Đã xoá sổ": "Notebook deleted", "Đã xoá thư mục": "Folder deleted", "Đã xoá trang. Bấm Hoàn tác nếu lỡ tay.": "Page deleted. Tap Undo if that was a mistake.", "Đã đưa ra kệ sách": "Moved to the bookshelf", "Đóng": "Close", "Đăng nhập Google không được": "Google sign-in failed", "Đăng nhập lại": "Sign in again", "Được chia sẻ với tôi": "Shared with me", "Để sau": "Later", "Đổi chỗ lưu": "Change location", "Đổi loại giấy trang này": "Change this page's paper", "Đổi màu vùng chọn": "Recolor selection", "Đổi tên và bìa": "Rename and cover", "Đổi tên và bìa sổ": "Rename and change cover", "Đổi tên và màu": "Rename and color", "Đổi ô màu": "Change color slot", "Đổi ô màu số ": "Change color slot ", "Độ dày ": "Size ", "Độ dày nét": "Stroke size", "đến": "to", "Ở đây không có PDF hay thư mục nào.": "No PDFs or folders here.", "” lên Drive lúc ": "” to Drive at ", "” nên tự lưu lên Drive cùng thư mục (": "” so it saves to Drive with that folder (", "” rồi sao lưu mọi sổ trong thư mục này vào đó. Sổ ông bỏ thêm vào sau cũng tự lên Drive luôn.": "” and back up every notebook in this folder there. Notebooks you add later go to Drive too.", "” sẽ lưu vào ": "” will save to ", "” trên Drive": "” on Drive", "” trên Drive…": "” on Drive…", "” từ Google Drive…": "” from Google Drive…", "” vào ": "” to ", "” vào máy.": "” to this device.", "” vào…": "” to…", "” về máy.": "” to this device.", "” về máy. Mở claude.ai, đính kèm tệp này": "” to this device. Open claude.ai, attach this file", "› Tìm “": "› Search “", "✨ Gửi cho Claude tóm tắt": "✨ Send to Claude to summarize", "Hai ngón tay để phóng to, kéo trang.": "Two fingers to zoom and pan.", "Ngôn ngữ: Tiếng Việt": "Language: Vietnamese", "Ngôn ngữ": "Language", "Cài đặt": "Settings", "Vàng": "Yellow", "Kem": "Cream", "Giấy Vàng": "Yellow paper", "Chưa nối": "Not connected"};
+const EN = {"Ô code": "Code box", "Gõ code ở đây…": "Type code here…", "Ngôn ngữ code": "Code language", "Tự nhận": "Auto", "Khác": "Other", "Lùi ra": "Outdent", "Thụt vào (Tab)": "Indent (Tab)", "Sắp xếp code cho ngay ngắn": "Tidy up the code", "Xoá ô code": "Delete code box", "Kéo để co giãn khung": "Drag to resize the box", "Ngôn ngữ cho ô code mới": "Language for new code boxes", "Tự nhận: app nhìn code rồi tự đoán. Ngôn ngữ nào cũng gõ được, đoán sai thì đổi ngay trên ô.": "Auto: the app looks at the code and guesses. Any language can be typed; if the guess is wrong, change it on the box.", "Có bản MyNote mới": "A new MyNote is ready", "Bấm Cập nhật ngay là app tự mở lại bằng bản mới, mất vài giây. Ghi chú vẫn giữ nguyên.": "Tap Update now and the app reopens on the new version in a few seconds. Your notes stay as they are.", "Bản đang dùng": "Current version", "Bản mới": "New version", "Cập nhật ngay": "Update now", "Đang cập nhật…": "Updating\u2026", "Thu gọn thanh công cụ (bấm). Giữ và kéo để dời": "Tuck the toolbar away (tap). Hold and drag to move", "Đã chuyển sổ về cửa sổ chính.": "Sent the notebook to the main window.", "Có sổ vừa được gộp vào cửa sổ chính.": "A notebook was added to the main window.", "Home": "Home", "Xếp trang ngang": "Pages side by side", "Xếp trang dọc": "Pages in a column", "Xếp trang dọc (cuộn xuống)": "Pages in a column (scroll down)", "Xếp trang ngang (vuốt sang bên)": "Pages side by side (swipe across)", "Các trang nối tiếp theo chiều ngang. Vuốt sang ngang để đổi trang.": "Pages now run side by side. Swipe across to change page.", "Các trang nối tiếp theo chiều dọc.": "Pages now run in a column.", "Mở sổ này ở cửa sổ mới": "Open this notebook in a new window", "Chuyển sổ này về cửa sổ chính": "Move this notebook to the main window", "Đặt cửa sổ này làm cửa sổ chính": "Make this the main window", "Giao diện sáng / tối": "Light / dark mode", "Tự động": "Auto", "Sáng": "Light", "Tối": "Dark", "Trang chủ (kệ sách)": "Home (bookshelf)", "Sổ đang mở": "Open notebooks", "Đóng tab": "Close tab", "Hoàn tác và làm lại": "Undo and redo", "Kéo để dời ô hoàn tác": "Drag to move the undo box", "Trang này": "This page", "Cách viết": "Writing", "Sổ này": "This notebook", "Ứng dụng": "App", "Tắt khi dùng bút cảm ứng: ngón tay lướt trang, hai ngón phóng to, lòng bàn tay không vẽ bậy.": "Turn off when using a stylus: a finger scrolls the page, two fingers zoom, and your palm can't draw.", "Không bìa": "No cover", "Không bìa (chỉ thấy trang 1)": "No cover (just page 1)", "Thêm màu": "More colors", "Cất thanh công cụ": "Hide toolbar", "Hiện thanh công cụ": "Show toolbar", "Mở ở cửa sổ mới": "Open in a new window", "Mở để viết ở cửa sổ mới": "Open to write in a new window", "Mở thêm một cửa sổ MyNote": "Open another MyNote window", "Đang tải Mục hay truy cập về máy…": "Saving Favorites to this device…", "Đang không có mạng · mở từ bản trên máy": "Offline · opening the copies on this device", "Có sẵn ngoài mạng · cập nhật lúc ": "Available offline · updated at ", "Không có mạng. Thư mục này chưa được tải về máy.": "No internet. This folder isn't saved on this device.", "Bỏ khỏi Mục hay truy cập: ": "Remove from Favorites: ", "Thêm vào Mục hay truy cập: ": "Add to Favorites: ", "Chỗ lưu": "Places", "Thêm Gmail": "Add Gmail", "Giống bản gốc": "As original", "Dạng bảng": "Table view", "Chỉ chữ": "Text only", "Google đang dựng lại tệp y như bản gốc…": "Google is rendering the file exactly like the original…", "Đang tải bản xem… ": "Downloading preview… ", "Không dựng được bản giống gốc (tệp quá lớn, mất mạng, hoặc chủ tệp chặn sao chép). Đang hiện dạng ": "Couldn't render it like the original (file too large, no connection, or the owner blocks copying). Showing it as ", "bảng.": "a table.", "chữ.": "text.", "Đang nhờ Google vẽ hình này…": "Asking Google to draw this image…", "Theo Gmail": "By Gmail", "Mục hay truy cập": "Favorites", "Thêm vào Mục hay truy cập": "Add to Favorites", "Bỏ khỏi Mục hay truy cập": "Remove from Favorites", "Đã thêm vào Mục hay truy cập.": "Added to Favorites.", "Đã bỏ khỏi Mục hay truy cập.": "Removed from Favorites.", "Chưa có mục nào": "Nothing here yet", " mục": " items", "Bấm ⋯ ở một thư mục hay file trên Drive › “Thêm vào Mục hay truy cập” để ghim nó ra đây, lần sau bấm một cái là vào liền.": "Tap ⋯ on a Drive folder or file › “Add to Favorites” to pin it here, so next time it's one tap away.", "Google Drive": "Google Drive", "Chọn một Gmail để mở Drive của nó": "Pick a Gmail to open its Drive", "Mở": "Open", " chưa nối trên máy này. Vào bánh răng › Google Drive để nối lại.": " isn't connected on this device. Open the gear › Google Drive to reconnect it.", "Xem": "View", "Xem ": "View ", "Vẫn mở": "Open anyway", "Đang tải từ Google Drive… ": "Downloading from Google Drive… ", "Tệp này lớn quá (": "This file is too large (", ") để mở trong app.": ") to open in the app.", "Tệp này nặng ": "This file is ", "Video được tải hết về bộ nhớ máy rồi mới phát, nên tốn dung lượng mạng và có thể chậm.": "The video is downloaded fully into memory before it plays, so it uses data and may be slow.", "Không mở được tệp này. Có thể nó bị hỏng hoặc là định dạng app chưa đọc được.": "Couldn't open this file. It may be damaged or in a format the app can't read yet.", "Đây là định dạng Office đời cũ (.doc, .xls, .ppt…), app chưa đọc được. Mở bằng Word/Excel/PowerPoint rồi lưu lại thành .docx, .xlsx hoặc .pptx là đọc được trong MyNote.": "This is an old Office format (.doc, .xls, .ppt…) the app can't read yet. Open it in Word/Excel/PowerPoint and save it as .docx, .xlsx or .pptx to read it in MyNote.", "Loại tệp Google này (biểu mẫu, bản đồ…) chỉ mở được trong app của Google.": "This kind of Google file (forms, maps…) only opens in Google's apps.", "MyNote chưa đọc được loại tệp này.": "MyNote can't read this kind of file yet.", "Máy này chưa đọc được ảnh HEIC. Trên điện thoại, chỉnh Camera chụp ở định dạng JPG (“Tương thích nhất”) là xem được.": "This device can't read HEIC photos. Set your camera to JPG (“Most compatible”) to view them.", "Không hiện được hình này.": "Couldn't show this image.", "Chạm vào hình để xem cỡ thật, kéo để xem các góc.": "Tap the image to see full size, then drag to look around.", "Máy này không phát được định dạng này (": "This device can't play this format (", "). MP4 và WebM thì chắc chắn được.": "). MP4 and WebM always work.", "Tệp dài quá, chỉ hiện phần đầu.": "The file is very long; only the beginning is shown.", "Bảng lớn quá, chỉ hiện ": "The table is very large; showing only the first ", " dòng và ": " rows and ", " cột đầu.": " columns.", "Đang mở tệp Word…": "Opening Word file…", "(Tệp Word này không có chữ.)": "(This Word file has no text.)", "Đang mở tệp Excel…": "Opening Excel file…", "Trang tính này trống.": "This sheet is empty.", "Đang mở tệp PowerPoint…": "Opening PowerPoint file…", "Bản trình chiếu này không có trang nào.": "This presentation has no slides.", "(Trang này chỉ có hình vẽ hoặc biểu đồ, app chưa vẽ lại được.)": "(This slide only has drawings or charts the app can't redraw yet.)", "Bảng tính": "Spreadsheet", "Hình ảnh": "Image", "Âm thanh": "Audio", "Văn bản": "Text", "Office cũ": "Old Office", "Tệp": "File", "Google Tài liệu": "Google Docs", "Google Trang tính": "Google Sheets", "Google Trang trình bày": "Google Slides", "Google Bản vẽ": "Google Drawings", "Đang tải từ Google Drive…": "Loading from Google Drive…", "Cloud": "Cloud", "Cloud · Google Drive": "Cloud · Google Drive", "Làm mới": "Refresh", "Chọn một Gmail để mở Drive của nó. Ở đây ông tạo thư mục, chuyển, đổi tên, thêm sổ hay mở PDF là làm thẳng trên Google Drive.": "Pick a Gmail to open its Drive. Here, creating folders, moving, renaming, adding notebooks or opening PDFs happens directly on Google Drive.", "Đang tải từ Google Drive…": "Loading from Google Drive…", "Không có gì được chia sẻ với Gmail này.": "Nothing is shared with this Gmail.", "Thư mục này đang trống. Bấm “Sổ mới”, “Mở PDF” hoặc “Thư mục mới” ở trên, nó sẽ được tạo ngay trong thư mục này trên Drive.": "This folder is empty. Tap “New notebook”, “Open PDF” or “New folder” above and it will be created right in this Drive folder.", "Thư mục trên Drive": "Drive folder", "Sổ MyNote": "MyNote notebook", "PDF": "PDF", "Thư mục mới trên Drive": "New folder on Drive", "Tên": "Name", "Đổi tên": "Rename", "Mở để viết": "Open to write", "Chuyển tới thư mục khác…": "Move to another folder…", "Xoá khỏi Drive": "Delete from Drive", "Chỉ chuyển được trong cùng một Gmail. Mỗi Drive giữ riêng nha.": "You can only move within the same Gmail. Each Drive stays separate.", "Đã đổi tên trên Drive.": "Renamed on Drive.", "Đã bỏ vào thùng rác của Drive.": "Moved to the Drive bin.", "Thư mục và mọi thứ bên trong sẽ vào thùng rác của Drive (lấy lại được trong 30 ngày).": "The folder and everything inside will go to the Drive bin (recoverable for 30 days).", "Tệp sẽ vào thùng rác của Drive (lấy lại được trong 30 ngày).": "The file will go to the Drive bin (recoverable for 30 days).", " Sổ trên máy vẫn còn, chỉ thôi lưu lên Drive.": " The notebook stays on this device; it just stops saving to Drive.", "Đã tạo thư mục “": "Created folder “", "” trên Drive.": "” on Drive.", "Đã chuyển “": "Moved “", "” tới ": "” to ", "Sẽ lưu vào ": "Will save to ", "” khỏi Drive?": "” from Drive?", "Xoá “": "Delete “", "Mở ": "Open ", "Tuỳ chọn ": "Options ", " (Tài khoản trường đôi khi bị nhà trường chặn app ngoài.)": " (School accounts sometimes block outside apps.)", " (đang ở đây)": " (you are here)", " Chưa được: ": " Not done: ", " rồi dán lời nhờ đã chép sẵn.": " and paste the request that was already copied.", " sổ": " notebooks", " trang thành PDF…": " pages into a PDF…", " trang từ “": " pages from “", " trang). Viết thoải mái, xong bấm ⋯ để lưu ra PDF.": " pages). Write freely, then tap ⋯ to save it as a PDF.", " · Drive lỗi": " · Drive error", " · chưa nối trên máy này": " · not connected on this device", " · cần đăng nhập lại": " · needs sign-in again", "), bấm Cập nhật trên hộp thoại.": "), tap Update in the dialog.", "), bấm Tải lại.": "), tap Reload.", "+ Thêm Gmail khác…": "+ Add another Gmail…", "+ Thêm tài khoản": "+ Add account", "+ Thêm tài khoản Google": "+ Add Google account", ". Giữ lâu để đổi màu này": ". Long-press to change this color", "5–10 ý chính, đọc trong 1 phút.": "5–10 key points, a 1-minute read.", "App Android: bản này chưa có nút kiểm tra. Tắt hẳn MyNote rồi mở lại, app sẽ tự báo nếu có bản mới.": "Android app: this version can't check yet. Close MyNote fully and reopen it; the app will tell you if there is a new version.", "App Android: chưa hỏi được máy chủ, kiểm tra mạng rồi thử lại.": "Android app: couldn't reach the server. Check your connection and try again.", "App Android: chưa hỏi được máy chủ, thử lại sau nha.": "Android app: couldn't reach the server. Try again later.", "App Android: có bản mới (số ": "Android app: a new version is available (no. ", "App Android: đang cập nhật rồi.": "Android app: already updating.", "App Android: đang là bản mới nhất.": "Android app: up to date.", "Bìa": "Cover", "Bìa sổ": "Notebook cover", "Bút": "Pen", "Bút dạ quang": "Highlighter", "Bản app Android": "Android app version", "Bản web (ghi chú, công cụ)": "Web version (notes, tools)", "Bản web: chưa kiểm tra được (cần có mạng).": "Web version: couldn't check (needs internet).", "Bản web: có bản mới (": "Web version: a new version is available (", "Bản web: đang là bản mới nhất.": "Web version: up to date.", "Bỏ chọn": "Deselect", "Bộ câu hỏi kèm đáp án để tự kiểm tra.": "A set of questions with answers to test yourself.", "Bộ nhớ sao lưu đã đầy. Ghi chú vẫn lưu trên máy này.": "Backup storage is full. Your notes are still saved on this device.", "Chi tiết": "Detailed", "Chia theo từng phần, giữ định nghĩa, công thức, ví dụ.": "Split by section, keeping definitions, formulas and examples.", "Chuyển vào thư mục…": "Move to folder…", "Chuyển “": "Move “", "Chào ông! Đây là sổ mẫu.": "Hi there! This is a sample notebook.", "Chèn hình ảnh": "Insert image", "Chèn trang từ tệp PDF": "Insert pages from a PDF", "Chưa có thư mục hay sổ nào lưu vào Gmail này. Bấm ⋯ ở một thư mục › “Lưu cả thư mục lên Google Drive” rồi chọn Gmail này.": "No folders or notebooks save to this Gmail yet. Tap ⋯ on a folder › “Save whole folder to Google Drive” and pick this Gmail.", "Chưa lưu lên Google Drive": "Not saved to Google Drive", "Chưa nối tài khoản Google nào. Ông nối được nhiều tài khoản, vd Gmail trường cho sổ học, Gmail riêng cho việc cá nhân.": "No Google account connected yet. You can connect several, e.g. a school Gmail for class notes and a personal Gmail for personal ones.", "Chưa sao lưu lần nào từ máy này.": "Never backed up from this device.", "Chưa sổ nào có chỗ lưu trên Drive. Bấm dấu ba chấm ở một sổ › “Lưu lên Google Drive” để chọn.": "No notebook has a Drive location yet. Tap the three dots on a notebook › “Save to Google Drive” to pick one.", "Chưa thấy bản sao lưu MyNote nào trong Drive của tài khoản này.": "No MyNote backups found in this account's Drive.", "Chạm vào nét nào là xoá nguyên nét đó.": "Touch a stroke to erase the whole stroke.", "Chấm": "Dotted", "Chỉ lưu trên máy": "Saved on this device only", "Chỉ tẩy bút dạ quang": "Erase highlighter only", "Chỉ xoá phần nét mà tẩy đi qua.": "Erase only the part of the stroke the eraser passes over.", "Chọn PDF trong điện thoại": "Choose a PDF on this device", "Chọn PDF trên Google Drive": "Choose a PDF on Google Drive", "Chọn PDF từ Google Drive": "Choose a PDF from Google Drive", "Chọn bản muốn lấy về (mới nhất ở trên):": "Choose the backup to restore (newest first):", "Chọn chỗ lưu": "Choose location", "Chọn chỗ lưu trên Drive": "Choose a location on Drive", "Chọn chỗ lưu trên Drive cho sổ này trước nha.": "Choose a Drive location for this notebook first.", "Chọn loại giấy cho trang mới. Trang sẽ được thêm vào cuối sổ.": "Choose the paper for the new page. It will be added at the end of the notebook.", "Chọn màu tuỳ ý": "Custom color", "Chọn một Gmail thì sau khi tạo, MyNote mở Drive của Gmail đó để ông chọn chỗ lưu luôn.": "Pick a Gmail and, after creating, MyNote opens that Gmail's Drive so you can choose where to save.", "Chọn một chỗ, hoặc giữ nút chấm ⠿ ở đầu thanh công cụ rồi kéo nó tới bất kỳ đâu trên màn hình. Thả sát mép thì nó dính vào mép đó.": "Pick a spot, or hold the ⠿ handle at the start of the toolbar and drag it anywhere on screen. Drop it near an edge and it sticks to that edge.", "Chọn trang": "Choose pages", "Chọn tài khoản Google và chỗ để đặt thư mục. MyNote sẽ tạo trên Drive một thư mục tên “": "Choose a Google account and where to put the folder. MyNote will create a Drive folder named “", "Các trang của tệp PDF sẽ được chèn ngay sau trang đang mở.": "The PDF's pages will be inserted right after the current page.", "Cách xếp kệ sách": "Shelf layout", "Có lỗi với Google Drive": "Google Drive error", "Cả sổ (": "Whole notebook (", "Cần cập nhật app MyNote bản mới để chọn PDF trong máy (mở lại app sẽ có thông báo cập nhật). Tạm thời chọn PDF từ Google Drive được nha.": "Update the MyNote app to pick PDFs on this device (reopen the app to see the update prompt). For now you can pick a PDF from Google Drive.", "Cần cập nhật app MyNote bản mới để gửi cho Claude. Mở lại app sẽ có thông báo cập nhật nha.": "Update the MyNote app to send to Claude. Reopen the app to see the update prompt.", "Cần cập nhật app MyNote bản mới để lưu PDF vào máy (mở lại app sẽ có thông báo cập nhật). Tạm thời ông lưu lên Google Drive được nha.": "Update the MyNote app to save PDFs to this device (reopen the app to see the update prompt). For now you can save to Google Drive.", "Cần đăng nhập lại Google": "Google sign-in needed again", "Cỡ chữ ": "Text size ", "Cỡ tẩy ": "Eraser size ", "Drive của tôi": "My Drive", "Drive: bấm để đăng nhập lại": "Drive: tap to sign in again", "Dưới": "Bottom", "Dời lên trước một trang": "Move up one page", "Dời ra sau một trang": "Move down one page", "Dời thanh công cụ (kéo đi, hoặc bấm để chọn vị trí)": "Move toolbar (drag, or tap to choose a position)", "Dụng cụ": "Tools", "Giấy ": "Paper ", "Giữ bút để nắn hình (thẳng, tròn, vuông…)": "Hold the pen to snap shapes (lines, circles, squares…)", "Giữ một trang rồi kéo để đổi thứ tự (chuột thì kéo luôn). Bấm dấu ba chấm để nhân bản, dời hoặc xoá trang.": "Hold a page and drag to reorder (with a mouse, just drag). Tap the three dots to duplicate, move or delete a page.", "Google Drive từ chối": "Google Drive refused", "Gõ chữ": "Text", "Gạch nung": "Brick", "Gỡ": "Remove", "Gỡ ": "Remove ", "Gửi cho Claude": "Send to Claude", "Gửi cho Claude tóm tắt": "Send to Claude to summarize", "Gửi phần nào": "What to send", "Hoàn tác": "Undo", "Huỷ": "Cancel", "Hỏi–đáp ôn thi": "Exam Q&A", "Hồng đào": "Peach", "Khoanh vùng (lasso)": "Lasso select", "Không có mạng, chưa gửi lên Drive được. Có mạng lại thì thử lại nha.": "No internet, couldn't upload to Drive. Try again when you're back online.", "Không có thư mục nào được chia sẻ với tài khoản này.": "No folders are shared with this account.", "Không gửi được cho Claude. Thử lại nha.": "Couldn't send to Claude. Please try again.", "Không lưu được tệp vào máy. Thử lại hoặc lưu lên Google Drive nha.": "Couldn't save the file to this device. Try again or save to Google Drive.", "Không mở được hình này. Thử ảnh JPG hoặc PNG nha.": "Couldn't open this image. Try a JPG or PNG.", "Không mở được tệp này. Có thể nó không phải PDF hoặc đã bị hỏng.": "Couldn't open this file. It may not be a PDF, or it may be damaged.", "Không thấy PDF nào có tên như vậy.": "No PDF with that name.", "Không tìm thấy thư mục hoặc tệp trên Drive (có thể đã bị xoá). Chọn lại chỗ lưu nha.": "Folder or file not found on Drive (it may have been deleted). Please choose the location again.", "Không tạo được PDF. Thử lại nha.": "Couldn't create the PDF. Please try again.", "Không tải được bộ tạo PDF. Kiểm tra mạng rồi thử lại.": "Couldn't load the PDF maker. Check your connection and try again.", "Không tải được bộ đọc PDF. Kiểm tra mạng rồi thử lại.": "Couldn't load the PDF reader. Check your connection and try again.", "Không tải được phần đăng nhập Google. Kiểm tra mạng rồi thử lại.": "Couldn't load Google sign-in. Check your connection and try again.", "Không vẽ được trang PDF này. Kiểm tra mạng (lần đầu cần tải bộ đọc PDF) rồi mở lại.": "Couldn't draw this PDF page. Check your connection (the PDF reader downloads the first time) and reopen.", "Kiểm tra cập nhật": "Check for updates", "Kiểm tra lại": "Check again", "Kiểu tóm tắt": "Summary style", "Kiểu tẩy": "Eraser type", "Kéo thêm để thêm trang mới": "Pull more to add a new page", "Kéo trang": "Pan", "Kéo để di chuyển": "Drag to move", "Kéo để đổi cỡ": "Drag to resize", "Kẻ dòng": "Lined", "Kệ sách": "Bookshelf", "Kệ sách (ngoài thư mục)": "Bookshelf (outside folders)", "Loại giấy": "Paper", "Loại giấy cho trang ": "Paper for page ", "Loại giấy cho trang mới": "Paper for the new page", "Làm lại": "Redo", "Lúc đăng nhập ông chưa cho phép Google Drive. Thử lại và nhớ tích ô Drive nha.": "Google Drive access wasn't allowed at sign-in. Try again and remember to tick the Drive box.", "Lưu": "Save", "Lưu PDF lên Drive ngay": "Save PDF to Drive now", "Lưu cả thư mục lên Google Drive": "Save whole folder to Google Drive", "Lưu lên Google Drive": "Save to Google Drive", "Lưu lên Google Drive bị lỗi": "Saving to Google Drive failed", "Lưu ra tệp PDF trong máy": "Save as a PDF on this device", "Lưu sổ này lên Google Drive": "Save this notebook to Google Drive", "Lưu sổ này ra tệp PDF trong máy": "Save this notebook as a PDF on this device", "Lưu thư mục này lên Google Drive": "Save this folder to Google Drive", "Lưu trên máy này": "Saved on this device", "Lưu vào đây": "Save here", "Lấy bản này về máy?": "Restore this backup?", "Lấy sổ từ Drive về": "Restore notebooks from Drive", "Lấy về": "Restore", "Lần sao lưu gần nhất: ": "Last backup: ", "Lần tự sao lưu trước bị lỗi: ": "Last automatic backup failed: ", "MyNote chưa được cài mã đăng nhập Google, nên chưa dùng Drive được.": "MyNote has no Google sign-in key set up yet, so Drive can't be used.", "MyNote gói các trang thành một tệp PDF rồi mở app Claude. Lời nhờ tóm tắt đã được chép sẵn: nếu ô chat còn trống, ông giữ tay vào ô chat và chọn Dán là xong.": "MyNote packs the pages into a PDF and opens the Claude app. The summary request is already copied: if the chat box is empty, long-press it and choose Paste.", "MyNote sẽ thôi dùng tài khoản này trên máy này. Sổ và các bản trên Drive vẫn còn nguyên. Những sổ đang lưu vào tài khoản này sẽ ngưng tự sao lưu cho tới khi ông nối lại.": "MyNote will stop using this account on this device. Your notebooks and the copies on Drive stay as they are. Notebooks saving to this account will pause automatic backup until you reconnect it.", "Màu": "Color", "Màu ": "Color ", "Màu giấy": "Paper color", "Màu hay dùng": "Favorite colors", "Màu khác": "More colors", "Màu nhanh": "Quick colors", "Màu thư mục": "Folder color", "Màu và cỡ nét": "Color and size", "Máy này không còn tệp PDF gốc của trang này (khôi phục bản sao lưu để lấy lại).": "This device no longer has the original PDF for this page (restore a backup to get it back).", "Mù tạt": "Mustard", "Mận chín": "Plum", "Mẹo: giữ lâu một ô màu trên thanh công cụ để thay nó bằng màu ông hay dùng.": "Tip: long-press a color on the toolbar to replace it with one you use often.", "Mọi thứ trên trang này sẽ mất và không lấy lại được.": "Everything on this page will be lost and can't be recovered.", "Mỗi sổ là một file PDF trong thư mục này, mở bằng app nào cũng đọc được. MyNote vẫn lấy PDF đó về để viết tiếp được.": "Each notebook is a PDF in this folder that any app can open. MyNote can still bring that PDF back so you can keep writing.", "Mỗi sổ lưu vào một tài khoản và thư mục riêng do ông chọn: bấm dấu ba chấm ở sổ › “Lưu lên Google Drive”. Sổ có chỗ lưu sẽ tự sao lưu khi ông viết thêm.": "Each notebook saves to an account and folder you choose: tap the three dots on a notebook › “Save to Google Drive”. Notebooks with a location back up automatically as you write.", "Mỗi trang PDF thành một trang trong sổ mới để ông viết, tô, gõ chữ lên. Xong thì lưu lại thành tệp PDF (chữ gốc vẫn sắc nét).": "Each PDF page becomes a page in a new notebook you can write, highlight and type on. Then save it back as a PDF (the original text stays crisp).", "Một trang quá dày để sao lưu lên mạng, nhưng vẫn lưu an toàn trên máy này.": "One page is too heavy to back up online, but it is still saved safely on this device.", "Mở PDF": "Open PDF", "Mở sổ": "Open notebook", "Mở sổ ": "Open notebook ", "Mở thư mục": "Open folder", "Mở thư mục ": "Open folder ", "Mở thư mục trên Drive": "Open folder on Drive", "Mở trang ": "Open page ", "Mở trang này": "Open this page", "Mở tệp PDF": "Open a PDF", "Ngắn gọn": "Short", "Nhân bản": "Duplicate", "Nhân bản trang này": "Duplicate this page", "Nổi dọc": "Floating, vertical", "Nổi ngang": "Floating, horizontal", "PDF gần đây": "Recent PDFs", "PDF mở gần đây": "Recently opened PDFs", "PDF này có mật khẩu. Ông mở khoá nó trước (bỏ mật khẩu) rồi thử lại nha.": "This PDF has a password. Unlock it first (remove the password) and try again.", "Phiên bản": "Version", "Phiên bản và cập nhật": "Version and updates", "Phiên bản và kiểm tra cập nhật": "Version and update check", "Phải": "Right", "Phần lưu cả thư mục lên Drive đang được làm, sắp có nha.": "Saving whole folders to Drive is being built and coming soon.", "Rừng thông": "Pine", "Sao lưu chưa trọn": "Backup incomplete", "Sao lưu cả thư mục ngay": "Back up whole folder now", "Sao lưu mọi sổ ngay": "Back up all notebooks now", "Sổ": "Notebook", "Sổ chưa đặt tên": "Untitled notebook", "Sổ mới": "New notebook", "Sổ mới trong thư mục": "New notebook in folder", "Sổ này chưa chọn chỗ lưu trên Drive.": "This notebook has no Drive location yet.", "Sổ này chưa có chỗ lưu. Chọn tài khoản Google và thư mục, MyNote sẽ cất sổ vào đó và tự sao lưu mỗi khi ông viết thêm.": "This notebook has no save location yet. Choose a Google account and folder, and MyNote will keep it there and back it up whenever you write.", "Sổ này chỉ còn lưu trên máy. Các bản đã có trên Drive vẫn còn nguyên.": "This notebook is now saved on this device only. Copies already on Drive stay as they are.", "Sổ này nằm trong thư mục “": "This notebook is in the folder “", "Sổ tay viết tay của ông": "Your handwritten notebooks", "Sổ trong bản sao lưu này sẽ thay cho sổ cùng tên đang có trên máy (nếu có). Muốn chắc ăn thì sao lưu sổ hiện tại trước.": "Notebooks in this backup will replace notebooks with the same name on this device (if any). To be safe, back up your current notebooks first.", "Sổ đầu tiên": "First notebook", "Sổ “": "Notebook “", "Sửa sổ": "Edit notebook", "Sửa thư mục": "Edit folder", "Than chì": "Graphite", "Thêm một tài khoản Google ở trên trước nha.": "Add a Google account above first.", "Thêm một tài khoản Google ở trên để chọn PDF.": "Add a Google account above to choose a PDF.", "Thêm một tài khoản Google ở trên để chọn chỗ lưu.": "Add a Google account above to choose a location.", "Thêm trang": "Add page", "Thêm trang mới": "Add a new page", "Thêm trang trống phía sau": "Add a blank page after", "Thêm tuỳ chọn": "More options", "Thôi lưu sổ này lên Drive": "Stop saving this notebook to Drive", "Thôi lưu thư mục này lên Drive": "Stop saving this folder to Drive", "Thư mục chưa đặt tên": "Untitled folder", "Thư mục mới": "New folder", "Thư mục này chưa có PDF, mở thư mục con để tìm tiếp.": "No PDFs in this folder yet; open a subfolder to keep looking.", "Thư mục này chưa có thư mục con. Bấm “Lưu vào đây” để lưu ngay tại đây.": "This folder has no subfolders. Tap “Save here” to save right here.", "Thư mục này chỉ còn lưu trên máy. Những gì đã có trên Drive vẫn còn nguyên.": "This folder is now saved on this device only. What's already on Drive stays as it is.", "Thư mục · ": "Folder · ", "Thư mục đang trống.": "This folder is empty.", "Thư mục “": "Folder “", "Thư viện sổ tay": "Notebook library", "Thả tay để thêm trang mới": "Release to add a new page", "Thả vào đây để đưa ra kệ sách": "Drop here to move to the bookshelf", "Trang này": "This page", "Trang trước": "Previous page", "Trang sau": "Next page", "Trang viết": "Page", "Trái": "Left", "Trên": "Top", "Trình duyệt chặn cửa sổ đăng nhập Google. Bấm lại nút một lần nữa nha.": "The browser blocked the Google sign-in window. Tap the button once more.", "Trình duyệt này không cho lưu lâu dài. Ghi chú sẽ được sao lưu lên mạng nếu có thể.": "This browser doesn't allow long-term storage. Notes will be backed up online when possible.", "Trơn": "Plain", "Trả về màu mặc định": "Reset to default colors", "Trắng": "White", "Trống": "Empty", "Trời trong": "Sky", "Tuỳ chọn": "Options", "Tuỳ chọn sổ ": "Notebook options ", "Tuỳ chọn thư mục ": "Folder options ", "Tuỳ chọn trang ": "Page options ", "Tuỳ chọn trang này (nhân bản, dời, đổi giấy…)": "Options for this page (duplicate, move, change paper…)", "Tài khoản Google": "Google account", "Tài khoản Google của chỗ lưu này chưa được nối trên máy này. Vào nút bánh răng › Google Drive để thêm tài khoản.": "The Google account for this location isn't connected on this device. Open the gear button › Google Drive to add it.", "Tài khoản đã nối": "Connected accounts", "Tên sổ": "Notebook name", "Tên thư mục": "Folder name", "Tên thư mục mới": "New folder name", "Tìm PDF theo tên…": "Search PDFs by name…", "Tóm tắt ngắn gọn thành 5–10 ý chính.": "Summarize briefly in 5–10 key points.", "Tạo": "Create", "Tạo sổ": "Create notebook", "Tạo sổ mới": "Create a new notebook", "Tạo thư mục": "Create folder", "Tạo thư mục mới rồi chuyển vào": "Create a new folder and move it there", "Tải lại để dùng bản mới": "Reload to use the new version", "Tất cả": "All", "Tất cả trang": "All pages", "Tẩy": "Eraser", "Tẩy cả nét": "Stroke eraser", "Tẩy từng phần": "Partial eraser", "Tắt khi dùng bút cảm ứng: ngón tay sẽ không vẽ, tránh lòng bàn tay vẽ bậy. Khi tắt: một ngón để lướt trang, hai ngón để phóng to. Bút ở gần màn hình thì ngón tay bị bỏ qua. Hai ngón chạm nhẹ một cái để hoàn tác.": "Turn off when using a stylus: fingers won't draw, so your palm can't make stray marks. When off: one finger scrolls, two fingers zoom. Fingers are ignored while the pen is near the screen. Tap with two fingers to undo.", "Tệp PDF": "PDF file", "Tệp này không phải bản sao lưu của MyNote, hoặc đã bị hỏng.": "This file isn't a MyNote backup, or it is damaged.", "Tệp này không phải hình ảnh.": "This file isn't an image.", "Từ trang": "From page", "Tự động sao lưu khi có thay đổi": "Back up automatically on changes", "Viết bằng ngón tay": "Draw with finger", "Ví dụ: Ghi chú Toán": "e.g. Math notes", "Ví dụ: Học kỳ 1": "e.g. Semester 1", "Vùng đã chọn": "Selection", "Về kệ sách": "Back to bookshelf", "Vị trí thanh công cụ": "Toolbar position", "Vừa khung trang": "Fit page", "Xanh bạc hà": "Mint", "Xanh mực": "Ink blue", "Xem tất cả trang": "All pages", "Xoay thanh công cụ (ngang/dọc)": "Rotate toolbar (horizontal/vertical)", "Xoá": "Delete", "Xoá hết nét trên trang này": "Clear this page", "Xoá sổ": "Delete notebook", "Xoá sổ này": "Delete this notebook", "Xoá sổ “": "Delete notebook “", "Xoá thư mục": "Delete folder", "Xoá thư mục “": "Delete folder “", "Xoá trang": "Delete page", "Xoá trang ": "Delete page ", "Xoá trang này": "Delete this page", "Xoá ô chữ": "Delete text box", "Xuất PDF lên Google Drive": "Export PDF to Google Drive", "Xuất sổ này ra PDF lên Google Drive": "Export this notebook as a PDF to Google Drive", "bản cũ": "older", "không đọc được email": "couldn't read email", "mới": "new", "Ô vuông": "Grid", "Ông đã huỷ, chưa lưu tệp nào.": "Cancelled; no file was saved.", "Ông đã đóng cửa sổ đăng nhập Google, chưa làm gì cả.": "You closed the Google sign-in window; nothing was changed.", "Đang chờ lưu lên Google Drive": "Waiting to save to Google Drive", "Đang có một cửa sổ đăng nhập Google mở rồi.": "A Google sign-in window is already open.", "Đang gói ": "Packing ", "Đang gửi lên Drive…": "Uploading to Drive…", "Đang kiểm tra…": "Checking…", "Đang mở thư mục…": "Opening folder…", "Đang mở “": "Opening “", "Đang sao lưu…": "Backing up…", "Đang tìm các bản sao lưu…": "Looking for backups…", "Đang tìm…": "Searching…", "Đang tạo PDF cho “": "Creating PDF for “", "Đang tạo thư mục “": "Creating folder “", "Đang tải bản sao lưu…": "Downloading backup…", "Đang tải “": "Downloading “", "Đang đồng bộ…": "Syncing…", "Đã chuyển vào “": "Moved to “", "Đã chèn ": "Inserted ", "Đã chèn hình. Kéo hình để dời chỗ, kéo chấm tròn ở góc để đổi cỡ.": "Image inserted. Drag it to move; drag the corner dot to resize.", "Đã lưu lên Google Drive": "Saved to Google Drive", "Đã lưu “": "Saved “", "Đã mở “": "Opened “", "Đã nhân bản trang ": "Duplicated page ", "Đã nhận bút cảm ứng. Giờ bút để viết, ngón tay để lướt trang. Khi bút ở gần màn hình thì ngón tay bị bỏ qua.": "Stylus detected. Now the pen writes and fingers scroll. Fingers are ignored while the pen is near the screen.", "Đã nối ": "Connected ", "Đã sao lưu": "Backed up", "Đã thêm trang ": "Added page ", "Đã tải “": "Downloaded “", "Đã xoá sổ": "Notebook deleted", "Đã xoá thư mục": "Folder deleted", "Đã xoá trang. Bấm Hoàn tác nếu lỡ tay.": "Page deleted. Tap Undo if that was a mistake.", "Đã đưa ra kệ sách": "Moved to the bookshelf", "Đóng": "Close", "Đăng nhập Google không được": "Google sign-in failed", "Đăng nhập lại": "Sign in again", "Được chia sẻ với tôi": "Shared with me", "Để sau": "Later", "Đổi chỗ lưu": "Change location", "Đổi loại giấy trang này": "Change this page's paper", "Đổi màu vùng chọn": "Recolor selection", "Đổi tên và bìa": "Rename and cover", "Đổi tên và bìa sổ": "Rename and change cover", "Đổi tên và màu": "Rename and color", "Đổi ô màu": "Change color slot", "Đổi ô màu số ": "Change color slot ", "Độ dày ": "Size ", "Độ dày nét": "Stroke size", "đến": "to", "Ở đây không có PDF hay thư mục nào.": "No PDFs or folders here.", "” lên Drive lúc ": "” to Drive at ", "” nên tự lưu lên Drive cùng thư mục (": "” so it saves to Drive with that folder (", "” rồi sao lưu mọi sổ trong thư mục này vào đó. Sổ ông bỏ thêm vào sau cũng tự lên Drive luôn.": "” and back up every notebook in this folder there. Notebooks you add later go to Drive too.", "” sẽ lưu vào ": "” will save to ", "” trên Drive": "” on Drive", "” trên Drive…": "” on Drive…", "” từ Google Drive…": "” from Google Drive…", "” vào ": "” to ", "” vào máy.": "” to this device.", "” vào…": "” to…", "” về máy.": "” to this device.", "” về máy. Mở claude.ai, đính kèm tệp này": "” to this device. Open claude.ai, attach this file", "› Tìm “": "› Search “", "✨ Gửi cho Claude tóm tắt": "✨ Send to Claude to summarize", "Hai ngón tay để phóng to, kéo trang.": "Two fingers to zoom and pan.", "Ngôn ngữ: Tiếng Việt": "Language: Vietnamese", "Ngôn ngữ": "Language", "Cài đặt": "Settings", "Vàng": "Yellow", "Kem": "Cream", "Giấy Vàng": "Yellow paper", "Chưa nối": "Not connected"};
 Object.assign(EN, {"Đồng bộ giữa các máy": "Sync between devices", "Tự đồng bộ giữa các máy": "Sync between devices automatically", "Đang nối với Drive…": "Connecting to Drive…", "Đang gửi…": "Sending…", "Đã đồng bộ": "Synced", "Mất mạng. Có mạng lại sẽ tự gửi tiếp.": "Offline. It will continue when the network is back.", "Cần đăng nhập lại Google để đồng bộ tiếp.": "Sign in to Google again to keep syncing.", "Đồng bộ đang trục trặc, sẽ tự thử lại.": "Sync ran into a problem and will retry by itself.", "Đang tắt.": "Turned off.", "Sổ này chỉ lưu trên máy. Chọn chỗ lưu trên Google Drive thì mới đồng bộ được.": "This notebook is only on this device. Choose a place on Google Drive for it to sync.", "Mở một sổ có lưu trên Google Drive để đồng bộ.": "Open a notebook saved on Google Drive to sync.", "Đang nối thẳng cùng Wi-Fi. Nét viết hiện bên kia gần như ngay.": "Linked directly on the same Wi-Fi. Strokes show up on the other device almost at once.", "Chưa thấy máy nào khác mở sổ này.": "No other device has opened this notebook yet.", "Nối thẳng cùng Wi-Fi": "Direct, same Wi-Fi", "Đang mở · nối thẳng cùng Wi-Fi": "Open now · direct, same Wi-Fi", "Đang mở · qua Google Drive": "Open now · through Google Drive", "Không mở sổ này": "Not in this notebook", "Máy khác": "Other devices", "Tên máy này": "This device's name", "Nét viết chỉ đi giữa các máy của ông và Google Drive của ông, luôn mã hoá, không qua server nào khác.": "Strokes only travel between your devices and your own Google Drive, always encrypted, through no other server.", "Đồng bộ ngay": "Sync now"}); // live sync
 const EN_RX = [
   [/^Đã cập nhật lên bản (.+)\.$/, 'Updated to version $1.'], [/^Trang (\d+)$/, 'Page $1'], [/^Cả sổ \((\d+) trang\)$/, 'Whole notebook ($1 pages)'],
@@ -979,6 +1004,7 @@ const TOOLS = {
   hl:     { colors:['#FFE14D','#8EF0A6','#FF9ED1','#8FD3FF','#FFC078'], sizes:[9,14,22,34] },
   eraser: { colors:[], sizes:[6,10,22,40,64] },
   text:   { colors:['#1C1F26','#2453D6','#D23C3C','#1F8A5B','#7A3FC4'], sizes:[20,28,40] },
+  code:   { colors:[], sizes:[16,20,26,34] },
 };
 
 function coverStyle(key) { if (key === 'none') return 'background:#FBF2CC'; const c = COVERS[key] || COVERS.cobalt; return `background:${c.pat},${c.bg}`; }
@@ -1300,7 +1326,7 @@ function pageCover(nb) {
     }
     await preloadImages(pg).catch(() => {});
     drawImages(x, pg); drawStrokes(x, pg.strokes || []);
-    for (const t of pg.texts || []) { x.fillStyle = t.c; x.font = `${t.s}px ${bodyFont()}`; String(t.txt).split('\n').forEach((ln, i) => x.fillText(ln, t.x + 6, t.y + t.s * (1.05 + i * 1.35))); }
+    drawTexts(x, pg); drawCodes(x, pg);
   } catch {} })();
   return c;
 }
@@ -1587,7 +1613,7 @@ let liveX = liveC.getContext('2d');
 const inkLo = el('canvas', { class:'ink inklo' }); inkC.before(inkLo); const inkLoX = inkLo.getContext('2d');
 function inkT(ctx) { ctx.setTransform(ed.k, 0, 0, ed.k, -ed.ox * ed.k, -ed.oy * ed.k); }
 const prefs = (() => { try { return JSON.parse(localStorage.getItem('somuc.prefs')) || {}; } catch { return {}; } })();
-const tset = Object.assign({ pen:{ c:'#1C1F26', s:1 }, hl:{ c:'#FFE14D', s:1 }, eraser:{ s:1 }, text:{ c:'#1C1F26', s:1 } }, prefs.tset || {});
+const tset = Object.assign({ pen:{ c:'#1C1F26', s:1 }, hl:{ c:'#FFE14D', s:1 }, eraser:{ s:1 }, text:{ c:'#1C1F26', s:1 }, code:{ s:1, lang:'auto' } }, prefs.tset || {});
 if (!tset.eraser.mode) tset.eraser.mode = 'stroke';
 // 2026-12-13: pen, highlighter and eraser each got one smaller size at the front, so saved size positions shift by one
 const SIZE_V = 2;
@@ -1747,7 +1773,7 @@ async function goPage(i, fit) {
 // makes page i the live (editable) page without moving the view
 function showPage(i) {
   const pg = lay.pages[i]; if (!pg) return;
-  if (document.activeElement && document.activeElement.isContentEditable) document.activeElement.blur();
+  blurText();
   const prev = ed.page, oy = docOy(), ox = docOx();
   clearSel();
   ed.idx = i; ed.page = pg; ed.ty = oy + lay.tops[i] * ed.s; ed.tx = ox + (lay.lefts[i] || 0) * ed.s;
@@ -1830,7 +1856,7 @@ function applyTransform() {
   // a moment after they stop, the layer is dropped again so paper lines and typed text get redrawn sharp at the new zoom
   if (!docMoving) { docMoving = true; docEl.classList.add('mv'); if (ed.tiled) { if (ed.loDirty) drawLo(); inkLo.style.display = 'block'; } }
   clearTimeout(docMoveT); docMoveT = setTimeout(settleDoc, 350);
-  placeSelUI(); queueSheets(); placePull();
+  placeSelUI(); queueSheets(); placePull(); placeCodeBar();
   schedulePdfTile();
 }
 let docMoving = false, docMoveT = 0;
@@ -1947,6 +1973,7 @@ function paintSheet(sh) {
       sh.bgW = want; sh.bgBusy = false; if (!sh.dead && sh.bgW !== pdfViewW()) paintSoon(sh);
     });
   }
+  sheetCodes(sh, live);
   if (live) { if (sh.cv) sh.cv.width = sh.cv.height = 0; dropInkTile(sh); return; } // covered by the live page
   if (!sh.imgP && pg.images.length) sh.imgP = preloadImages(pg).then(() => { if (!sh.dead) paintSoon(sh); });
   let cv = sh.cv; if (!cv) { cv = sh.cv = el('canvas', { class:'sheetcv' }); sh.el.append(cv); }
@@ -1959,7 +1986,7 @@ function paintSheet(sh) {
 function drawSheetContent(c, pg, clip) {
   drawImages(c, pg);
   if (!sheetFont) sheetFont = getComputedStyle(document.body).fontFamily;
-  for (const t of pg.texts) { c.fillStyle = t.c; c.font = `${t.s}px ${sheetFont}`; String(t.txt).split('\n').forEach((ln, i) => c.fillText(ln, t.x + 6, t.y + 4 + t.s * (1.05 + i * 1.35))); }
+  drawTexts(c, pg, sheetFont);
   drawStrokes(c, pg.strokes, s => { const b = s.bb; return !(clip && b && (b[2] < clip[0] || b[0] > clip[2] || b[3] < clip[1] || b[1] > clip[3])); });
 }
 /* Other pages on screen: once the view stops, the visible part of each is drawn again at exactly the screen's pixels on
@@ -1979,6 +2006,7 @@ function renderSheetTiles() {
     const dx0 = Math.floor(Math.max(X(0), r.left * dpr)), dx1 = Math.ceil(Math.min(X(PAGE_W), (r.left + w) * dpr));
     const dy0 = Math.floor(Math.max(Y(0), r.top * dpr)), dy1 = Math.ceil(Math.min(Y(H), (r.top + h) * dpr));
     if (dx1 - dx0 < 4 || dy1 - dy0 < 4) { dropInkTile(sh); continue; }
+    sheetCodeInk(sh);
     const cw = dx1 - dx0, ch = dy1 - dy0, x0 = (dx0 / dpr - r.left - ox) / s - left, y0 = (dy0 / dpr - r.top - oy) / s - top;
     const key = [k.toFixed(4), x0.toFixed(2), y0.toFixed(2), cw, ch].join(':');
     if (sh.tile && sh.tileKey === key) continue;
@@ -2203,6 +2231,7 @@ function redrawInk(tileOnly) {
   drawStrokes(inkX, strokes, s => { if (hid && hid.has(s)) return false; const b = s.bb; return !(b && (b[2] < vx0 || b[0] > vx1 || b[3] < vy0 || b[1] > vy1)); });
   // the soft whole-page copy only shows while the page moves, so it is redrawn a moment later (or right when a move starts),
   // not on every undo / erase / highlight: the on-screen ink above is all that has to be ready at once
+  codeInk();
   if (ed.tiled && !tileOnly) { ed.loPage = ed.page; ed.loDirty = true; clearTimeout(ed.loT); ed.loT = setTimeout(drawLo, 300); }
 }
 function drawLo() { // (its timer lives on ed, so nothing here can be touched before it is declared)
@@ -2213,10 +2242,454 @@ function drawLo() { // (its timer lives on ed, so nothing here can be touched be
   ed.loPage = ed.page;
 }
 
+/* ---------------- Code boxes: languages ----------------
+   A code box is a text box with t.code = the language ('sql', 'python', 'dax' or 'code' for anything else), t.auto = 1 while the language is still guessed, and t.cols = the
+   column where long lines wrap. To add a language: one entry in LANGS (name, tokenizer, word lists) and, if it should be recognised by itself, one line in guessLang. */
+const words = s => new Set(s.split(' '));
+const RX_WORD = "[\\p{L}_][\\p{L}\\p{N}_]*";
+// token groups, in this order: comment, string, quoted name, number, word, space, operator, anything else
+const mkRx = (com, str, name, word, op) => new RegExp(`(${com})|(${str})|(${name})|(\\d+(?:\\.\\d+)?(?:[eE][-+]?\\d+)?)|(${word})|(\\s+)|(${op})|([\\s\\S])`, 'gu');
+const LANGS = {
+  sql: { name:'SQL', upper:true,
+    rx:mkRx("--[^\\n]*|/\\*[\\s\\S]*?(?:\\*/|$)", "'(?:[^'\\n]|'')*'?", '"[^"\\n]*"?|`[^`\\n]*`?|\\[[^\\]\\n]*\\]?', "[\\p{L}_@#][\\p{L}\\p{N}_$@#]*", "<>|!=|<=|>=|\\|\\||::|[-+*/%=<>]"),
+    kw:words('select from where and or not in is null as on using join inner left right full outer cross natural group by order having limit offset fetch union all distinct intersect except insert into values update set delete create alter drop truncate table view index database schema primary foreign key references unique check default constraint add case when then else end between like ilike exists any with recursive over partition asc desc top begin commit rollback transaction if returning true false qualify window rows range unbounded preceding following current temporary temp replace'),
+    soft:words('key left right replace if add index view range rows current window top schema temp check'), // also common as names or functions: only capitalised by the Format rules around them
+    typ:words('int integer bigint smallint tinyint decimal numeric float real double varchar nvarchar char nchar boolean bool datetime datetime2 timestamp serial money uuid json jsonb'),
+    fns:words('count sum avg min max coalesce nullif isnull ifnull nvl cast convert concat substring substr trim ltrim rtrim upper lower length len round floor ceil ceiling abs power sqrt now getdate current_date current_timestamp date_trunc datepart datediff dateadd date_add date_sub extract year month day hour minute row_number rank dense_rank ntile lag lead first_value last_value string_agg group_concat listagg to_char to_date to_number format left right replace iif greatest least position charindex stuff try_cast mod') },
+  python: { name:'Python',
+    rx:mkRx("#[^\\n]*", "(?:\\b[rbfuRBFU]{1,2})?(?:\"\"\"[\\s\\S]*?(?:\"\"\"|$)|'''[\\s\\S]*?(?:'''|$)|\"(?:\\\\.|[^\"\\\\\\n])*\"?|'(?:\\\\.|[^'\\\\\\n])*'?)", "(?<=^|\\n[ ]*)@[\\p{L}_.]+", RX_WORD, "\\*\\*=|//=|>>=|<<=|==|!=|<=|>=|->|:=|\\+=|-=|\\*=|/=|%=|\\*\\*|//|[-+*/%=<>&|^~]"),
+    kw:words('and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield match case'),
+    con:words('True False None self cls'),
+    fns:words('print len range input int float str list dict set tuple bool type open sum min max abs round sorted reversed enumerate zip map filter any all isinstance super format repr iter next') },
+  dax: { name:'DAX', upper:true,
+    rx:mkRx("(?:--|//)[^\\n]*|/\\*[\\s\\S]*?(?:\\*/|$)", '"(?:[^"\\n]|"")*"?', "'(?:[^'\\n]|'')*'?|\\[[^\\]\\n]*\\]?", "[\\p{L}_][\\p{L}\\p{N}_]*(?:\\.[\\p{L}][\\p{L}\\p{N}_]*)*", "&&|\\|\\||<>|<=|>=|==|[-+*/^=<>&]"),
+    kw:words('var return evaluate define measure column table order by asc desc start at in not true false and or'), soft:words('table column measure order by start at in asc desc not true false and or'),
+    fns:words('calculate calculatetable sum sumx average averagex averagea count counta countx countax countblank countrows distinctcount distinctcountnoblank min minx mina max maxx maxa filter all allexcept allselected allnoblankrow removefilters keepfilters related relatedtable userelationship crossfilter values distinct divide if iferror switch blank isblank iserror coalesce hasonevalue hasonefilter selectedvalue isfiltered iscrossfiltered isinscope summarize summarizecolumns addcolumns selectcolumns groupby topn rankx row union intersect except crossjoin generate generateall generateseries naturalinnerjoin naturalleftouterjoin treatas datatable lookupvalue earlier earliest calendar calendarauto date datevalue year month day hour minute second weekday weeknum quarter today now eomonth edate datediff dateadd datesbetween datesinperiod datesmtd datesqtd datesytd totalmtd totalqtd totalytd sameperiodlastyear parallelperiod previousday previousmonth previousquarter previousyear nextday nextmonth nextquarter nextyear firstdate lastdate firstnonblank lastnonblank firstnonblankvalue lastnonblankvalue startofmonth startofquarter startofyear endofmonth endofquarter endofyear openingbalancemonth closingbalancemonth format concatenate concatenatex left right mid len upper lower trim find search substitute replace value fixed rept round roundup rounddown int abs mod power sqrt exp ln log trunc ceiling floor sign rand randbetween median medianx percentile.inc percentilex.inc stdev.p stdev.s var.p var.s rank.eq norm.dist product productx containsstring contains containsrow error index offset window rank rownumber') },
+  code: { name:'Code',
+    rx:mkRx("//[^\\n]*|/\\*[\\s\\S]*?(?:\\*/|$)|(?<=^|[\\n\\s])#(?=[\\s!])[^\\n]*", "\"(?:\\\\.|[^\"\\\\\\n])*\"?|'(?:\\\\.|[^'\\\\\\n])*'?|`(?:\\\\.|[^`\\\\])*`?", "(?!)", "[\\p{L}_$][\\p{L}\\p{N}_$]*", "=>|->|&&|\\|\\||[=!<>]=+|[-+*/%&|^~!]=?|[=<>?]"),
+    kw:words('function var let const if else for while do switch case break continue return class extends new this import export from default try catch finally throw async await static public private protected void int long float double char bool boolean string struct enum interface package using namespace include in of typeof instanceof null undefined true false end then elif fi done echo library data'), fns:words('') },
+};
+const langOf = t => LANGS[t.code] ? t.code : 'code';
+// splits code into [kind, text] pairs; the texts joined together are always exactly the code
+function codeTokens(lang, src) {
+  const L = LANGS[lang] || LANGS.code, out = []; let m; L.rx.lastIndex = 0;
+  const typed = lang !== 'sql' || /create\s+table|alter\s+table|cast\s*\(|::/i.test(src); let prev = '';
+  while ((m = L.rx.exec(src))) {
+    let k = m[1] !== undefined ? 'com' : m[2] !== undefined ? 'str' : m[3] !== undefined ? 'nam' : m[4] !== undefined ? 'num' : m[5] !== undefined ? 'id' : m[6] !== undefined ? 'ws' : m[7] !== undefined ? 'op' : 'pun';
+    if (k === 'id') {
+      const w = lang === 'python' || lang === 'code' ? m[0] : m[0].toLowerCase(), call = /^\s*\(/.test(src.slice(L.rx.lastIndex, L.rx.lastIndex + 12)), dot = prev === '.';
+      if (prev === 'def' || prev === 'class') k = 'fn';
+      else if (dot) { if (call) k = 'fn'; }
+      else if (call && L.fns.has(w)) k = 'fn';
+      else if (L.con && L.con.has(w)) k = 'num';
+      else if (L.kw.has(w)) k = 'kw';
+      else if (L.typ && typed && (L.typ.has(w) || (w === 'date' || w === 'text' || w === 'time') && /[\p{L}\p{N}_"`\]]$/u.test(prev))) k = 'typ';
+      else if (call) k = 'fn';
+    }
+    if (k !== 'ws') prev = m[0];
+    out.push([k, m[0]]);
+    if (!m[0]) break;
+  }
+  return out;
+}
+/* guesses the language from what has been typed so far; '' = can't tell yet */
+function guessLang(src) {
+  const s = src.replace(/"[^"\n]*"/g, '""'); let sql = 0, py = 0, dax = 0; const n = rx => (s.match(rx) || []).length;
+  sql += 4 * n(/^\s*select\b/gim) + 4 * n(/^\s*(insert\s+into|update\s+\S+\s+set|delete\s+from|create\s+(or\s+replace\s+)?(table|view|index|database)|alter\s+table|drop\s+table|with\s+\w+\s+as\s*\()/gim) + 2 * n(/\b(group\s+by|order\s+by|inner\s+join|left\s+join|partition\s+by|is\s+(not\s+)?null)\b/gi) + 2 * n(/^\s*(where|having|join|limit)\s+\S/gim) + n(/^\s*--/gm);
+  py += 4 * n(/^\s*(def\s+\w+\s*\(|class\s+\w+.*:|import\s+\w+|from\s+[\w.]+\s+import\b|elif\b.*:|@\w+)/gm) + 3 * n(/^\s*(if|for|while|try|else|except|with)\b.*:\s*(#.*)?$/gm) + 3 * n(/\bprint\s*\(|\bself\.|\blambda\b.*:|\b(True|False|None)\b|\bpd\.|\bnp\.|\bdf\b|\bfor\s+\w+\s+in\b/g) + 2 * n(/^\s*#\s?\S/gm) + n(/^\s*[a-z_]\w*\s*=\s*[^=\s]/gm) + 2 * n(/\blen\(|\brange\(/g);
+  dax += 4 * n(/\b(CALCULATE|CALCULATETABLE|SUMX|AVERAGEX|COUNTX|MINX|MAXX|RANKX|COUNTROWS|DISTINCTCOUNT|ALLEXCEPT|ALLSELECTED|REMOVEFILTERS|KEEPFILTERS|RELATED|RELATEDTABLE|USERELATIONSHIP|SELECTEDVALUE|HASONEVALUE|SUMMARIZECOLUMNS|SUMMARIZE|ADDCOLUMNS|SELECTCOLUMNS|TOTALYTD|TOTALMTD|TOTALQTD|DATESYTD|DATESINPERIOD|SAMEPERIODLASTYEAR|PARALLELPERIOD|TREATAS|LOOKUPVALUE|CONCATENATEX|DIVIDE|ISBLANK|BLANK)\s*\(/gi) + 4 * n(/^\s*EVALUATE\b/gim) + 3 * n(/^\s*VAR\s+\w+\s*=/gim) + 2 * n(/^\s*RETURN\s*$/gim) + 3 * n(/'[^'\n]+'\[[^\]\n]+\]/g) + 2 * n(/(?:^|[(,=\s])[\p{L}_]\w*\[[\p{L}][^\]\n'"]*\]/gu) + 2 * n(/\b(SUM|AVERAGE|MIN|MAX|COUNT|DISTINCT|FILTER|ALL|VALUES)\s*\(\s*('[^'\n]+'|[\p{L}_]\w*)\s*[\[),]/gu);
+  if (sql && /^\s*select\b/im.test(s)) dax = Math.min(dax, sql - 1);
+  if (/\bdf\b|\bpd\.|^\s*(import|from)\s/m.test(s)) dax = 0;
+  if (/^\s*#include|[{;]\s*$/m.test(s)) py = 0; // C, Java, JavaScript...
+  const best = Math.max(sql, py, dax); if (best < 2) return '';
+  return best === dax ? 'dax' : best === sql && sql > py ? 'sql' : best === py ? 'python' : 'sql';
+}
+// SQL and DAX: keywords and known functions in capitals (same length, so the caret does not move). The word at position `skip` is still being typed and is left alone.
+function capCode(lang, src, skip = -1) {
+  const L = LANGS[lang]; if (!L || !L.upper) return src;
+  let out = '', prevDot = false;
+  for (const [k, s] of codeTokens(lang, src)) {
+    const lo = s.toLowerCase(), here = skip >= out.length && skip <= out.length + s.length, up = !here && !prevDot && (k === 'kw' && !L.soft.has(lo) || k === 'typ' || k === 'fn' && L.fns.has(lo));
+    out += up && s.toUpperCase().length === s.length ? s.toUpperCase() : s; if (k !== 'ws') prevDot = s === '.';
+  }
+  return out;
+}
+/* the Format button: tidy layout. Only spaces, line breaks and the case of keywords ever change; if anything else would, the code is returned untouched. */
+function formatCode(lang, src) {
+  const plain = s => s.replace(/\s+/g, '').toLowerCase(), clean = src.replace(/\t/g, '    ').replace(/[ \u00a0]+$/gm, '').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\s+$/g, '');
+  let out = clean;
+  try { out = lang === 'sql' ? fmtSql(clean) : lang === 'dax' ? fmtDax(clean) : lang === 'python' ? fmtPy(clean) : clean; } catch (e) { console.warn('format', e); }
+  // (strings and comments must come through letter for letter)
+  const keep = s => codeTokens(lang, s).filter(t => t[0] === 'str' || t[0] === 'com' || t[0] === 'nam').map(t => t[1].trimEnd()).join('\u0001');
+  return plain(out) === plain(clean) && keep(out) === keep(clean) ? out : clean;
+}
+// is a space needed between two neighbouring tokens?
+function gapCode(a, b, before) {
+  if (!a) return false;
+  const [ka, sa] = a, [kb, sb] = b;
+  if (sb === ',' || sb === ';' || sb === ')' || sb === '.' || sa === '(' || sa === '.' || sa === '::' || sb === '::') return false;
+  if (sb === '(') return !(ka === 'fn' || ka === 'typ' || ka === 'id' || ka === 'nam');
+  if (sa === '-' && ka === 'op' && (!before || before[0] === 'op' || before[1] === '(' || before[1] === ',' || before[0] === 'kw')) return false; // a minus sign, not a subtraction
+  return true;
+}
+function fmtSql(src) {
+  const raw = codeTokens('sql', src), T = []; let nl = true;
+  for (const [k, s] of raw) { if (k === 'ws') { if (s.includes('\n')) nl = true; continue; } T.push([k, k === 'kw' || k === 'typ' || k === 'fn' && LANGS.sql.fns.has(s.toLowerCase()) ? s.toUpperCase() : s, nl]); nl = false; }
+  const lines = []; let cur = '', open = [{ q:true, ind:0, clause:'', multi:false }], between = 0, start = true, table = false, prev = null, prev2 = null;
+  const flush = ind => { if (cur.trim()) lines.push(cur.trimEnd()); cur = ' '.repeat(ind); prev = null; };
+  const put = t => { if (cur.trim() && (gapCode(prev, t, prev2) || t[1] === '(' && prev && prev[0] === 'fn' && /\b(TABLE|EXISTS|INTO)\s+\S+$/.test(cur))) cur += ' '; cur += t[1]; prev2 = prev; prev = t; };
+  const U = i => T[i] && (T[i][0] === 'kw') ? T[i][1] : '';
+  for (let i = 0; i < T.length; i++) {
+    const t = T[i], [k, s] = t, top = open[open.length - 1], u = k === 'kw' ? s : '';
+    if (k === 'com') { if (t[2]) flush(top.ind + (top.multi ? 4 : 0)); put(t); if (s.startsWith('--') || t[2]) flush(top.ind + (top.multi ? 4 : 0)); continue; }
+    if (s === '(') {
+      const sub = /^(SELECT|WITH)$/.test(U(i + 1)), def = table && open.length === 1; put(t);
+      open.push(sub || def ? { q:sub, def, ind:top.ind + 4, clause:'', multi:false, back:top.ind } : { ind:top.ind }); if (sub || def) flush(top.ind + 4); if (def) table = false; continue;
+    }
+    if (s === ')') { const o = open.length > 1 ? open.pop() : top; if (o.back !== undefined) flush(o.back); put(t); continue; }
+    if (s === ';') { put(t); flush(0); lines.push(''); open = [{ q:true, ind:0, clause:'', multi:false }]; start = true; table = false; continue; }
+    if (s === ',') { put(t); if (top.def || top.q && (top.multi || top.clause === 'WITH')) flush(top.ind + (top.multi ? 4 : 0)); continue; }
+    if (top.q && u) {
+      const joinMod = /^(LEFT|RIGHT|INNER|FULL|CROSS|NATURAL)$/.test(u) && (U(i + 1) === 'JOIN' || U(i + 1) === 'OUTER' || U(i + 2) === 'JOIN'), join = u === 'JOIN' && !/^(LEFT|RIGHT|INNER|FULL|CROSS|NATURAL|OUTER)$/.test(U(i - 1));
+      const by = (u === 'GROUP' || u === 'ORDER') && U(i + 1) === 'BY';
+      if (/^(SELECT|WHERE|HAVING|LIMIT|OFFSET|UNION|INTERSECT|EXCEPT|VALUES|RETURNING)$/.test(u) || by || joinMod || join || u === 'FROM' && U(i - 1) !== 'DELETE' || u === 'SET' && !start) {
+        flush(top.ind); top.clause = u; top.multi = false; between = 0;
+        if (u === 'SELECT') { // a short list stays on one line, a long one gets a line per column
+          let d = 0, len = 0, n = 0, com = false; for (let j = i + 1; j < T.length; j++) { const x = T[j][1]; if (x === '(') d++; if (x === ')' && --d < 0) break; if (x === ';' || !d && /^(FROM|WHERE|UNION|ORDER|GROUP)$/.test(U(j))) break; if (x === ',' && !d) n++; if (T[j][0] === 'com') com = true; len += x.length + 1; }
+          put(t); if (U(i + 1) === 'DISTINCT') put(T[++i]); if (n && (len > 52 || com)) { top.multi = true; flush(top.ind + 4); } start = false; continue;
+        }
+      } else if (u === 'WITH' && start) top.clause = 'WITH';
+      else if (u === 'BETWEEN') between++;
+      else if ((u === 'AND' || u === 'OR') && !(u === 'AND' && between && between--) && !top.kase) { if (/WHERE|HAVING|JOIN|LEFT|RIGHT|INNER|FULL/.test(top.clause)) flush(top.ind + 2); }
+      if (u === 'CASE') top.kase = (top.kase || 0) + 1; if (u === 'END' && top.kase) top.kase--;
+      if (u === 'TABLE' && /^(CREATE|TEMPORARY|TEMP)$/.test(U(i - 1))) table = true;
+    }
+    put(t); start = false;
+  }
+  flush(0); while (lines.length && !lines[lines.length - 1]) lines.pop();
+  return lines.join('\n');
+}
+function fmtDax(src) {
+  const T = codeTokens('dax', src).filter(t => t[0] !== 'ws').map(([k, s]) => [k, k === 'kw' && /^(var|return|evaluate|define)$/i.test(s) || k === 'fn' && LANGS.dax.fns.has(s.toLowerCase()) ? s.toUpperCase() : s]);
+  if (T.some(t => t[0] === 'com')) return capCode('dax', src); // (comments: leave the line breaks as they are)
+  const inline = A => { let o = ''; A.forEach((t, i) => { const p = A[i - 1]; o += (p && !(t[1][0] === '[' && (p[0] === 'id' || p[0] === 'nam' && p[1][0] === "'")) && gapCode(p, t, A[i - 2]) ? ' ' : '') + t[1]; }); return o; };
+  const split = (A, at) => { const r = [[]]; let d = 0; for (const t of A) { if (t[1] === '(' || t[1] === '{') d++; if (t[1] === ')' || t[1] === '}') d--; const m = !d && at(t); if (m === 'drop') { r.push([]); continue; } if (m && r[r.length - 1].length) r.push([]); r[r.length - 1].push(t); } return r; };
+  const pad = n => ' '.repeat(n);
+  const print = (A, ind) => { // returns the text, first line without indent
+    const one = inline(A); if (ind + one.length <= 64 && !A.some(t => t[1] === 'VAR' || t[1] === 'RETURN')) return one;
+    const parts = split(A, t => t[1] === 'VAR' || t[1] === 'RETURN'); if (parts.length > 1 || /^(VAR|RETURN)$/.test(A[0][1])) return parts.map(p => p[0][1] === 'RETURN' ? 'RETURN\n' + pad(ind + 4) + print(p.slice(1), ind + 4) : chunk(p, ind)).join('\n' + pad(ind));
+    const ors = split(A, t => t[1] === '&&' || t[1] === '||'); if (ors.length > 1) return ors.map(p => /^(&&|\|\|)$/.test(p[0][1]) ? p[0][1] + ' ' + print(p.slice(1), ind + 3) : print(p, ind)).join('\n' + pad(ind));
+    return chunk(A, ind);
+  };
+  const chunk = (A, ind) => { // opens the first bracket that does not fit, one argument per line
+    let i = 0, o = [], d = 0, res = '';
+    const first = A.findIndex(t => t[1] === '('); if (first < 0) return inline(A);
+    const tail = A.slice(0, first + 1); res = inline(tail); let a = []; d = 1; i = first + 1;
+    for (; i < A.length && d; i++) { const s = A[i][1]; if (s === '(' || s === '{') d++; if (s === ')' || s === '}') d--; if (d) a.push(A[i]); }
+    const args = split(a, t => t[1] === ',' && 'drop'), rest = A.slice(i); void o;
+    const short = '(' + inline(a) + ')';
+    if (!a.length || res.length + short.length - 1 + ind <= 64 && !a.some(t => t[1] === 'VAR')) res += inline(a) + (d ? '' : ')');
+    else res += '\n' + args.map(x => pad(ind + 4) + (x.length ? print(x, ind + 4) : '')).join(',\n') + '\n' + pad(ind) + (d ? '' : ')');
+    if (rest.length) res += (gapCode([, ')'], rest[0]) ? ' ' : '') + chunk(rest, ind);
+    return res;
+  };
+  const eq = T.findIndex(t => t[1] === '='), brk = T.findIndex(t => t[1] === '(' || t[1] === 'VAR'), whole = inline(T);
+  if (eq > 0 && (brk < 0 || eq < brk) && T[0][1] !== 'EVALUATE') return whole.length <= 64 && !T.some(t => t[1] === 'VAR') ? whole : inline(T.slice(0, eq + 1)) + '\n' + print(T.slice(eq + 1), 0);
+  if (T[0] && T[0][1] === 'EVALUATE') return 'EVALUATE\n' + print(T.slice(1), 0);
+  return print(T, 0);
+}
+function fmtPy(src) {
+  const T = codeTokens('python', src); let o = '', d = 0, p = null; // p = previous token that is not a space
+  const spaced = words('== != <= >= -> := += -= *= /= %= //= **= < >');
+  for (let i = 0; i < T.length; i++) {
+    const [k, s] = T[i], nx = T[i + 1];
+    if (k === 'ws') { const after = T[i + 1]; if (after && after[1] === ',' && !s.includes('\n')) continue; if (s.includes('\n') || !o || o.endsWith('\n')) o += s; else if (!/ $/.test(o)) o += s.length > 1 && after && after[0] === 'com' ? s : ' '; if (s.includes('\n')) p = null; continue; }
+    if ('([{'.includes(s)) d++; if (')]}'.includes(s)) d = Math.max(0, d - 1);
+    const bin = k === 'op' && p && (spaced.has(s) || !d && (s === '=' || /^[-+*\/%]$/.test(s) && (/id|num|str|nam/.test(p[0]) || p[1] === ')' || p[1] === ']')));
+    if (bin) { if (!/\s$/.test(o)) o += ' '; o += s; if (nx && nx[0] !== 'ws') o += ' '; }
+    else { o += s; if (s === ',' && nx && nx[0] !== 'ws' && !')]}'.includes(nx[1])) o += ' '; }
+    p = T[i];
+  }
+  return o.replace(/[ ]+$/gm, '');
+}
+/* ---------------- Code boxes: look and layout ----------------
+   Everything is measured in em (t.s = the letter size), so a scaled box is an exact enlargement and the screen, the thumbnails and the PDF all wrap at the same spot.
+   t.cols = width in letters, t.rows = lowest height in lines (the box grows by itself when there is more code), t.fix = 1 once the width was set by hand.
+   The boxes sit above the ink layer; the strokes that cross a box are drawn once more inside it, with dark inks turned light so they show on the navy background. */
+const CODE_FONT = '"JetBrains Mono",ui-monospace,"Droid Sans Mono",Menlo,Consolas,monospace', CB = { padL:.65, head:1.75, padT:.35, padB:.6, padR:.8, lh:1.5 };
+const CODE_COL = { bg:'#0F1B2E', head:'#17263D', line:'#26395A', no:'#4F6385', id:'#D8E1F0', pun:'#A9B8D0', op:'#8FD0E8', kw:'#7FB2FF', fn:'#FFD37A', typ:'#5FD9C4', str:'#A5E08A', num:'#FFA873', com:'#7388A8', nam:'#F3B3D3' };
+const typingTool = t => t === 'text' || t === 'code';
+let codeM = null, codeFontP = null;
+function codeMetrics() {
+  if (!codeM) { const c = document.createElement('canvas').getContext('2d'); c.font = '100px ' + CODE_FONT; const m = c.measureText('0'.repeat(50)), a = (m.fontBoundingBoxAscent || 92) / 100, d = (m.fontBoundingBoxDescent || 24) / 100; codeM = { cw:m.width / 5000, base:(CB.lh - a - d) / 2 + a }; }
+  return codeM;
+}
+// the code font arrives from the network the first time: draw with the device's own until then, then once more
+function needCodeFont() {
+  if (codeFontP || !document.fonts || !document.fonts.load) return codeFontP || Promise.resolve();
+  const s = 'Aa0 ạếữđ';
+  return codeFontP = Promise.all([document.fonts.load('400 20px "JetBrains Mono"', s), document.fonts.load('700 20px "JetBrains Mono"', s)]).then(r => {
+    if (!r[0].length) { codeFontP = null; return; } // (offline: try again next time)
+    codeM = null; for (const n of codesEl.children) n._code.refresh();
+    for (const sh of lay.sheets.values()) if (sh.codes) paintSoon(sh);
+  }).catch(() => { codeFontP = null; });
+}
+const isCode = t => !!t.code, hasCode = pg => (pg.texts || []).some(isCode);
+const codeLays = new WeakMap();
+function codeLayout(t) {
+  const { cw } = codeMetrics(), lang = langOf(t), cols = Math.max(6, Math.floor((t.cols || 40) + 1e-6)), key = lang + cols + '|' + t.rows + '|' + t.cols + '|' + cw + '|' + t.txt;
+  const old = codeLays.get(t); if (old && old.key === key) return old;
+  const rows = []; let row, col = 0, n = 0, at = 0, widest = 0, wide = 0;
+  const nl = no => { row = { no, at, runs:[] }; rows.push(row); col = 0; if (no) wide = 0; };
+  nl(++n);
+  for (const [k, s] of codeTokens(lang, String(t.txt))) {
+    let buf = '', from = col; const put = () => { if (buf) row.runs.push([k, buf, from]); buf = ''; };
+    for (const ch of s) {
+      if (ch === '\n') { put(); at++; nl(++n); from = 0; continue; }
+      const w = /\p{M}/u.test(ch) ? 0 : 1; if (w && col >= cols) { put(); nl(0); from = 0; }
+      buf += ch; at += ch.length; col += w; wide += w; if (wide > widest) widest = wide;
+    }
+    put();
+  }
+  const x = CB.padL + Math.max(2, String(n).length) * cw + .9, vis = Math.max(rows.length, t.rows || 1);
+  const L = { key, rows, cols, widest, cw, x, vis, w:x + Math.max(6, t.cols || 40) * cw + CB.padR, h:CB.head + CB.padT + vis * CB.lh + CB.padB };
+  codeLays.set(t, L); return L;
+}
+const codeY = i => CB.head + CB.padT + i * CB.lh;
+// how many letters fit between the box's left edge and the right edge of the page
+function codeFit(t) { const { cw } = codeMetrics(), x = CB.padL + 2 * cw + .9; return Math.max(10, ((PAGE_W - 10 - t.x) / t.s - x - CB.padR) / cw); }
+const codeName = t => LANGS[langOf(t)].name;
+// ink colours for the navy background: dark ones become light, light ones stay as they are
+const liftMemo = new Map();
+function liftInk(c) {
+  if (liftMemo.has(c)) return liftMemo.get(c);
+  const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); let out = c;
+  if (m) {
+    const n = parseInt(m[1], 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) / 2;
+    if (.299 * r + .587 * g + .114 * b < .62) {
+      if (d < .14) out = l < .3 ? '#F4F7FC' : '#C9D3E3';
+      else { const h = (mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60, s = Math.max(.75, d / (1 - Math.abs(2 * l - 1))); out = `hsl(${Math.round(h)},${Math.round(Math.min(1, s) * 100)}%,${h > 200 && h < 300 ? 76 : 68}%)`; }
+    }
+  }
+  liftMemo.set(c, out); return out;
+}
+const HL_ON_CODE = .42;
+// strokes over a box (highlighters are drawn under the code, pens on top)
+function codeStrokes(c, list) { for (const s of list) if (s.t === 'hl') { c.lineCap = c.lineJoin = 'round'; c.strokeStyle = s.c; c.lineWidth = s.w; hlPath(c, s.p); c.stroke(); } else strokePen(c, { p:s.p, w:s.w, c:liftInk(s.c) }); }
+/* the boxes of a page drawn on a canvas in page units (thumbnails, covers, PDF), strokes over them included */
+function drawCodes(c, pg) {
+  for (const t of pg.texts || []) {
+    if (!isCode(t) || !String(t.txt).trim()) continue;
+    const L = codeLayout(t), s = t.s, W = L.w * s, H = L.h * s, m = c.getTransform(), k = Math.min(m.a, 3000 / Math.max(W, H)), base = codeMetrics().base, r = [t.x, t.y, t.x + W, t.y + H];
+    c.save(); c.beginPath(); if (c.roundRect) c.roundRect(t.x, t.y, W, H, .5 * s); else c.rect(t.x, t.y, W, H); c.clip();
+    c.fillStyle = CODE_COL.bg; c.fillRect(t.x, t.y, W, H); c.fillStyle = CODE_COL.head; c.fillRect(t.x, t.y, W, CB.head * s); c.fillStyle = CODE_COL.line; c.fillRect(t.x, t.y + CB.head * s - .05 * s, W, .05 * s);
+    ['#FF6B62', '#FFC24B', '#3FD07F'].forEach((col, i) => { c.fillStyle = col; c.beginPath(); c.arc(t.x + (CB.padL + .25 + i * .8) * s, t.y + CB.head / 2 * s, .25 * s, 0, Math.PI * 2); c.fill(); });
+    c.textBaseline = 'middle'; c.textAlign = 'right'; c.font = `700 ${.74 * s}px ${CODE_FONT}`; c.fillStyle = CODE_COL.com; c.fillText(codeName(t), t.x + W - CB.padR * s, t.y + (CB.head / 2 + .02) * s);
+    const over = (pg.strokes || []).filter(q => !q.bb || !(q.bb[2] < r[0] || q.bb[0] > r[2] || q.bb[3] < r[1] || q.bb[1] > r[3])), hl = over.filter(q => q.t === 'hl');
+    if (hl.length) { const o = document.createElement('canvas'); o.width = Math.ceil(W * k); o.height = Math.ceil(H * k); const ox = o.getContext('2d'); ox.setTransform(k, 0, 0, k, -t.x * k, -t.y * k); codeStrokes(ox, hl); c.globalAlpha = HL_ON_CODE; c.drawImage(o, t.x, t.y, o.width / k, o.height / k); c.globalAlpha = 1; o.width = o.height = 0; }
+    c.textBaseline = 'alphabetic';
+    L.rows.forEach((row, i) => {
+      const y = t.y + (codeY(i) + base) * s;
+      if (row.no) { c.textAlign = 'right'; c.font = `400 ${s}px ${CODE_FONT}`; c.fillStyle = CODE_COL.no; c.fillText(String(row.no), t.x + (L.x - .9) * s, y); }
+      c.textAlign = 'left';
+      for (const [kind, txt, col] of row.runs) {
+        if (kind === 'ws') continue; c.font = `${kind === 'kw' ? 700 : 400} ${s}px ${CODE_FONT}`; c.fillStyle = CODE_COL[kind];
+        let x = col; for (const part of txt.match(/[\p{L}\p{N}\p{M}_ ]+|[\s\S]/gu)) { c.fillText(part, t.x + (L.x + x * L.cw) * s, y); x += [...part.replace(/\p{M}/gu, '')].length; } // (signs one by one, so the font never joins them into another sign)
+      }
+    });
+    codeStrokes(c, over.filter(q => q.t !== 'hl')); c.restore();
+  }
+}
+// ordinary typed text on a canvas in page units
+function drawTexts(c, pg, fam) { for (const t of pg.texts || []) if (!isCode(t)) { c.fillStyle = t.c; c.font = `${t.s}px ${fam || bodyFont()}`; String(t.txt).split('\n').forEach((ln, i) => c.fillText(ln, t.x + 6, t.y + 4 + t.s * (1.05 + i * 1.35))); } }
+
+/* the same box as page elements: `edit` adds the typing layer (only on the page being written on) */
+const codesEl = el('div', { class:'codes' }); liveC.after(codesEl);
+const textNode = id => pageEl.querySelector(`.tb[data-id="${id}"]`);
+let codeNow = null; // the box being typed in
+function codeEl(t) {
+  const box = el('div', { class:'tb code', translate:'no', 'data-id':t.id }), hl = el('canvas', { class:'cb-hl' }), pen = el('canvas', { class:'cb-pen' }), view = el('div', { class:'cb-view', 'aria-hidden':'true' }), cur = el('div', { class:'cb-cur' });
+  const head = el('div', { class:'cb-head' }), name = el('b'); head.append(el('i'), el('i'), el('i'), name); box.append(cur, hl, view, pen, head);
+  const api = { t, box, hl, pen, view, head, cur, L:null, onsize:null,
+    place() { box.style.left = t.x + 'px'; box.style.top = t.y + 'px'; box.style.fontSize = t.s + 'px'; },
+    refresh() {
+      const L = codeLayout(t); needCodeFont();
+      name.textContent = codeName(t); box.style.width = L.w + 'em'; box.style.height = L.h + 'em'; view.style.top = codeY(0) + 'em';
+      const kids = view.children; L.rows.forEach((row, i) => { // (only the lines that changed are rebuilt: typing in long code stays light)
+        const empty = !t.txt && !!api.ta, sig = L.x + '|' + row.no + '|' + empty + '|' + row.runs.map(r => r[0] + r[1]).join('\u0001'); let d = kids[i]; if (d && d._sig === sig) return;
+        if (!d) { d = el('div'); view.append(d); } d._sig = sig; d.style.paddingLeft = L.x + 'em'; d.textContent = '';
+        if (row.no) d.append(el('u', { text:String(row.no), style:`width:${L.x - .9}em` }));
+        for (const [k, s] of row.runs) d.append(k === 'ws' || k === 'id' ? s : el('span', { class:'c-' + k, text:s }));
+        if (empty) d.append(el('span', { class:'c-com', text:tr('Gõ code ở đây…') }));
+      });
+      while (kids.length > L.rows.length) view.lastChild.remove();
+      api.place(); const size = L.w + 'x' + L.h; if (api.size !== size) { api.size = size; if (api.onsize) api.onsize(L); }
+      api.L = L;
+    },
+    /* strokes over the box. g = a selection being dragged ({ k, ex, ey, box:true when this box moves along }). A layer with nothing on it is kept at 1 x 1 pixel, so a page full of boxes costs no memory for ink that isn't there */
+    ink(pg, live, g) {
+      const L = codeLayout(t); let x = t.x, y = t.y, s = t.s; if (g && g.box) { x = x * g.k + g.ex; y = y * g.k + g.ey; s *= g.k; }
+      const W = L.w * s, H = L.h * s, k = Math.min(ed.s * (window.devicePixelRatio || 1), 2600 / Math.max(W, H)), cw = Math.max(1, Math.round(W * k)), ch = Math.max(1, Math.round(H * k)), r = api.r = [x, y, x + W, y + H];
+      const hid = live === undefined ? null : ed.hidden, hits = (b, q) => !b || !(b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]), list = pg.strokes.filter(q => hits(q.bb, r) && !(hid && hid.has(q)));
+      let mv = []; if (g) { const q = [(r[0] - g.ex) / g.k, (r[1] - g.ey) / g.k, (r[2] - g.ex) / g.k, (r[3] - g.ey) / g.k]; mv = pg.strokes.filter(o => sel.strokes.has(o) && hits(o.bb, q)); }
+      if (live && hits(live.bb, r)) list.push(live); api.on = !!live && list.includes(live);
+      for (const cv of [hl, pen]) {
+        const mine = q => (q.t === 'hl') === (cv === hl), A = list.filter(mine), B = mv.filter(mine);
+        if (!A.length && !B.length) { if (cv.width > 1) cv.width = cv.height = 1; continue; }
+        if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+        const c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cw, ch); c.setTransform(k, 0, 0, k, -x * k, -y * k); codeStrokes(c, A);
+        if (B.length) { c.transform(g.k, 0, 0, g.k, g.ex, g.ey); codeStrokes(c, B); }
+      }
+    } };
+  box._code = api; return api;
+}
+const liveStroke = () => { const d = gesture.drawing; return d ? { t:d.s.t, c:d.s.c, w:d.s.w, p:d.s.arr, bb:bbox(d.s.arr, d.s.w) } : null; };
+// redraws the strokes over every box of the page being written on
+function codeInk(g) { if (!codesEl.childElementCount || !ed.page) return; for (const n of codesEl.children) n._code.ink(ed.page, liveStroke(), g && { ...g, box:sel && sel.texts.has(n._code.t.id) }); }
+// the stroke being written, from point `from` on (nothing is cleared, so it costs no more than on the page itself; a box it has not reached yet costs nothing)
+function codeLive(s, from) {
+  for (const n of codesEl.children) {
+    const a = n._code; if (a.on) { strokePen(a.pen.getContext('2d'), { p:s.p, w:s.w, c:liftInk(s.c) }, from); continue; }
+    const r = a.r, p = s.p; if (!r) continue; for (let i = Math.max(0, (from || 0) * 3 - 3); i < p.length; i += 3) if (p[i] > r[0] - s.w && p[i] < r[2] + s.w && p[i+1] > r[1] - s.w && p[i+1] < r[3] + s.w) { a.ink(ed.page, liveStroke()); break; }
+  }
+}
+// the other pages on screen: rebuilt only when the page changed, their ink redrawn only when the zoom did
+function sheetCodes(sh, live) {
+  const key = live || !hasCode(sh.pg) ? '' : sh.pg.upd + '|' + sh.pg.strokes.length + '|' + (codeM ? codeM.cw : 0); if ((sh.codesKey || '') === key) { sheetCodeInk(sh); return; }
+  if (sh.codes) sh.codes.remove(); sh.codes = null; sh.codesKey = key; if (!key) return;
+  sh.codes = el('div', { class:'codes' }); for (const t of sh.pg.texts) if (isCode(t)) { const a = codeEl(t); a.refresh(); sh.codes.append(a.box); } sh.codesS = 0; sheetCodeInk(sh); sh.el.append(sh.codes);
+}
+function sheetCodeInk(sh) { if (!sh.codes || sh.codesS === ed.s) return; sh.codesS = ed.s; for (const n of sh.codes.children) n._code.ink(sh.pg); }
+
+/* ---- typing in a code box ---- */
+function makeCodeBox(t) {
+  const api = codeEl(t), box = api.box, ta = el('textarea', { class:'cb-ta', spellcheck:'false', autocapitalize:'off', autocorrect:'off', autocomplete:'off', wrap:'soft', 'aria-label':'Ô code' });
+  api.ta = ta; ta.value = t.txt; box.insertBefore(ta, api.head); let before = null, prev = t.txt, busy = false;
+  const clean = v => v.replace(/[\u201c\u201d\u201e]/g, '"').replace(/[\u2018\u2019]/g, "'").replace(/\u00a0/g, ' '); // (same length: phones like to put curly quotes)
+  api.onsize = L => { ta.style.cssText = `left:${L.x}em;top:${codeY(0)}em;width:${L.cols * L.cw + .02}em;height:${L.vis * CB.lh}em`; if (ed.page) api.ink(ed.page, liveStroke()); };
+  api.caret = i => { const L = codeLayout(t); let r = L.rows.length - 1; while (r > 0 && L.rows[r].at > i) r--; return { r, c:i - L.rows[r].at }; };
+  api.at = (px, py) => { const L = codeLayout(t), r = Math.floor(((py - t.y) / t.s - codeY(0)) / CB.lh); if (r < 0) return 0; if (r >= L.rows.length) return ta.value.length; const row = L.rows[r], len = row.runs.reduce((a, q) => a + q[1].length, 0); return row.at + Math.max(0, Math.min(len, Math.round(((px - t.x) / t.s - L.x) / L.cw))); };
+  api.line = () => { const on = codeNow === api; api.cur.hidden = !on; if (on) api.cur.style.top = codeY(api.caret(ta.selectionStart).r) + 'em'; };
+  api.sync = final => {
+    const v = clean(ta.value);
+    if (t.auto) t.code = guessLang(v) || (v.trim() ? t.code : 'code');
+    t.txt = capCode(t.code, v, final ? -1 : ta.selectionStart);
+    if (!t.fix) t.cols = Math.min(codeFit(t), Math.max(40, codeLayout(t).widest + 1)); // (as wide as the longest line until a width is chosen by hand)
+    let H = codeLayout(t).h * t.s; const room = curH() - 12; if (H > room) { t.s = Math.max(8, Math.floor(t.s * room / H * 10) / 10); H = codeLayout(t).h * t.s; }
+    if (t.y + H > curH() - 6 && t.y > 6) t.y = Math.max(6, curH() - 6 - H); // never let the last lines fall off the page: move up first, then smaller letters
+    api.refresh(); api.line(); placeCodeBar();
+  };
+  api.touch = () => { ed.page.upd = now(); dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(flushSave, 1200); if (live) live.poke(); };
+  // typed text goes in through the browser's own editing command, so Ctrl+Z inside the box keeps working
+  api.put = (a, b, s) => { ta.focus(); ta.setSelectionRange(a, b); busy = true; const ok = s ? document.execCommand('insertText', false, s) : a === b || document.execCommand('delete'); busy = false; if (!ok) ta.setRangeText(s, a, b, 'end'); prev = ta.value; };
+  api.changed = () => { prev = ta.value; api.sync(); api.touch(); keepCaret(); };
+  api.indent = back => {
+    const v = ta.value, a = ta.selectionStart, b = ta.selectionEnd, s0 = v.lastIndexOf('\n', a - 1) + 1;
+    if (!back && (a === b || !v.slice(a, b).includes('\n'))) { api.put(a, b, ' '.repeat(4 - (a - s0) % 4)); api.changed(); return; }
+    let e0 = v.indexOf('\n', b > a && v[b - 1] === '\n' ? b - 1 : b); if (e0 < 0) e0 = v.length;
+    const lines = v.slice(s0, e0).split('\n'), out = lines.map(l => back ? l.replace(/^ {1,4}/, '') : l ? '    ' + l : l), txt = out.join('\n'); if (txt === v.slice(s0, e0)) return;
+    const d0 = out[0].length - lines[0].length; api.put(s0, e0, txt); ta.setSelectionRange(Math.max(s0, a + d0), Math.max(s0, a === b ? a + d0 : b + txt.length - (e0 - s0))); api.changed();
+  };
+  api.format = () => { const v = clean(ta.value), f = formatCode(langOf(t), v); if (f !== ta.value) { const end = v.slice(0, ta.selectionStart).replace(/\s/g, '').length; api.put(0, ta.value.length, f); let n = 0, i = 0; while (i < f.length && n < end) if (/\S/.test(f[i++])) n++; ta.setSelectionRange(i, i); api.changed(); } };
+  api.lang = l => { if (l === 'auto') t.auto = 1; else { t.auto = 0; t.code = l; } api.sync(); api.touch(); };
+  ta.addEventListener('focus', () => { if (codeNow === api) return; before = { ...t }; prev = ta.value; codeNow = api; document.querySelectorAll('.tb.sel').forEach(b => b !== box && b.classList.remove('sel')); box.classList.add('sel'); codeBar.langs(false); api.line(); placeCodeBar(); });
+  ta.addEventListener('blur', () => {
+    if (codeNow !== api || !before) return; codeNow = null; box.classList.remove('sel'); placeCodeBar(); const was = before; before = null;
+    if (!ta.value.trim()) { removeText(t, was.txt ? was : null); return; }
+    api.sync(true); if (ta.value !== t.txt) ta.value = t.txt; prev = t.txt; api.line();
+    if (['txt', 'code', 'auto', 'cols', 'rows', 'x', 'y', 's'].some(k => was[k] !== t[k]) || pendingNewText === t) { pushOp({ type:'text-edit', id:t.id, before:was, after:{ ...t } }); markDirty(); }
+  });
+  ta.addEventListener('input', e => {
+    if (busy) return; const v = ta.value, a = ta.selectionStart;
+    if (/[\t\r]/.test(v)) { const f = s => s.replace(/\r\n?/g, '\n').replace(/\t/g, '    '); ta.value = f(v); const p = f(v.slice(0, a)).length; ta.setSelectionRange(p, p); }
+    else if (v.length === prev.length + 1 && v[a - 1] === '\n' && !/history|paste|drop|delete/.test(e.inputType || '')) { // Enter: the new line starts where the last one did, one step further after an opening ":" or "("
+      const ln = v.slice(v.lastIndexOf('\n', a - 2) + 1, a - 1), ind = ln.match(/^ */)[0] + (/[:([{]\s*$/.test(ln) && (langOf(t) !== 'sql' || /\(\s*$/.test(ln)) ? '    ' : '');
+      if (ind) api.put(a, a, ind);
+    }
+    api.changed();
+  });
+  ta.addEventListener('keydown', e => {
+    if (e.key === 'Tab') { e.preventDefault(); api.indent(e.shiftKey); }
+    else if (e.key === 'Escape') { e.preventDefault(); ta.blur(); }
+    else if (e.key === 'Backspace' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && ta.selectionStart === ta.selectionEnd) { const a = ta.selectionStart, s = ta.value.slice(ta.value.lastIndexOf('\n', a - 1) + 1, a); if (s.length > 1 && !s.trim()) { e.preventDefault(); api.put(a - ((s.length - 1) % 4 + 1), a, ''); api.changed(); } }
+    e.stopPropagation();
+  });
+  ta.addEventListener('scroll', () => { ta.scrollTop = ta.scrollLeft = 0; });
+  box.addEventListener('mousedown', e => { if (e.target !== ta) e.preventDefault(); }); // (tapping the edge of the box keeps the keyboard open)
+  api.head.addEventListener('pointerdown', e => { if (codeNow === api) api.drag(e, 'move'); });
+  // moving and resizing by hand
+  api.drag = (e, how) => {
+    e.preventDefault(); e.stopPropagation(); const n = e.currentTarget, p0 = toPage(e), s0 = { x:t.x, y:t.y, cols:t.cols, rows:t.rows, fix:t.fix || 0 }, L0 = codeLayout(t), w0 = Math.max(6, t.cols || 40), h0 = L0.vis; try { n.setPointerCapture(e.pointerId); } catch {}
+    const mv = ev => {
+      if (ev.pointerId !== e.pointerId) return; const p = toPage(ev), dx = p.x - p0.x, dy = p.y - p0.y;
+      if (how === 'move') { t.x = Math.max(0, Math.min(PAGE_W - 40, s0.x + dx)); t.y = Math.max(0, Math.min(curH() - 30, s0.y + dy)); api.place(); api.ink(ed.page, null); }
+      else { if (how !== 'y') { t.cols = Math.round(Math.max(10, Math.min(codeFit(t), w0 + dx / t.s / L0.cw)) * 100) / 100; t.fix = 1; } if (how !== 'x') t.rows = Math.round(Math.max(1, Math.min((curH() - t.y - 6) / t.s / CB.lh, h0 + dy / t.s / CB.lh)) * 100) / 100; api.refresh(); api.line(); }
+      placeCodeBar();
+    };
+    const up = ev => {
+      if (ev.pointerId !== e.pointerId) return; for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) n.removeEventListener(k, up); n.removeEventListener('pointermove', mv);
+      const s1 = { x:t.x, y:t.y, cols:t.cols, rows:t.rows, fix:t.fix || 0 }; if (!Object.keys(s0).some(k => s0[k] !== s1[k])) return;
+      if (before) Object.assign(before, s1); if (pendingNewText !== t) pushOp({ type:'text-edit', id:t.id, before:s0, after:s1 }); markDirty();
+    };
+    n.addEventListener('pointermove', mv); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) n.addEventListener(k, up);
+  };
+  api.resize = s => { t.s = s; t.cols = Math.min(t.cols, codeFit(t)); api.sync(); api.touch(); };
+  api.del = () => { const was = before || { ...t }; before = null; codeNow = null; removeText(t, was.txt ? was : null); placeCodeBar(); };
+  api.size = null; api.refresh(); api.line(); return box;
+}
+function addCodeAt(x, y) {
+  const s = TOOLS.code.sizes[tset.code.s] || 20, l = tset.code.lang, t = { id:uid(), x:0, y:0, s, c:'#D8E1F0', txt:'', code:LANGS[l] ? l : 'code', auto:LANGS[l] ? 0 : 1, cols:40, rows:4, fix:0 };
+  const L = codeLayout(t); t.x = Math.max(8, Math.min(PAGE_W - 10 - L.w * s, x - L.x * s)); t.y = Math.max(8, Math.min(curH() - 10 - L.h * s, y - (codeY(0) + CB.lh / 2) * s)); t.cols = Math.min(t.cols, codeFit(t));
+  ed.page.texts.push(t); const box = makeCodeBox(t); codesEl.append(box); pendingNewText = t; box._code.ta.focus({ preventScroll:true });
+}
+/* the little bar over the box being typed in, and the handles that stretch it (they belong to the screen, not the page, so they stay finger-sized at any zoom) */
+const codeBar = (() => {
+  const ic = p => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+  const btn = (label, ico, fn, txt) => { const b = el('button', { type:'button', 'aria-label':label, title:label }); b.innerHTML = ico; if (txt) b.append(el('span', { text:txt })); if (fn) b.onclick = () => { if (codeNow) fn(codeNow); }; return b; };
+  const grip = btn('Kéo để di chuyển', ic('<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>')); grip.classList.add('grip');
+  const lang = btn('Ngôn ngữ code', '<b translate="no"></b>' + ic('<path d="M7 10l5 5 5-5"/>'), () => bar.langs(row.hidden));
+  const row = el('div', { class:'cb-langs', hidden:'' }); const opts = [['auto', 'Tự nhận'], ...Object.keys(LANGS).map(k => [k, k === 'code' ? 'Khác' : LANGS[k].name])];
+  for (const [k, n] of opts) { const b = el('button', { type:'button', 'data-l':k, text:n }); b.onclick = () => { if (codeNow) codeNow.lang(k); bar.langs(false); }; row.append(b); }
+  const main = el('div', { class:'cb-main' }, [ grip, lang, btn('Lùi ra', ic('<path d="M4 5v14M20 12H9M13 8l-4 4 4 4"/>'), a => a.indent(true)), btn('Thụt vào (Tab)', ic('<path d="M20 5v14M4 12h11M11 8l4 4-4 4"/>'), a => a.indent(false)), btn('Sắp xếp code cho ngay ngắn', ic('<path d="M4 6h16M8 12h12M8 18h8"/>'), a => a.format(), 'Format'), btn('Xoá ô code', ic('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/>'), a => a.del()) ]);
+  const bar = el('div', { class:'code-bar', hidden:'', role:'toolbar', 'aria-label':'Ô code' }, [ main, row ]); bar.lastChild.previousSibling.lastChild.classList.add('danger');
+  bar.langs = on => { row.hidden = !on; placeCodeBar(); }; bar.name = lang.firstChild; bar.row = row;
+  bar.addEventListener('mousedown', e => e.preventDefault()); grip.addEventListener('pointerdown', e => { if (codeNow) codeNow.drag(e, 'move'); });
+  bar.hs = ['x', 'y', 'xy'].map(h => { const n = el('div', { class:'code-h h-' + h, hidden:'', 'aria-label':'Kéo để co giãn khung' }); n.addEventListener('mousedown', e => e.preventDefault()); n.addEventListener('pointerdown', e => { if (codeNow) codeNow.drag(e, h); }); stage.append(n); return n; });
+  $('#sizes').addEventListener('mousedown', e => { if (codeNow) e.preventDefault(); }); // (changing the letter size keeps the keyboard open)
+  stage.append(bar); return bar;
+})();
+function placeCodeBar() {
+  const a = codeNow; if (!a) { if (!codeBar.hidden) { codeBar.hidden = true; for (const n of codeBar.hs) n.hidden = true; } return; }
+  const t = a.t, L = codeLayout(t), x = ed.tx + t.x * ed.s, y = ed.ty + t.y * ed.s, w = L.w * t.s * ed.s, h = L.h * t.s * ed.s, { w:sw, h:sh } = stageSize();
+  a.box.style.setProperty('--ps', ed.s); codeBar.hidden = false; const nm = codeName(t); if (codeBar.name.textContent !== nm) codeBar.name.textContent = nm;
+  const on = t.auto ? 'auto' : langOf(t); for (const b of codeBar.row.children) b.setAttribute('aria-pressed', String(b.dataset.l === on));
+  const bw = codeBar.offsetWidth, bh = codeBar.offsetHeight; let top = y - bh - 8; if (top < 6) top = y + h + 16 + bh < sh ? y + h + 16 : 6;
+  codeBar.style.left = Math.max(6, Math.min(sw - bw - 6, x)) + 'px'; codeBar.style.top = top + 'px';
+  const P = [[x + w, y + h / 2], [x + w / 2, y + h], [x + w, y + h]]; codeBar.hs.forEach((n, i) => { n.hidden = false; n.style.left = P[i][0] + 'px'; n.style.top = P[i][1] + 'px'; });
+}
+// keeps the line being typed in sight when the keyboard takes half of the screen
+function keepCaret() {
+  const a = codeNow; if (!a || !ed.page || gesture.mode) return; stage.scrollTop = stage.scrollLeft = 0;
+  const t = a.t, L = codeLayout(t), c = a.caret(a.ta.selectionEnd), y0 = ed.ty + (t.y + codeY(c.r) * t.s) * ed.s, y1 = y0 + CB.lh * t.s * ed.s, x = ed.tx + (t.x + (L.x + c.c * L.cw) * t.s) * ed.s, { w, h } = stageSize(); let dx = 0, dy = 0;
+  if (y1 > h - 14) dy = h - 14 - y1; else if (y0 < 58) dy = Math.min(58 - y0, Math.max(0, 58 - ed.ty - t.y * ed.s)); if (PAGE_W * ed.s > w) dx = x > w - 24 ? w - 24 - x : x < 24 ? 24 - x : 0;
+  if (Math.abs(dx) + Math.abs(dy) < 1) return; stopAnim(); ed.tx += dx; ed.ty += dy; clampView(); applyTransform();
+}
+stage.addEventListener('scroll', e => { if (codeNow && e.target.scrollTop + e.target.scrollLeft) e.target.scrollTop = e.target.scrollLeft = 0; }, true);
+document.addEventListener('selectionchange', () => { if (codeNow) codeNow.line(); });
+// a tap on a box that is not being typed in: start typing right there
+function focusTextAt(pt) {
+  for (let i = ed.page.texts.length - 1; i >= 0; i--) {
+    const t = ed.page.texts[i], r = textRect(t); if (pt.x < r[0] || pt.x > r[2] || pt.y < r[1] || pt.y > r[3]) continue; const n = textNode(t.id); if (!n) continue;
+    if (!n._code) { n._body.focus(); return true; } const a = n._code, at = a.at(pt.x, pt.y); a.ta.focus({ preventScroll:true }); a.ta.setSelectionRange(at, at); a.line(); return true;
+  }
+  return false;
+}
+const blurText = () => { const a = document.activeElement; if (a && (a.isContentEditable || a.classList.contains('cb-ta'))) a.blur(); };
+
 /* ---------------- Text boxes ---------------- */
 function renderTexts() {
-  textsEl.textContent = '';
-  for (const t of ed.page.texts) textsEl.append(makeTextBox(t));
+  textsEl.textContent = ''; codesEl.textContent = '';
+  for (const t of ed.page.texts) if (isCode(t)) codesEl.append(makeCodeBox(t)); else textsEl.append(makeTextBox(t));
 }
 function makeTextBox(t) {
   const box = el('div', { class:'tb', 'data-id':t.id, style:`left:${t.x}px;top:${t.y}px;font-size:${t.s}px;color:${t.c};max-width:${PAGE_W - t.x - 16}px` });
@@ -2251,7 +2724,7 @@ function makeTextBox(t) {
 function removeText(t, snapshot, record) {
   const i = ed.page.texts.findIndex(x => x.id === t.id); if (i < 0) return;
   ed.page.texts.splice(i, 1);
-  const node = textsEl.querySelector(`[data-id="${t.id}"]`); if (node) node.remove();
+  const node = textNode(t.id); if (node) node.remove();
   if (snapshot && snapshot.txt) { pushOp({ type:'text-del', text:{ ...snapshot }, index:i }); }
   markDirty();
 }
@@ -2299,18 +2772,18 @@ function rebase(cur, from, to) {
 function takeSnap() { const pg = ed.page; return { strokes:pg.strokes.slice(), texts:pg.texts.map(t => ({ ...t })), images:(pg.images || []).map(i => ({ ...i })) }; }
 function restoreSnap(sn) { const pg = ed.page; pg.strokes = sn.strokes.slice(); pg.texts = sn.texts.map(t => ({ ...t })); pg.images = sn.images.map(i => ({ ...i })); redrawInk(); renderTexts(); renderImages(); }
 function pushSnap(before) { pushOp({ type:'snap', before, after:takeSnap() }); markDirty(); }
-function undo() { if (!ed.page) return; clearSel(); if (document.activeElement && document.activeElement.isContentEditable) document.activeElement.blur(); const h = hist(); const op = h.undo.pop(); if (!op) return; applyOp(op, -1); h.redo.push(op); markDirty(); }
-function redo() { if (!ed.page) return; clearSel(); const h = hist(); const op = h.redo.pop(); if (!op) return; applyOp(op, 1); h.undo.push(op); markDirty(); }
+function undo() { if (!ed.page) return; clearSel(); blurText(); const h = hist(); const op = h.undo.pop(); if (!op) return; applyOp(op, -1); h.redo.push(op); markDirty(); }
+function redo() { if (!ed.page) return; clearSel(); blurText(); const h = hist(); const op = h.redo.pop(); if (!op) return; applyOp(op, 1); h.undo.push(op); markDirty(); }
 $('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
 document.addEventListener('keydown', e => {
-  if (!ed.nb || (document.activeElement && (document.activeElement.isContentEditable || document.activeElement.tagName === 'INPUT'))) return;
+  if (!ed.nb || editingText()) return;
   const mod = e.ctrlKey || e.metaKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
   else if (sel && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); selDelete(); }
   else if (sel && e.key === 'Escape') { clearSel(); }
   else if (mod && e.key.toLowerCase() === 'd' && sel) { e.preventDefault(); selDuplicate(); }
-  else if (!mod) { const m = { p:'pen', h:'hl', e:'eraser', t:'text', l:'lasso' }[e.key.toLowerCase()]; if (m) setTool(m); if (e.key === 'ArrowRight') nextPage(); if (e.key === 'ArrowLeft') goPage(curView() - 1); }
+  else if (!mod) { const m = { p:'pen', h:'hl', e:'eraser', t:'text', c:'code', l:'lasso' }[e.key.toLowerCase()]; if (m) setTool(m); if (e.key === 'ArrowRight') nextPage(); if (e.key === 'ArrowLeft') goPage(curView() - 1); }
 });
 
 /* ---------------- Input: drawing, erasing, pan & pinch ---------------- */
@@ -2326,7 +2799,7 @@ function beginStroke(e) {
   gesture.drawing = { id:e.pointerId, s, type:e.pointerType, startT:performance.now(), drawn:1, hx:e.clientX, hy:e.clientY, hold:0, snapped:null };
   armHold();
   liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); inkT(liveX);
-  if (s.t === 'pen') { liveX.fillStyle = s.c; liveX.beginPath(); liveX.arc(pt.x, pt.y, penWidth(w, pr)/2, 0, Math.PI*2); liveX.fill(); }
+  if (s.t === 'pen') { liveX.fillStyle = s.c; liveX.beginPath(); liveX.arc(pt.x, pt.y, penWidth(w, pr)/2, 0, Math.PI*2); liveX.fill(); codeLive({ p:s.arr, w, c:s.c }); }
   else renderLiveHL();
 }
 function armHold() { const d = gesture.drawing; if (!d || !ed.shapeSnap) return; clearTimeout(d.hold); d.hold = setTimeout(() => { if (gesture.drawing === d && !d.snapped) trySnapShape(d); }, 600); }
@@ -2341,7 +2814,7 @@ function renderLiveFull() {
   const d = gesture.drawing, s = d.s;
   if (s.t !== 'pen') { renderLiveHL(); return; }
   liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); inkT(liveX);
-  strokePen(liveX, { p:s.arr, w:s.w, c:s.c }); d.drawn = s.arr.length / 3;
+  codeInk(); strokePen(liveX, { p:s.arr, w:s.w, c:s.c }); d.drawn = s.arr.length / 3;
 }
 function extendStroke(e) {
   const d = gesture.drawing, s = d.s, a = s.arr;
@@ -2363,23 +2836,23 @@ function extendStroke(e) {
   if (live) live.ink(d);
   if (s.t === 'pen') {
     const n = a.length / 3;
-    if (n > d.drawn) { const tmp = { p:a, w:s.w, c:s.c }; strokePen(liveX, tmp, d.drawn); d.drawn = n; }
+    if (n > d.drawn) { const tmp = { p:a, w:s.w, c:s.c }; strokePen(liveX, tmp, d.drawn); codeLive(tmp, d.drawn); d.drawn = n; }
   } else { if (!d.raf) d.raf = requestAnimationFrame(() => { d.raf = 0; renderLiveHL(); }); }
 }
 function renderLiveHL() {
   const s = gesture.drawing.s; liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); inkT(liveX);
-  liveX.save(); liveX.globalAlpha = 0.55; liveX.strokeStyle = s.c; liveX.lineWidth = s.w; liveX.lineCap = 'round'; liveX.lineJoin = 'round'; hlPath(liveX, s.arr); liveX.stroke(); liveX.restore();
+  liveX.save(); liveX.globalAlpha = 0.55; liveX.strokeStyle = s.c; liveX.lineWidth = s.w; liveX.lineCap = 'round'; liveX.lineJoin = 'round'; hlPath(liveX, s.arr); liveX.stroke(); liveX.restore(); codeInk();
 }
 function endStroke(cancel) {
   const d = gesture.drawing; if (!d) return; gesture.drawing = null; if (d.raf) cancelAnimationFrame(d.raf); clearTimeout(d.hold);
   liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height);
-  if (cancel) { if (live) live.inkEnd(true, d); return; }
+  if (cancel) { codeInk(); if (live) live.inkEnd(true, d); return; }
   const s = d.s; const p = new Float32Array(s.arr);
   const stroke = { t:s.t, c:s.c, w:s.w, p, bb:bbox(p, s.w) };
   ed.page.strokes.push(stroke);
   if (stroke.t === 'hl') redrawInk(); // highlighters merge into the flat highlight layer, under the pen strokes
   else { inkT(inkX); drawStroke(inkX, stroke);
-    if (ed.tiled) { const k = inkLo.width / PAGE_W; inkLoX.setTransform(k,0,0,k,0,0); drawStroke(inkLoX, stroke); } }
+    if (ed.tiled) { const k = inkLo.width / PAGE_W; inkLoX.setTransform(k,0,0,k,0,0); drawStroke(inkLoX, stroke); } codeInk(); }
   if (ed.rezLater) { ed.rezLater = false; scheduleRez(); }
   pushOp({ type:'add', stroke }); markDirty();
 }
@@ -2453,7 +2926,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-22 f';
+const APP_BUILD = '2026-12-22 g';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -2560,7 +3033,7 @@ if (prefs.penSeen) $('#edView').classList.add('pen-mode');
 /* a finger tap on a button while another finger or the palm is already resting on the screen is a "non-primary" touch,
    and the browser sends no click for it, so toolbar buttons seemed dead while the hand rested on the page. Tap them ourselves. */
 (() => {
-  const UI = '.tray, .color-bar, .block-x, .ed-top, .pop, .sel-bar, .undo-float, .scrim, .ov-head';
+  const UI = '.tray, .color-bar, .block-x, .ed-top, .pop, .sel-bar, .code-bar, .undo-float, .scrim, .ov-head';
   const downs = new Map();
   document.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'touch' || e.isPrimary) return;
@@ -2583,8 +3056,8 @@ function startPinch() {
   gesture.mode = 'pinch'; lay.zoomed = false;
 }
 function stageDown(e) {
-  if (e.target.closest('.tb') && ed.tool === 'text') return;
-  if (e.target.closest('.sel-bar, .undo-float')) return;
+  const onBox = typingTool(ed.tool) && e.target.closest('.tb'); if (onBox && (!onBox._code || onBox.classList.contains('sel'))) return;
+  if (e.target.closest('.sel-bar, .undo-float, .code-bar, .code-h')) return;
   if (e.pointerType === 'mouse' && e.button !== 0) { if (e.button === 1) { e.preventDefault(); if (lay.hz) hzBase = viewIndex(); stopAnim(); gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; velReset(); velAdd(e.clientX, e.clientY); stage.setPointerCapture(e.pointerId); } return; }
   if (!gesture.drawing && !gesture.erase && !gesture.lasso && !gesture.sel && !gesture.touches.size) dropStageRect();
   const sr = sRect();
@@ -2592,7 +3065,7 @@ function stageDown(e) {
   if (!gesture.touches.size) hzBase = hzTo >= 0 ? hzTo : lay.hz ? viewIndex() : 0; // (swiping again before the last slide is over counts from the page it was going to)
   stopAnim();
   // writing on another page makes that page the live one (not while the pen is mid-stroke, and not for the second finger of a pinch)
-  if (ed.tool !== 'hand' && !gesture.drawing && !gesture.erase && !gesture.lasso && !gesture.sel && !gesture.touches.size && (e.pointerType !== 'touch' || ed.fingerDraw || ed.tool === 'text' || ed.tool === 'lasso')) {
+  if (ed.tool !== 'hand' && !gesture.drawing && !gesture.erase && !gesture.lasso && !gesture.sel && !gesture.touches.size && (e.pointerType !== 'touch' || ed.fingerDraw || typingTool(ed.tool) || ed.tool === 'lasso')) {
     const j = pageAtClient(e.clientX, e.clientY); if (j >= 0 && j !== ed.idx) showPage(j);
   }
   if (e.pointerType === 'pen' && !prefs.penSeen) { prefs.penSeen = true; savePrefs(); $('#edView').classList.add('pen-mode'); }
@@ -2610,14 +3083,14 @@ function stageDown(e) {
     if (gesture.drawing || gesture.erase || gesture.lasso || gesture.sel) return; // pen is writing: ignore palm
     if (ed.tool === 'lasso' && sel && selHit(e)) { try { stage.setPointerCapture(e.pointerId); } catch {} beginSelDrag(e, selHit(e)); gesture.mode = 'draw'; return; }
     // one finger scrolls the page when fingers don't draw (the pen-near check above keeps the palm out)
-    if (ed.tool === 'hand' || !ed.fingerDraw) { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; gesture.snap = { tx:ed.tx, ty:ed.ty, s:ed.s, t:performance.now() }; velReset(); velAdd(e.clientX, e.clientY); if (ed.tool === 'lasso' && sel) gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY }; return; }
-    if (ed.tool === 'text') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY, still:true }; gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY }; return; }
+    if (ed.tool === 'hand' || !ed.fingerDraw) { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; gesture.snap = { tx:ed.tx, ty:ed.ty, s:ed.s, t:performance.now() }; velReset(); velAdd(e.clientX, e.clientY); if (ed.tool === 'lasso' && sel || onBox) gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY, boxOnly:true }; return; }
+    if (typingTool(ed.tool)) { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY, still:!onBox }; gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY, had:!!editingText() }; return; }
     if (!ed.fingerDraw) return;
   }
   if (ed.tool === 'hand') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; velReset(); velAdd(e.clientX, e.clientY); stage.setPointerCapture(e.pointerId); return; }
-  if (ed.tool === 'text') { gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY }; gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; velReset(); velAdd(e.clientX, e.clientY); return; }
+  if (typingTool(ed.tool)) { gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY, had:!!editingText() }; gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; velReset(); velAdd(e.clientX, e.clientY); return; }
   if (gesture.drawing || gesture.erase || gesture.lasso || gesture.sel) return;
-  if (document.activeElement && document.activeElement.isContentEditable) document.activeElement.blur();
+  blurText();
   try { stage.setPointerCapture(e.pointerId); } catch {}
   if (ed.tool === 'eraser') beginErase(e);
   else if (ed.tool === 'lasso') { const h = sel && selHit(e); if (h) beginSelDrag(e, h); else { const had = !!sel; clearSel(); beginLasso(e); if (had) gesture.lasso.noPick = true; } } // (a tap outside an existing selection only drops it)
@@ -2671,11 +3144,11 @@ function pointerEnd(e) {
     if (!still) fling();
     else if (lay.hz) setTimeout(() => { if (ed.nb && !gesture.mode && !editingText() && hzAway()) settleView(); }, 0); // (a tap that stopped a slide halfway: finish it)
     if (gesture.tap && gesture.tap.id === e.pointerId && e.type === 'pointerup' && ed.tool === 'lasso') { gesture.tap = null; clearSel(); return; }
-    if (gesture.tap && gesture.tap.id === e.pointerId && e.type === 'pointerup' && ed.tool === 'text') {
-      const hadFocus = document.activeElement && document.activeElement.isContentEditable;
-      gesture.tap = null;
-      if (hadFocus) { document.activeElement.blur(); return; }
-      const pt = toPage(e); if (pt.x >= 0 && pt.y >= 0 && pt.x <= PAGE_W && pt.y <= curH()) addTextAt(pt.x, pt.y);
+    if (gesture.tap && gesture.tap.id === e.pointerId && e.type === 'pointerup' && typingTool(ed.tool)) {
+      const { had, boxOnly } = gesture.tap; gesture.tap = null; // (had: something was being typed when the finger came down; a mouse press has already closed it by now)
+      const pt = toPage(e); if (focusTextAt(pt)) return;
+      if (had || editingText()) { blurText(); return; } if (boxOnly) return;
+      if (pt.x >= 0 && pt.y >= 0 && pt.x <= PAGE_W && pt.y <= curH()) (ed.tool === 'code' ? addCodeAt : addTextAt)(pt.x, pt.y);
     }
   }
 }
@@ -2826,7 +3299,7 @@ selBar.lastChild.setAttribute('aria-label', 'Bỏ chọn');
 const selOver = el('canvas', { class:'sel-over', hidden:'' }), selOverX = selOver.getContext('2d');
 stage.append(selOver, selBox, selBar);
 
-function textRect(t) { const n = textsEl.querySelector(`[data-id="${t.id}"]`); const w = n ? n.offsetWidth : 60, h = n ? n.offsetHeight : t.s * 1.4; return [t.x, t.y, t.x + w, t.y + h]; }
+function textRect(t) { const n = textNode(t.id); const w = n ? n.offsetWidth : 60, h = n ? n.offsetHeight : t.s * 1.4; return [t.x, t.y, t.x + w, t.y + h]; }
 function selBBox() {
   let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; const add = r => { a = Math.min(a, r[0]); b = Math.min(b, r[1]); c = Math.max(c, r[2]); d = Math.max(d, r[3]); };
   for (const s of sel.strokes) add(s.bb);
@@ -2842,12 +3315,12 @@ function clearSel() { const had = !!sel; sel = null; if (popEl && popEl._sel) cl
 // with something lassoed, the main toolbar's sizes and colours edit the selection (no separate colour popup needed)
 function selEditable() { return ed.tool === 'lasso' && sel && (sel.strokes.size || sel.texts.size); }
 function syncSelTools() { try { renderQuick(); renderSizes(); const opt = $('#optBtn'); if (ed.tool === 'lasso') { opt.disabled = !selEditable(); opt.classList.toggle('off', opt.disabled); } } catch {} }
-function selCommon() { const cs = new Set(), ws = new Set(); for (const st of sel.strokes) { cs.add(String(st.c).toLowerCase()); ws.add((st.t === 'hl' ? TOOLS.hl.sizes : TOOLS.pen.sizes).indexOf(st.w)); } for (const t of ed.page.texts) if (sel.texts.has(t.id)) { cs.add(String(t.c).toLowerCase()); ws.add(TOOLS.text.sizes.indexOf(t.s)); } return { c: cs.size === 1 ? [...cs][0] : null, s: ws.size === 1 ? [...ws][0] : -1 }; }
+function selCommon() { const cs = new Set(), ws = new Set(); for (const st of sel.strokes) { cs.add(String(st.c).toLowerCase()); ws.add((st.t === 'hl' ? TOOLS.hl.sizes : TOOLS.pen.sizes).indexOf(st.w)); } for (const t of ed.page.texts) if (sel.texts.has(t.id)) { if (!isCode(t)) cs.add(String(t.c).toLowerCase()); ws.add(TOOLS[isCode(t) ? 'code' : 'text'].sizes.indexOf(t.s)); } return { c: cs.size === 1 ? [...cs][0] : null, s: ws.size === 1 ? [...ws][0] : -1 }; }
 function selResize(i) {
   if (!sel) return; const pg = ed.page, before = takeSnap(); const ns = new Set();
   const pick = arr => arr[Math.min(i, arr.length - 1)];
   pg.strokes = pg.strokes.map(st => { if (!sel.strokes.has(st)) return st; const w = pick(st.t === 'hl' ? TOOLS.hl.sizes : TOOLS.pen.sizes); const n = { ...st, w, bb:bbox(st.p, w) }; ns.add(n); return n; });
-  for (const t of pg.texts) if (sel.texts.has(t.id)) t.s = pick(TOOLS.text.sizes);
+  for (const t of pg.texts) if (sel.texts.has(t.id)) t.s = pick(TOOLS[isCode(t) ? 'code' : 'text'].sizes);
   sel.strokes = ns; redrawInk(); renderTexts(); pushSnap(before); sel.bb = selBBox(); placeSelUI(); syncSelTools();
 }
 function placeSelUI() {
@@ -2946,7 +3419,11 @@ function renderSelLive() {
   liveX.setTransform(ed.k * k, 0, 0, ed.k * k, ed.k * (ex - ed.ox), ed.k * (ey - ed.oy));
   drawStrokes(liveX, ed.page.strokes, s => sel.strokes.has(s));
   }
-  for (const t of ed.page.texts) if (sel.texts.has(t.id)) { const n = textsEl.querySelector(`[data-id="${t.id}"]`); if (n) { n.style.left = (t.x * k + ex) + 'px'; n.style.top = (t.y * k + ey) + 'px'; n.style.fontSize = (t.s * k) + 'px'; } }
+  for (const t of ed.page.texts) if (sel.texts.has(t.id)) { const n = textNode(t.id); if (n) { n.style.left = (t.x * k + ex) + 'px'; n.style.top = (t.y * k + ey) + 'px'; n.style.fontSize = (t.s * k) + 'px'; } }
+  if (codesEl.childElementCount) { // strokes over a code box are shown by the box itself, in colours that suit its dark background
+    const f = { k, ex, ey }; codeInk(f);
+    if (g.over) for (const n of codesEl.children) { const t = n._code.t, L = codeLayout(t), m = sel.texts.has(t.id) ? k : 1, x = m === 1 && !sel.texts.has(t.id) ? t.x : t.x * k + ex, y = m === 1 && !sel.texts.has(t.id) ? t.y : t.y * k + ey; selOverX.setTransform(ed.s * selOver.width / stageSize().w, 0, 0, ed.s * selOver.width / stageSize().w, ed.tx * selOver.width / stageSize().w, ed.ty * selOver.width / stageSize().w); selOverX.clearRect(x, y, L.w * t.s * m, L.h * t.s * m); }
+  }
   for (const im of ed.page.images) if (sel.images.has(im.id)) { const n = imgsEl.querySelector(`[data-id="${im.id}"]`); if (n) Object.assign(n.style, { left:(im.x * k + ex) + 'px', top:(im.y * k + ey) + 'px', width:(im.w * k) + 'px', height:(im.h * k) + 'px' }); }
   const b = g.bb; sel.live = [b[0] * k + ex, b[1] * k + ey, b[2] * k + ex, b[3] * k + ey]; placeSelUI();
 }
@@ -3011,7 +3488,7 @@ function selDuplicate() {
 function selRecolor(c) {
   if (!sel) return; const pg = ed.page, before = takeSnap(); const ns = new Set();
   pg.strokes = pg.strokes.map(s => { if (!sel.strokes.has(s)) return s; const n = { ...s, c }; ns.add(n); return n; });
-  for (const t of pg.texts) if (sel.texts.has(t.id)) t.c = c;
+  for (const t of pg.texts) if (sel.texts.has(t.id) && !isCode(t)) t.c = c;
   sel.strokes = ns; redrawInk(); renderTexts(); pushSnap(before); syncSelTools();
 }
 function openSelColors(anchor) {
@@ -3045,9 +3522,9 @@ function renderSizes() {
   box.classList.toggle('off', !has);
   for (let i = 0; i < SLOTS; i++) {
     const usable = has && i < sizes.length, v = sizes[Math.min(i, sizes.length - 1)];
-    const d = !usable ? [5, 6, 8, 11, 17][i] : Math.max(4, Math.min(22, t === 'pen' ? v * 2 : t === 'text' ? v / 2 : t === 'eraser' ? v / 2.6 : v / 1.7));
+    const d = !usable ? [5, 6, 8, 11, 17][i] : Math.max(4, Math.min(22, t === 'pen' ? v * 2 : typingTool(t) ? v / 2 : t === 'eraser' ? v / 2.6 : v / 1.7));
     if (!usable) { box.append(el('button', { class:'szq', type:'button', disabled:'', 'aria-hidden':'true', tabindex:'-1' }, el('i', { style:`width:${d}px;height:${d}px;background:${col}` }))); continue; }
-    box.append(el('button', { class:'szq', type:'button', 'aria-label':(t === 'text' ? 'Cỡ chữ ' : t === 'eraser' ? 'Cỡ tẩy ' : 'Độ dày ') + (i + 1), 'aria-pressed':String(i === st.s), onclick:() => { st.s = i; savePrefs(); setTool(t); } }, el('i', { style:`width:${d}px;height:${d}px;background:${col}` })));
+    box.append(el('button', { class:'szq', type:'button', 'aria-label':(typingTool(t) ? 'Cỡ chữ ' : t === 'eraser' ? 'Cỡ tẩy ' : 'Độ dày ') + (i + 1), 'aria-pressed':String(i === st.s), onclick:() => { st.s = i; if (t === 'code' && codeNow) codeNow.resize(conf.sizes[i]); savePrefs(); setTool(t); } }, el('i', { style:`width:${d}px;height:${d}px;background:${col}` })));
   }
 }
 function isLight(c) { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); if (!m) return false; const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) > 170; }
@@ -3188,7 +3665,7 @@ const DOCKS = { bottom:'Dưới', top:'Trên', left:'Trái', right:'Phải', flo
 function curDockKey() { const d = prefs.dock || 'bottom'; return d === 'float' && prefs.floatPos && prefs.floatPos.vert ? 'floatv' : d; }
 // the colour bar: above the toolbar (below it when the toolbar is on top), or beside it (on the inner side) when the toolbar stands upright
 const colorBar = $('#colorBar'); let cbQueued = false;
-// does the toolbar + colour bar + X fit side by side? (top/bottom docks only). On a narrow window the whole row is scaled down (CSS zoom, never below 66%) before it falls back to two rows.
+// does the toolbar + colour bar + X fit side by side? (top/bottom docks only). On a narrow window the whole row is scaled down (CSS zoom, never below 60%) before it falls back to two rows.
 function updateOneRow(noKeep) {
   const dock = edBody.dataset.dock, horiz = (dock === 'top' || dock === 'bottom') && !prefs.trayMini;
   const prevTz = edBody.style.getPropertyValue('--tz') || '1', hadOne = edBody.classList.contains('one-row');
@@ -3199,7 +3676,7 @@ function updateOneRow(noKeep) {
     const need = trayEl.offsetWidth + colorBar.offsetWidth; // natural width of both, never squeezed or wrapped
     for (const n of [trayEl, colorBar]) { n.style.width = ''; n.style.maxWidth = ''; }
     z = Math.min(1, (edBody.clientWidth - 70) / need);
-    want = z >= 0.66; if (z < 1) z = Math.max(0.66, Math.floor(z * 100) / 100);
+    want = z >= 0.6; if (z < 1) z = Math.max(0.6, Math.floor(z * 100) / 100);
   }
   const tz = String(want ? z : 1);
   if (hadOne === want && prevTz === tz) { edBody.style.setProperty('--tz', prevTz); return; }
@@ -3352,21 +3829,21 @@ function openDockSheet() {
 
 /* ---------------- Tools UI ---------------- */
 function setTool(t) {
-  if (document.activeElement && document.activeElement.isContentEditable && t !== 'text') document.activeElement.blur();
+  if (t !== ed.tool || !typingTool(t)) blurText();
   ed.tool = t; savePrefs();
   document.querySelectorAll('.tool').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.tool === t)); const tip = b.querySelector('.tip'); if (tip) tip.style.background = tset[b.dataset.tool].c; });
-  pageEl.classList.toggle('text-mode', t === 'text');
+  pageEl.classList.toggle('text-mode', typingTool(t));
   if (t !== 'lasso') clearSel();
-  stage.style.cursor = t === 'hand' ? 'grab' : t === 'text' ? 'text' : t === 'eraser' ? 'none' : 'crosshair';
+  stage.style.cursor = t === 'hand' ? 'grab' : typingTool(t) ? 'text' : t === 'eraser' ? 'none' : 'crosshair';
   renderQuick(); renderSizes();
   if (t !== 'eraser') showRing(null, false);
   try { syncTrayMiniDot(); } catch {}
   const sw = $('#optSwatch'), sz = $('#optSize'), opt = $('#optBtn');
   const conf = TOOLS[t];
-  opt.disabled = t === 'hand' || t === 'lasso' || t === 'eraser'; opt.classList.toggle('off', opt.disabled);
+  opt.disabled = t === 'hand' || t === 'lasso' || t === 'eraser' || t === 'code'; opt.classList.toggle('off', opt.disabled);
   if (!conf || !conf.colors.length) { sw.classList.remove('custom'); sw.style.setProperty('--cur', 'var(--surface)'); opt.setAttribute('aria-pressed', 'false'); }
   if (conf && conf.colors.length) { const c = String(tset[t].c).toLowerCase(), custom = !(favs[t] || []).some(f => f.toLowerCase() === c); sw.classList.toggle('custom', custom); sw.style.setProperty('--cur', custom ? tset[t].c : 'var(--surface)'); opt.setAttribute('aria-pressed', String(custom)); }
-  if (conf) { const v = conf.sizes[tset[t].s] ?? conf.sizes[1]; const d = Math.max(5, Math.min(20, t === 'pen' ? v * 1.6 : t === 'text' ? v / 2.4 : v / 2.2)); sz.style.width = sz.style.height = d + 'px'; }
+  if (conf) { const v = conf.sizes[tset[t].s] ?? conf.sizes[1]; const d = Math.max(5, Math.min(20, t === 'pen' ? v * 1.6 : typingTool(t) ? v / 2.4 : v / 2.2)); sz.style.width = sz.style.height = d + 'px'; }
 }
 document.querySelectorAll('.tool').forEach(b => b.addEventListener('click', () => { const t = b.dataset.tool; if (ed.tool === t && TOOLS[t]) openOptions(b); else setTool(t); }));
 $('#optBtn').addEventListener('click', e => { if (selEditable()) openSelColors(e.currentTarget); else openOptions(e.currentTarget); });
@@ -3384,6 +3861,11 @@ function openOptions(anchor) {
     const sw = el('span', { class:'switch', 'data-on':st.hlOnly ? '1' : '0' });
     const hlRow = el('button', { class:'chk', type:'button', onclick:() => { st.hlOnly = !st.hlOnly; sw.dataset.on = st.hlOnly ? '1' : '0'; savePrefs(); } }, [ el('span', { text:'Chỉ tẩy bút dạ quang' }), sw ]);
     pop.append(el('div', { class:'section-label', text:'Kiểu tẩy' }), seg, hint, hlRow);
+  }
+  if (t === 'code') {
+    const seg = el('div', { class:'seg', role:'group', 'aria-label':'Ngôn ngữ code' });
+    for (const [k, n] of [['auto', 'Tự nhận'], ...Object.keys(LANGS).map(k => [k, k === 'code' ? 'Khác' : LANGS[k].name])]) seg.append(el('button', { type:'button', text:n, 'aria-pressed':String((st.lang || 'auto') === k), onclick:() => { st.lang = k; savePrefs(); closePop(); } }));
+    pop.append(el('div', { class:'section-label', text:'Ngôn ngữ cho ô code mới' }), seg, el('div', { style:'font-size:12.5px;color:var(--muted)', text:'Tự nhận: app nhìn code rồi tự đoán. Ngôn ngữ nào cũng gõ được, đoán sai thì đổi ngay trên ô.' }));
   }
   if (conf.colors.length) {
     pop.append(el('div', { class:'section-label', text:'Màu' }), colorGrid(st.c, c => { st.c = c; savePrefs(); setTool(t); closePop(); }));
@@ -3432,7 +3914,7 @@ function renderThumb(canvas, pg, bgc) {
   const c = canvas.getContext('2d'); drawPaper(c, pg.bg ? 'blank' : pg.paper || ed.nb.paper, pg.bg ? 'white' : ed.nb.pc, k, pgH(pg));
   if (bgc) c.drawImage(bgc, 0, 0, canvas.width, canvas.height);
   c.setTransform(k,0,0,k,0,0); drawImages(c, pg); drawStrokes(c, pg.strokes);
-  for (const t of pg.texts) { c.fillStyle = t.c; c.font = `${t.s}px ${bodyFont()}`; String(t.txt).split('\n').forEach((ln, i) => c.fillText(ln, t.x + 6, t.y + t.s * (1.05 + i * 1.35))); }
+  drawTexts(c, pg); drawCodes(c, pg);
 }
 async function openOverview() {
   await flushSave();
@@ -5384,8 +5866,8 @@ function renderPageForExport(pg, nb, W) {
   const k = W / PAGE_W, cv = document.createElement('canvas'); cv.width = W; cv.height = Math.round(pgH(pg) * k);
   const c = cv.getContext('2d'); drawPaper(c, pg.paper || nb.paper, nb.pc, k, pgH(pg));
   c.setTransform(k,0,0,k,0,0); drawImages(c, pg);
-  for (const t of pg.texts) { c.fillStyle = t.c; c.font = `${t.s}px ${bodyFont()}`; String(t.txt).split('\n').forEach((ln, i) => c.fillText(ln, t.x + 6, t.y + 4 + t.s * (1.05 + i * 1.35))); }
-  drawStrokes(c, pg.strokes);
+  drawTexts(c, pg);
+  drawStrokes(c, pg.strokes); drawCodes(c, pg);
   return cv;
 }
 async function exportPdfToDrive(nb) {
@@ -5695,7 +6177,7 @@ function renderLayer(pg, W, ink) {
   const c = cv.getContext('2d'); c.setTransform(k, 0, 0, k, 0, 0);
   if (ink) { drawStrokes(c, pg.strokes); return cv; }
   drawImages(c, pg);
-  for (const t of pg.texts) { c.fillStyle = t.c; c.font = `${t.s}px ${bodyFont()}`; String(t.txt).split('\n').forEach((ln, i) => c.fillText(ln, t.x + 6, t.y + 4 + t.s * (1.05 + i * 1.35))); }
+  drawTexts(c, pg);
   return cv;
 }
 const canvasBytes = (cv, type, q) => new Promise((res, rej) => cv.toBlob(b => b ? b.arrayBuffer().then(a => res(new Uint8Array(a)), rej) : rej(new Error('toBlob')), type, q));
@@ -5751,7 +6233,9 @@ async function buildNotebookPdf(nb, onStep, attach, quiet) {
   }
   const takeCopy = (s, i) => { const j = s.copies ? s.copies.findIndex(c => c[0] === i) : -1; return j < 0 ? null : s.copies.splice(j, 1)[0][1]; };
   let done = 0;
-  const fontFam = getComputedStyle(document.body).fontFamily;
+  if (pages.some(hasCode)) await Promise.race([needCodeFont(), new Promise(r => setTimeout(r, 4000))]);
+  const typed = pg => pg.texts.some(t => !isCode(t) && String(t.txt).trim());
+  const codeLayer = (pg, W) => { const cv = document.createElement('canvas'); cv.width = W; cv.height = Math.round(pgH(pg) * W / PAGE_W); const c = cv.getContext('2d'); c.setTransform(W / PAGE_W, 0, 0, W / PAGE_W, 0, 0); drawCodes(c, pg); return cv; };
   for (const pg of pages) {
     if (quiet) await calm();
     onStep && onStep(++done, pages.length);
@@ -5764,8 +6248,9 @@ async function buildNotebookPdf(nb, onStep, attach, quiet) {
       const at = rot === 90 ? { x:cb.x + cb.width, y:cb.y } : rot === 180 ? { x:cb.x + cb.width, y:cb.y + cb.height } : rot === 270 ? { x:cb.x, y:cb.y + cb.height } : { x:cb.x, y:cb.y };
       const W = Math.min(2400, Math.max(1600, Math.round(dw * 2.5)));
       const put = async (cv, mode) => { const img = await out.embedPng(await canvasBytes(cv, 'image/png')); page.drawImage(img, { x:at.x, y:at.y, width:dw, height:dh, rotate:L.degrees(rot), blendMode:mode }); };
-      if ((pg.images && pg.images.length) || pg.texts.some(t => String(t.txt).trim())) await put(renderLayer(pg, W, false), L.BlendMode.Normal);
+      if ((pg.images && pg.images.length) || typed(pg)) await put(renderLayer(pg, W, false), L.BlendMode.Normal);
       if (pg.strokes.length) { if (rot === 0) drawInkVector(L, page, pg, { x:cb.x, y:cb.y + cb.height, scale:dw / PAGE_W }); else await put(renderLayer(pg, W, true), L.BlendMode.Multiply); }
+      if (hasCode(pg)) await put(codeLayer(pg, W), L.BlendMode.Normal); // (code boxes last: they carry their own copy of the strokes over them)
       continue;
     }
     if (!pg.bg) {
@@ -5774,13 +6259,14 @@ async function buildNotebookPdf(nb, onStep, attach, quiet) {
       const base = document.createElement('canvas'); base.width = W; base.height = Math.round(pgH(pg) * k);
       const bc = base.getContext('2d'); drawPaper(bc, pg.paper || nb.paper, nb.pc, k, pgH(pg)); bc.setTransform(k, 0, 0, k, 0, 0); drawImages(bc, pg);
       p.drawImage(await out.embedJpg(await canvasBytes(base, 'image/jpeg', 0.92)), { x:0, y:0, width:pw, height:ph });
-      if (pg.texts.some(t => String(t.txt).trim())) {
+      if (typed(pg)) {
         const tl = document.createElement('canvas'); tl.width = 2480; tl.height = Math.round(pgH(pg) * 2480 / PAGE_W);
         const tc = tl.getContext('2d'), tk = 2480 / PAGE_W; tc.setTransform(tk, 0, 0, tk, 0, 0);
-        for (const t of pg.texts) { tc.fillStyle = t.c; tc.font = `${t.s}px ${fontFam}`; String(t.txt).split('\n').forEach((ln, i) => tc.fillText(ln, t.x + 6, t.y + 4 + t.s * (1.05 + i * 1.35))); }
+        drawTexts(tc, pg);
         p.drawImage(await out.embedPng(await canvasBytes(tl, 'image/png')), { x:0, y:0, width:pw, height:ph });
       }
       drawInkVector(L, p, pg, { x:0, y:ph, scale:pw / PAGE_W });
+      if (hasCode(pg)) p.drawImage(await out.embedPng(await canvasBytes(codeLayer(pg, 2480), 'image/png')), { x:0, y:0, width:pw, height:ph });
       continue;
     }
     // a PDF page whose original could not be copied: the whole page as a picture
@@ -5789,7 +6275,7 @@ async function buildNotebookPdf(nb, onStep, attach, quiet) {
       const k = W / PAGE_W, c = cv.getContext('2d'), base = await renderPdfPage(pg.bg, W).catch(() => null);
       c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
       if (base) c.drawImage(base, 0, 0, cv.width, cv.height);
-      c.drawImage(renderLayer(pg, W, false), 0, 0); c.globalCompositeOperation = 'multiply'; c.drawImage(renderLayer(pg, W, true), 0, 0); c.globalCompositeOperation = 'source-over'; void k;
+      c.drawImage(renderLayer(pg, W, false), 0, 0); c.globalCompositeOperation = 'multiply'; c.drawImage(renderLayer(pg, W, true), 0, 0); c.globalCompositeOperation = 'source-over'; c.setTransform(k, 0, 0, k, 0, 0); drawCodes(c, pg);
     }
     const pw = 595.28, ph = pw * pgH(pg) / PAGE_W, p = out.addPage([pw, ph]);
     p.drawImage(await out.embedJpg(await canvasBytes(cv, 'image/jpeg', 0.92)), { x:0, y:0, width:pw, height:ph });
@@ -6243,20 +6729,24 @@ function makeLive() {
     if ((nb.pdfs || []).some(id => !S.rec.pdfUp[id])) S.pdfCheck = true;
     return ops.length;
   }
+  function textLater(S) { clearTimeout(S.textT); S.textT = setTimeout(() => { if (!isOpen(S) || !ed.page) return; if (codeNow || editingText()) { textLater(S); return; } renderTexts(); redrawInk(); }, 500); }
   // repaint only what the ops touched
   function showChanges(S, changed, add, txt) {
     for (const [id, ch] of changed) {
       if (ed.page && ed.page.id === id) {
         if (sel && [...sel.strokes].some(s => !ed.page.strokes.includes(s))) clearSel();
         if (ch.has('ink')) redrawInk();
-        else if (add) for (const s of add) { inkT(inkX); drawStroke(inkX, s); if (ed.tiled) { const k = inkLo.width / PAGE_W; inkLoX.setTransform(k,0,0,k,0,0); drawStroke(inkLoX, s); } }
-        if (ch.has('text')) for (const tid of txt || []) {
-          const t = ed.page.texts.find(x => x.id === tid), n = textsEl.querySelector(`[data-id="${tid}"]`);
-          if (!t) { if (n) n.remove(); continue; }
-          if (!n) { textsEl.append(makeTextBox(t)); continue; }
-          if (!n.contains(document.activeElement)) { n.replaceWith(makeTextBox(t)); continue; }
-          Object.assign(n.style, { left:t.x + 'px', top:t.y + 'px', fontSize:t.s + 'px', color:t.c, maxWidth:(PAGE_W - t.x - 16) + 'px' });
-          if (n._body.innerText.replace(/\n$/, '') !== t.txt) n._body.textContent = t.txt;
+        else if (add) for (const s of add) { inkT(inkX); drawStroke(inkX, s); if (ed.tiled) { const k = inkLo.width / PAGE_W; inkLoX.setTransform(k,0,0,k,0,0); drawStroke(inkLoX, s); } codeInk(); }
+        if (ch.has('text')) { let code = false;
+          for (const tid of txt || []) {
+            const t = ed.page.texts.find(x => x.id === tid), n = textNode(tid), typing = n && n.contains(document.activeElement);
+            if (!t) { if (n) { code = code || !!n._code; if (codeNow && n._code === codeNow) { codeNow = null; placeCodeBar(); } n.remove(); } continue; }
+            if (typing && n._code) { textLater(S); continue; } // (a code box being typed in is shown again once the typing stops)
+            if (typing && !isCode(t)) { Object.assign(n.style, { left:t.x + 'px', top:t.y + 'px', fontSize:t.s + 'px', color:t.c, maxWidth:(PAGE_W - t.x - 16) + 'px' }); if (n._body.innerText.replace(/\n$/, '') !== t.txt) n._body.textContent = t.txt; continue; }
+            const box = isCode(t) ? makeCodeBox(t) : makeTextBox(t); if (isCode(t)) code = true;
+            if (n && n.parentNode === (isCode(t) ? codesEl : textsEl)) n.replaceWith(box); else { if (n) n.remove(); (isCode(t) ? codesEl : textsEl).append(box); }
+          }
+          if (code) redrawInk();
         }
         if (ch.has('img')) renderImages();
         if (ch.has('paper') && !ed.page.bg) paperEl.style.cssText = paperCSS(ed.page.paper || ed.nb.paper, ed.nb.pc);
