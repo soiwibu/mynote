@@ -2386,7 +2386,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-22 b';
+const APP_BUILD = '2026-12-22 c';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -2428,6 +2428,8 @@ const ufS = { tx:0, ty:0, timer:0, drag:null, last:0, ev:0, idle:false, cx:0, cy
 // up and a little to the left, so it never gets in the way of the writing
 const UF_ANG = 25 * Math.PI / 180;
 function ufDef() { const R = Math.max(80, Math.min(170, 45 * (ed.s || 1))); return { x:Math.round(-R * Math.sin(UF_ANG)), y:Math.round(-R * Math.cos(UF_ANG)), R }; }
+// the box stays put until the pen has moved farther than this from where the box was placed: the circle's radius plus about 3.5 handwriting letters (a letter ≈ 30 page units)
+const ufThr = () => ufDef().R + 105 * (ed.s || 1);
 // where the box's centre goes for a pen at (tx, ty): ON the circle round the pen tip (radius R). First choice up-left; when that spot would fall off the screen
 // it slides along the SAME circle (up-right, then further round), so it is never pulled away from the circle. (A drag within one pen session is the only exception.)
 function ufCentre(tx, ty) {
@@ -2452,7 +2454,10 @@ function ufClose() { if (uf.classList.contains('dot') || ufS.drag) return; uf.cl
 function ufShow(tx, ty) {
   ufSync(); setTimeout(ufSync, 60); // (the stroke that just ended is only added to the history a moment after the pen lifts)
   uf.hidden = false; uf.classList.remove('dot');
-  ufS.tx = tx; ufS.ty = ty; ufS.idle = false; ufS.sess = null; { const c = ufCentre(tx, ty); ufS.cx = c.cx; ufS.cy = c.cy; }
+  ufS.idle = false;
+  // the box is STILL: when it comes back after a short pause and the pen is still near the old spot, it reappears exactly where it was
+  if (ufS.has && Math.hypot(tx - ufS.tx, ty - ufS.ty) <= ufThr()) { /* keep the old spot and the old anchor */ }
+  else { ufS.tx = tx; ufS.ty = ty; ufS.sess = null; const c = ufCentre(tx, ty); ufS.cx = c.cx; ufS.cy = c.cy; ufS.has = true; }
   uf.classList.add('dot'); ufCenter();
 }
 const edViewEl = $('#edView');
@@ -2468,10 +2473,8 @@ function ufPen(e) {
   const down = e.type === 'pointerdown';
   if (gap > 120 || down) ufS.idle = false; // the pen left the screen and came back
   if (ufS.idle) return;
-  const dist = Math.hypot(tx - ufS.tx, ty - ufS.ty);
-  if (e.type === 'pointerup') { ufS.lifted = true; ufS.sess = null; } // lifted straight up: the next touch-down puts the dot back at its normal spot beside the new pen tip
-  if (uf.hidden) { ufShow(tx, ty); ufS.lifted = !down; }
-  else if (down && (ufS.lifted || dist > 150)) { ufS.lifted = false; ufS.sess = null; ufS.tx = tx; ufS.ty = ty; const c = ufCentre(tx, ty); ufS.cx = c.cx; ufS.cy = c.cy; ufCenter(); } // (the first hover is sensed a bit before the pen lands: measure from where it really touches down)
+  if (uf.hidden) ufShow(tx, ty);
+  else if (Math.hypot(tx - ufS.tx, ty - ufS.ty) > ufThr()) { ufS.tx = tx; ufS.ty = ty; ufS.sess = null; const c = ufCentre(tx, ty); ufS.cx = c.cx; ufS.cy = c.cy; ufCenter(); } // the pen went far from the box: it jumps to its default spot on the circle round the pen tip, then stays still again
   if (!uf.hidden) ufClose(); // the pen is not over the box: back to the dot
   if (down || e.type === 'pointerup' || nowT - ufS.last > 80) { ufS.last = nowT; ufKeep(3000); } // (3 s is only a safety net; normally the pen leaving the screen hides it, see below)
 }
