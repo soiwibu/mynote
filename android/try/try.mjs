@@ -10,18 +10,18 @@ const shot = n => { try { fs.writeFileSync(`/tmp/shots/${n}.png`, execFileSync('
 const why = () => { console.log('pid', pid(), '| top', sh('dumpsys activity activities | grep -m1 topResumedActivity')); console.log(sh('logcat -d -t 3000').split('\n').filter(l => /FATAL|AndroidRuntime|DEBUG  |chromium|am_crash|am_kill|lowmemorykiller|renderer|WebView|ANR/i.test(l)).slice(-45).join('\n').slice(0, 7000)); }, open = () => sh(`am start -W -n ${PKG}/.MainActivity`), crashes = () => (sh('logcat -d -b crash').match(/FATAL EXCEPTION|NullPointer[^\n]*/g) || []);
 // back to MyNote's own screen; 'fresh' = a clean start after the app was lost
 async function front() { for (let i = 0; i < 6 && !top().includes(PKG); i++) { console.log('  on top:', top().slice(0, 140)); sh('input keyevent BACK'); await sleep(1500); } if (!top().includes(PKG)) { open(); await sleep(1500); } }
-async function fresh() { sh('am force-stop ' + PKG); await sleep(1000); open(); const c = await ready(60e3); if (!c) { shot('fresh-stuck'); why(); } return c; }
+async function fresh() { for (const p of [PKG, 'com.google.android.documentsui']) sh('am force-stop ' + p); await sleep(1000); open(); const c = await ready(60e3); if (!c) { shot('fresh-stuck'); why(); } return c; }
 async function run(name, must) {
   console.log('=====', name); sh('logcat -b crash -c'); open(); let c = await ready(90e3); ok(true, 'opens', !!c); if (!c) { shot(name + '-stuck'); why(); return; }
   console.log(await c.js(`JSON.stringify([location.href, MyNoteAndroid.appVersion(), window.__kept = localStorage.getItem('try.kept'), devicePixelRatio, innerWidth, innerHeight, navigator.userAgent, typeof RTCPeerConnection])`));
   await c.js(`localStorage.setItem('try.kept', '${name}')`); await sleep(1500); shot(name + '-shelf');
   ok(true, 'light and dark bars, no error', await c.js('(MyNoteAndroid.setBars(true), MyNoteAndroid.setBars(false), true)'));
   ok(true, 'update check answers', /latest|found/.test(await c.js('new Promise(r => { window.mynoteAppUpdate = (s, l) => r(s + " " + l); MyNoteAndroid.checkUpdate(); setTimeout(() => r("none"), 12000); })') || ''));
-  await sleep(1500); if (/found/.test(sh('dumpsys window | grep -i mCurrentFocus')) ) {} shot(name + '-update'); sh('input keyevent BACK'); await sleep(800); if (!pid()) open();
+  await sleep(1500); shot(name + '-update'); await front();
   c = await ready(); if (!c) { shot(name + '-lost'); why(); return; } await c.js(`document.querySelector('.nb-open').click()`); await sleep(2500);
   const r = JSON.parse(await c.js(`(() => { const r = document.querySelector('#stage').getBoundingClientRect(), k = devicePixelRatio; return JSON.stringify([r.left * k, r.top * k, r.width * k, r.height * k]); })()`)), px = f => Math.round(r[0] + r[2] * f), py = f => Math.round(r[1] + r[3] * f), off = +(sh('dumpsys window | grep -m1 -o "statusBars.*frame=\\[0,0\\]\\[[0-9]*,[0-9]*"').match(/,(\d+)$/) || [0, 0])[1];
-  for (const [a, b] of [[.3, .35], [.4, .5], [.5, .4]]) sh(`input touchscreen swipe ${px(.4)} ${py(a) + off} ${px(.6)} ${py(b) + off} 350`); await sleep(1500); shot(name + '-drawn');
-  const undoable = await c.js(`(() => { const b = document.querySelector('#undoBtn'); return b && !b.disabled; })()`); ok(true, 'finger draws', undoable);
+  for (const [a, b] of [[.3, .35], [.4, .5], [.5, .4]]) sh(`input stylus swipe ${px(.4)} ${py(a) + off} ${px(.6)} ${py(b) + off} 350`); await sleep(1500); shot(name + '-drawn');
+  const n = await c.js(`(async () => { const u = document.querySelector('#undoBtn'), r = document.querySelector('#redoBtn'), wait = () => new Promise(f => setTimeout(f, 150)); let n = 0, m = 0; while (!u.disabled && n < 9) { u.click(); n++; await wait(); } while (!r.disabled && m < 9) { r.click(); m++; await wait(); } return n + '/' + m; })()`); ok(true, 'pen: 3 lines drawn, undone and redone', n === '3/3', n);
   // the save screen of Android
   await c.js(`(async () => { MyNoteAndroid.saveBegin('thu.pdf'); MyNoteAndroid.saveChunk(btoa('hello')); MyNoteAndroid.saveEnd('s1', 'application/pdf'); window.__s = new Promise(r => { const o = window.__mynoteSaved; window.__mynoteSaved = (...a) => { r(JSON.stringify(a)); o(...a); }; }); return true; })()`); await sleep(3000); shot(name + '-save'); sh('input keyevent BACK'); await sleep(1500); await front();
   { const a = await Promise.race([c.js('window.__s'), sleep(6000)]); ok(true, 'save cancelled comes back', /canceled/.test(a || ''), a || top()); }
