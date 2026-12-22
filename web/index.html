@@ -6729,7 +6729,6 @@ function makeLive() {
     if ((nb.pdfs || []).some(id => !S.rec.pdfUp[id])) S.pdfCheck = true;
     return ops.length;
   }
-  function textLater(S) { clearTimeout(S.textT); S.textT = setTimeout(() => { if (!isOpen(S) || !ed.page) return; if (codeNow || editingText()) { textLater(S); return; } renderTexts(); redrawInk(); }, 500); }
   // repaint only what the ops touched
   function showChanges(S, changed, add, txt) {
     for (const [id, ch] of changed) {
@@ -6741,7 +6740,7 @@ function makeLive() {
           for (const tid of txt || []) {
             const t = ed.page.texts.find(x => x.id === tid), n = textNode(tid), typing = n && n.contains(document.activeElement);
             if (!t) { if (n) { code = code || !!n._code; if (codeNow && n._code === codeNow) { codeNow = null; placeCodeBar(); } n.remove(); } continue; }
-            if (typing && n._code) { textLater(S); continue; } // (a code box being typed in is shown again once the typing stops)
+            if (typing && n._code && isCode(t)) { const a = n._code, c = Math.min(a.ta.selectionStart, t.txt.length); if (a.ta.value !== t.txt) { a.ta.value = t.txt; a.ta.setSelectionRange(c, c); } a.refresh(); a.line(); placeCodeBar(); continue; } // (the keyboard stays open)
             if (typing && !isCode(t)) { Object.assign(n.style, { left:t.x + 'px', top:t.y + 'px', fontSize:t.s + 'px', color:t.c, maxWidth:(PAGE_W - t.x - 16) + 'px' }); if (n._body.innerText.replace(/\n$/, '') !== t.txt) n._body.textContent = t.txt; continue; }
             const box = isCode(t) ? makeCodeBox(t) : makeTextBox(t); if (isCode(t)) code = true;
             if (n && n.parentNode === (isCode(t) ? codesEl : textsEl)) n.replaceWith(box); else { if (n) n.remove(); (isCode(t) ? codesEl : textsEl).append(box); }
@@ -7067,15 +7066,16 @@ function makeLive() {
     (async () => { try { if (S.rec.joined && navigator.onLine !== false && S.status !== 'login') { for (let i = 0; i < 20 && S.pushing; i++) await new Promise(r => setTimeout(r, 300)); clearTimeout(S.kickT); S.kickT = 0; await push(S); await compact(S); } } catch {} finally { await stop(S); } })();
   }
   // something was saved or drawn
-  let pokeT = 0, pokeNb = false;
+  let pokeT = 0, pokeNb = false; const pokePg = new Set(); // (pages to compare: the person may have gone to another page before the timer fires)
   function poke(kind) {
     const S = L.S, nb = ed.nb;
     if (nb && !attaching && (S ? S.email !== (nb.drive && nb.drive.email) || !eligible(nb) : eligible(nb))) { attach().catch(e => console.warn('live', e)); return; } // (just got its place on Drive, or lost it)
-    if (!S) return; if (kind === 'nb') pokeNb = true;
+    if (!S) return; if (kind === 'nb') pokeNb = true; if (ed.page) pokePg.add(ed.page);
     if (!pokeT) pokeT = setTimeout(async () => {
       pokeT = 0; const S = L.S, nbToo = pokeNb; if (!S || !S.rec.joined || !S.cold || !isOpen(S)) return;
       if (busyHand()) { poke(); return; } pokeNb = false;
-      if (ed.page) diffPage(S, ed.page);
+      const pgs = [...pokePg]; pokePg.clear();
+      for (const p of pgs) if (p === ed.page || (lay.pages.includes(p) && S.rec.root['p' + p.id] && S.rec.root['p' + p.id][1])) diffPage(S, p);
       if (nbToo) { const nb = ed.nb; S.applyP = (S.applyP || Promise.resolve()).then(() => S.dead ? 0 : diffNb(S, nb)).catch(e => console.warn('live', e)); }
     }, peers(S).length ? 0 : 120);
   }
