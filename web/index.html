@@ -1810,7 +1810,7 @@ function applyTransform() {
   docEl.style.transform = `translate(${ed.tx - left * ed.s}px,${ed.ty - top * ed.s}px) scale(${ed.s})`;
   // while the pages are moving, keep them on their own GPU layer so each frame is just a move, not a repaint of every page;
   // a moment after they stop, the layer is dropped again so paper lines and typed text get redrawn sharp at the new zoom
-  if (!docMoving) { docMoving = true; docEl.classList.add('mv'); if (ed.tiled) inkLo.style.display = 'block'; }
+  if (!docMoving) { docMoving = true; docEl.classList.add('mv'); if (ed.tiled) { if (ed.loDirty) drawLo(); inkLo.style.display = 'block'; } }
   clearTimeout(docMoveT); docMoveT = setTimeout(settleDoc, 350);
   placeSelUI(); queueSheets(); placePull();
   schedulePdfTile();
@@ -2038,7 +2038,7 @@ function resizeCanvases() {
   if (!ed.page) {
     const k = Math.min(want, cap), W = Math.round(PAGE_W * k), H = Math.round(curH() * k);
     const was = ed.tiled;
-    if (was) { ed.tiled = false; ed.tileKey = ''; pageEl.classList.remove('tiled'); inkC.style.cssText = liveC.style.cssText = ''; inkLo.width = inkLo.height = 0; }
+    if (was) { ed.tiled = false; ed.tileKey = ''; ed.loDirty = false; pageEl.classList.remove('tiled'); inkC.style.cssText = liveC.style.cssText = ''; inkLo.width = inkLo.height = 0; }
     if (!was && inkC.width === W && inkC.height === H) return false;
     ed.k = W / PAGE_W; ed.ox = ed.oy = 0;
     inkC.width = W; inkC.height = H; liveC.width = W; liveC.height = H;
@@ -2146,11 +2146,16 @@ function redrawInk(tileOnly) {
   const hid = ed.hidden, strokes = ed.page.strokes;
   const vx0 = ed.ox, vy0 = ed.oy, vx1 = ed.ox + inkC.width / ed.k, vy1 = ed.oy + inkC.height / ed.k;
   drawStrokes(inkX, strokes, s => { if (hid && hid.has(s)) return false; const b = s.bb; return !(b && (b[2] < vx0 || b[0] > vx1 || b[3] < vy0 || b[1] > vy1)); });
-  if (ed.tiled && !tileOnly) {
-    const k = inkLo.width / PAGE_W; inkLoX.setTransform(1,0,0,1,0,0); inkLoX.clearRect(0, 0, inkLo.width, inkLo.height); inkLoX.setTransform(k,0,0,k,0,0);
-    drawStrokes(inkLoX, strokes, s => !hid || !hid.has(s));
-    ed.loPage = ed.page;
-  }
+  // the soft whole-page copy only shows while the page moves, so it is redrawn a moment later (or right when a move starts),
+  // not on every undo / erase / highlight: the on-screen ink above is all that has to be ready at once
+  if (ed.tiled && !tileOnly) { ed.loPage = ed.page; ed.loDirty = true; clearTimeout(ed.loT); ed.loT = setTimeout(drawLo, 300); }
+}
+function drawLo() { // (its timer lives on ed, so nothing here can be touched before it is declared)
+  clearTimeout(ed.loT); if (!ed.loDirty) return; ed.loDirty = false;
+  if (!ed.page || !ed.tiled || !inkLo.width) return;
+  const hid = ed.hidden, k = inkLo.width / PAGE_W; inkLoX.setTransform(1,0,0,1,0,0); inkLoX.clearRect(0, 0, inkLo.width, inkLo.height); inkLoX.setTransform(k,0,0,k,0,0);
+  drawStrokes(inkLoX, ed.page.strokes, s => !hid || !hid.has(s));
+  ed.loPage = ed.page;
 }
 
 /* ---------------- Text boxes ---------------- */
@@ -2381,7 +2386,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-21 f';
+const APP_BUILD = '2026-12-21 g';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -3387,7 +3392,7 @@ async function deletePage(i) {
 const pageUrl = () => location.href.split('#')[0].split('?')[0];
 const sigOf = t => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return t.length + ':' + h; };
 let loadedWebSig = null;
-setTimeout(async () => { try { const m = 'caches' in window && await caches.match(pageUrl()); if (m) loadedWebSig = sigOf(await m.text()); } catch (e) {} }, 6000);
+setTimeout(async () => { try { const m = 'caches' in window && await caches.match(pageUrl()); if (!m) return; const t = await m.text(); (window.requestIdleCallback || (f => setTimeout(f, 0)))(() => { loadedWebSig = sigOf(t); }, { timeout:4000 }); } catch (e) {} }, 6000); // (the hash runs when the app is idle, not in the middle of writing)
 async function checkWebUpdate() {
   const r = await fetch(pageUrl(), { cache:'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status);
   const t = await r.text(), b = (t.match(/const APP_BUILD\s=\s'([^']+)'/) || [])[1];
@@ -5323,7 +5328,7 @@ function giveBackLivePdf(prev) {
 function freeEditorCanvases() {
   hidePdfTile(); pdfC.width = pdfC.height = 0; pdfC._key = ''; pdfC.hidden = true;
   for (const c of [inkC, liveC, inkLo]) c.width = c.height = 0;
-  ed.tiled = false; ed.tileKey = ''; ed.loPage = null; pageEl.classList.remove('tiled'); inkC.style.cssText = liveC.style.cssText = '';
+  ed.tiled = false; ed.tileKey = ''; ed.loPage = null; ed.loDirty = false; pageEl.classList.remove('tiled'); inkC.style.cssText = liveC.style.cssText = '';
 }
 // a smaller copy of a PDF picture (zooming out): a quick resample instead of asking pdf.js to draw the page again
 function shrinkPdf(src, W) {
