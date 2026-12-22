@@ -2381,7 +2381,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-21 f';
+const APP_BUILD = '2026-12-22 a';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -2419,13 +2419,22 @@ const ufRedo = el('button', { type:'button', 'aria-label':'Làm lại', onclick:
 ufUndo.innerHTML = $('#undoBtn').innerHTML; ufRedo.innerHTML = $('#redoBtn').innerHTML;
 uf.append(ufGrip, ufUndo, ufRedo); stage.append(uf);
 const ufS = { tx:0, ty:0, timer:0, drag:null, last:0, ev:0, idle:false, cx:0, cy:0 };
-const UF_DEF = { x:-20, y:-48 }; // the dot's CENTRE, from the pen tip: a little to the left, well above, so the writing hand never covers it
-const ufOff = () => ufS.sess || UF_DEF; // the same spot beside the pen every time; a drag lasts only until the pen lifts (spots saved by older versions are ignored)
-// where the box's centre goes for a pen at (tx, ty): the saved offset, mirrored to the right of the pen when there is no room on the left
+// the dot's CENTRE sits on a circle around the pen tip, 1.5 handwriting letters out (a letter ≈ 30 page units, so it grows with the zoom; never closer than 80 px),
+// up and a little to the left, so it never gets in the way of the writing
+const UF_ANG = 25 * Math.PI / 180;
+function ufDef() { const R = Math.max(80, Math.min(170, 45 * (ed.s || 1))); return { x:Math.round(-R * Math.sin(UF_ANG)), y:Math.round(-R * Math.cos(UF_ANG)), R }; }
+// where the box's centre goes for a pen at (tx, ty): ON the circle round the pen tip (radius R). First choice up-left; when that spot would fall off the screen
+// it slides along the SAME circle (up-right, then further round), so it is never pulled away from the circle. (A drag within one pen session is the only exception.)
 function ufCentre(tx, ty) {
-  const o = ufOff(); let cx = tx + o.x; const cy = ty + o.y, sw = stage.clientWidth;
-  if (cx - 22 < 8 && o.x < 0) { const mx = tx + (tx - cx); if (mx + 22 < sw - 8) cx = mx; }
-  return { cx, cy };
+  if (ufS.sess) return { cx:tx + ufS.sess.x, cy:ty + ufS.sess.y };
+  const R = ufDef().R, sw = stage.clientWidth, sh = stage.clientHeight, M = 26;
+  let first = null;
+  for (const a of [-25, 25, -55, 55, -85, 85, -115, 115, -145, 145, 180]) {
+    const r = a * Math.PI / 180, cx = tx + R * Math.sin(r), cy = ty - R * Math.cos(r);
+    if (!first) first = { cx, cy };
+    if (cx >= M && cx <= sw - M && cy >= M && cy <= sh - M) return { cx, cy };
+  }
+  return first;
 }
 function ufHide() { clearTimeout(ufS.timer); ufS.timer = 0; uf.hidden = true; }
 function ufSync() { ufUndo.disabled = $('#undoBtn').disabled; ufRedo.disabled = $('#redoBtn').disabled; }
