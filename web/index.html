@@ -675,7 +675,8 @@ input,textarea,[contenteditable="true"],[contenteditable="plaintext-only"],[cont
 .ed-body.one-row[data-dock]>.tray,.ed-body.one-row[data-dock]>.color-bar{grid-row:2;align-self:stretch;max-width:none;margin-top:0;margin-bottom:calc(10px + env(safe-area-inset-bottom,0px));padding-top:4px;padding-bottom:4px}
 .ed-body.one-row[data-dock="top"]>.tray,.ed-body.one-row[data-dock="top"]>.color-bar{grid-row:1;margin-top:10px;margin-bottom:0}
 .ed-body.one-row[data-dock]>.tray{grid-column:2;margin-left:0;margin-right:0;border-radius:22px 0 0 22px;border-right:0}
-.ed-body.one-row[data-dock]>.color-bar{grid-column:3;margin-left:0;margin-right:46px;border-radius:0 22px 22px 0;border-left:1px solid var(--line);align-items:center}
+.ed-body.one-row[data-dock]>.tray,.ed-body.one-row[data-dock]>.color-bar{zoom:var(--tz,1)}
+.ed-body.one-row[data-dock]>.color-bar{grid-column:3;margin-left:0;margin-right:calc(46px / var(--tz,1));border-radius:0 22px 22px 0;border-left:1px solid var(--line);align-items:center}
 .ed-body.one-row>.tray.mini{grid-row:auto}
 /* tucked-away toolbar: one round button in the bottom-right corner, whichever edge the toolbar normally lives on */
 .ed-body[data-dock] .tray.mini{left:auto!important;top:auto!important;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:none}
@@ -2386,7 +2387,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-22 c';
+const APP_BUILD = '2026-12-22 d';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -3117,14 +3118,23 @@ const DOCKS = { bottom:'Dưới', top:'Trên', left:'Trái', right:'Phải', flo
 function curDockKey() { const d = prefs.dock || 'bottom'; return d === 'float' && prefs.floatPos && prefs.floatPos.vert ? 'floatv' : d; }
 // the colour bar: above the toolbar (below it when the toolbar is on top), or beside it (on the inner side) when the toolbar stands upright
 const colorBar = $('#colorBar'); let cbQueued = false;
-// does the toolbar + colour bar + X fit side by side? (top/bottom docks only)
+// does the toolbar + colour bar + X fit side by side? (top/bottom docks only). On a narrow window the whole row is scaled down (CSS zoom, never below 66%) before it falls back to two rows.
 function updateOneRow(noKeep) {
   const dock = edBody.dataset.dock, horiz = (dock === 'top' || dock === 'bottom') && !prefs.trayMini;
-  let want = false;
-  if (horiz) want = trayEl.scrollWidth + colorBar.scrollWidth + 46 + 28 <= edBody.clientWidth;
-  if (edBody.classList.contains('one-row') === want) return;
+  const prevTz = edBody.style.getPropertyValue('--tz') || '1', hadOne = edBody.classList.contains('one-row');
+  let want = false, z = 1;
+  if (horiz) {
+    edBody.style.setProperty('--tz', '1'); // measure at full size
+    for (const n of [trayEl, colorBar]) { n.style.width = 'max-content'; n.style.maxWidth = 'none'; }
+    const need = trayEl.offsetWidth + colorBar.offsetWidth; // natural width of both, never squeezed or wrapped
+    for (const n of [trayEl, colorBar]) { n.style.width = ''; n.style.maxWidth = ''; }
+    z = Math.min(1, (edBody.clientWidth - 70) / need);
+    want = z >= 0.66; if (z < 1) z = Math.max(0.66, Math.floor(z * 100) / 100);
+  }
+  const tz = String(want ? z : 1);
+  if (hadOne === want && prevTz === tz) { edBody.style.setProperty('--tz', prevTz); return; }
   const before = noKeep ? null : stage.getBoundingClientRect();
-  edBody.classList.toggle('one-row', want);
+  edBody.style.setProperty('--tz', tz); edBody.classList.toggle('one-row', want);
   if (before) keepView(before);
 }
 // the stage grew or shrank because the toolbar moved: keep the zoom and the spot you were looking at
@@ -3141,10 +3151,10 @@ function placeColorBar() {
   if (prefs.trayMini || !ed.nb) return;
   const br = edBody.getBoundingClientRect(), tr = trayEl.getBoundingClientRect(), dock = edBody.dataset.dock, vert = trayEl.classList.contains('vert');
   colorBar.classList.toggle('v', vert);
-  const bw = colorBar.offsetWidth, bh = colorBar.offsetHeight, G = 8;
+  let bw = colorBar.offsetWidth, bh = colorBar.offsetHeight; const G = 8;
   let left, top;
   if (dock !== 'float') { // docked: the bar is laid out by CSS as part of the dock; just read where it sits
-    const cr = colorBar.getBoundingClientRect(); left = cr.left - br.left; top = cr.top - br.top;
+    const cr = colorBar.getBoundingClientRect(); left = cr.left - br.left; top = cr.top - br.top; bw = cr.width; bh = cr.height; // (on-screen size: the one-row bar may be scaled down)
   } else if (vert) {
     const right = dock === 'right' || (dock === 'float' && tr.left + tr.width / 2 > br.left + br.width / 2);
     left = right ? tr.left - br.left - bw - G : tr.right - br.left + G;
