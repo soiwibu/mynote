@@ -68,6 +68,7 @@ test('refusing, leaving Drive unticked, or picking another Gmail is reported', a
   s = setup({ email: 'b@x.com' }); p = s.auth.getToken('a@x.com', true); await tick();
   s.auth.handleRedirect(BACK + '?code=c&state=' + s.log.opened[0].get('state'));
   await assert.rejects(p, { code: 'auth_failed' });
+  assert.equal(fs.existsSync(s.file), false); // the wrong Gmail's sign-in is not kept
 });
 
 test('asking again replaces a sign-in tab that was closed', async () => {
@@ -76,4 +77,24 @@ test('asking again replaces a sign-in tab that was closed', async () => {
   const b = auth.signIn(null); await tick(); await gone;
   auth.handleRedirect(BACK + '?code=c&state=' + log.opened[1].get('state'));
   assert.equal((await b).email, 'a@x.com');
+});
+
+test('when the Keychain refuses, saved sign-ins are never overwritten', async () => {
+  const { deps, log, file } = setup();
+  fs.writeFileSync(file, 'sealed');
+  const auth = createAuth({ ...deps, safeStorage: { ...deps.safeStorage, decryptString: () => { throw new Error('denied'); } } });
+  await assert.rejects(auth.getToken('a@x.com', false), { code: 'auth_failed' });
+  assert.throws(() => auth.forget('a@x.com'));
+  assert.equal(fs.readFileSync(file, 'utf8'), 'sealed');
+  const p = auth.getToken('a@x.com', true); await tick(); auth.handleRedirect(BACK + '?code=c&state=' + log.opened[0].get('state'));
+  assert.equal((await p).token, 'at');
+  assert.equal(fs.readFileSync(file + '.old', 'utf8'), 'sealed');
+});
+
+test('removing a Gmail forgets it on this Mac without cancelling it at Google', async () => {
+  const { auth, log } = setup();
+  const p = auth.signIn(null); await tick(); auth.handleRedirect(BACK + '?code=c&state=' + log.opened[0].get('state')); await p;
+  auth.forget('a@x.com');
+  assert.equal(log.posts.length, 1);
+  await assert.rejects(auth.getToken('a@x.com', false), { code: 'need_login' });
 });

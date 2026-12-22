@@ -20,6 +20,8 @@ const OFFLINE = 'data:text/html;charset=utf-8,' + encodeURIComponent(
 
 const isOurs = url => { try { const u = new URL(url); return u.origin === HOME_URL.origin && u.pathname.startsWith(HOME_URL.pathname); } catch { return false; } };
 
+const sameOrigin = o => { try { return new URL(o).origin === HOME_URL.origin; } catch { return false; } }; // (o can be empty or "null")
+
 let quitting = false, dark = false, computerName = '';
 const saves = new Map(); // window id -> the file the page is sending in pieces
 
@@ -46,7 +48,13 @@ function createWindow(payload) {
   wc.on('will-navigate', e => { if (!isOurs(e.url)) { e.preventDefault(); outside(e.url); } });
   wc.on('will-redirect', e => { if (e.isMainFrame && !isOurs(e.url)) e.preventDefault(); });
   wc.on('did-fail-load', (_e, code, _d, _url, mainFrame) => { if (mainFrame && code !== -3) win.loadURL(OFFLINE); }); // (-3: replaced by another load)
-  wc.on('render-process-gone', () => { if (!win.isDestroyed()) win.reload(); });
+  let crashed = 0;
+  wc.on('render-process-gone', async () => {
+    if (win.isDestroyed()) return;
+    const again = Date.now() - crashed < 60e3; crashed = Date.now();
+    if (again) await dialog.showMessageBox(win, { type: 'warning', message: 'MyNote vừa bị lỗi hai lần liền', detail: 'Những nét đã lưu vẫn còn. Bấm Mở lại để thử tiếp.', buttons: ['Mở lại'] });
+    if (!win.isDestroyed()) win.reload();
+  });
 
   // like Android's "app went to the background": save, then back up to Drive if a notebook is due
   win.on('blur', () => flush(win));
@@ -71,7 +79,7 @@ const call = (win, fn, ...args) => js(win, `window.${fn} && window.${fn}(${args.
 const flush = win => js(win, 'window.__mynoteFlush && window.__mynoteFlush()');
 
 /* ---------- bridge (see preload.js) ---------- */
-function dropSave(id) { const s = saves.get(id); if (!s) return; saves.delete(id); if (s.fd != null) try { fs.closeSync(s.fd); } catch {} try { fs.rmSync(s.file, { force: true }); } catch {} }
+function dropSave(id) { const s = saves.get(id); if (!s) return; saves.delete(id); if (s.fd != null) try { fs.closeSync(s.fd); } catch {} try { fs.rmSync(path.dirname(s.file), { recursive: true, force: true }); } catch {} }
 function finishWriting(id) { const s = saves.get(id); if (!s) return null; fs.closeSync(s.fd); s.fd = null; saves.delete(id); return s; }
 const safeName = n => (n.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/^\.+/, '').trim().slice(0, 180)) || 'MyNote.pdf';
 function freeName(dir, name) { const p = path.parse(name); let f = path.join(dir, name); for (let i = 2; fs.existsSync(f); i++) f = path.join(dir, `${p.name} ${i}${p.ext}`); return f; }
@@ -188,7 +196,7 @@ async function offerUpdate(win, upd) {
       buttons: ['Đóng', 'Mở trang tải'], defaultId: 0, cancelId: 0,
     });
     if (r.response === 1) shell.openExternal('https://github.com/soiwibu/mynote/releases/tag/mac-v' + upd.code);
-  } finally { progress(-1); updating = false; if (dir) fs.rm(dir, { recursive: true, force: true }, () => {}); }
+  } finally { progress(-1); updating = false; /* (if putting the old app back failed too, the folder holds the only copy) */ if (dir && fs.existsSync(appPath())) fs.rm(dir, { recursive: true, force: true }, () => {}); }
 }
 
 /* opened straight from the .dmg or Downloads: offer to move into Applications, where updates can replace it */
@@ -248,7 +256,7 @@ else {
     if (offerMove()) return;
     const allowed = new Set(['persistent-storage', 'clipboard-sanitized-write', 'fullscreen']);
     session.defaultSession.setPermissionRequestHandler((wc, perm, done) => done(allowed.has(perm) && isOurs(wc.getURL())));
-    session.defaultSession.setPermissionCheckHandler((_wc, perm, origin) => allowed.has(perm) && isOurs(new URL(HOME_URL.pathname, origin || 'about:blank').href));
+    session.defaultSession.setPermissionCheckHandler((_wc, perm, origin) => allowed.has(perm) && sameOrigin(origin));
     session.defaultSession.setSpellCheckerEnabled(false); // no dictionary downloads
     buildMenu();
     createWindow();

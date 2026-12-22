@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 
-const API = 'https://api.github.com/repos/soiwibu/mynote/releases?per_page=50';
+const API = 'https://api.github.com/repos/soiwibu/mynote/releases?per_page=100&page=';
 /* security: an update is only ever downloaded from MyNote's own GitHub releases, over HTTPS */
 const RELEASES = 'https://github.com/soiwibu/mynote/releases/download/';
 const BUNDLE_ID = 'com.mynote.mac';
@@ -26,10 +26,14 @@ function newest(releases) {
 }
 
 async function findUpdate(fetch, mine) {
-  const r = await fetch(API, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  const n = newest(await r.json());
-  return n && n.code > mine ? n : null;
+  for (let page = 1; page <= 5; page++) { // newest first; Android releases share the list
+    const r = await fetch(API + page, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const list = await r.json(), n = newest(list);
+    if (n) return n.code > mine ? n : null;
+    if (!Array.isArray(list) || list.length < 100) return null;
+  }
+  return null;
 }
 
 async function download(fetch, upd, dir, onProgress) {

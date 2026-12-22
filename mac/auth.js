@@ -8,7 +8,6 @@ const path = require('path');
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
-const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 const USERINFO_URL = 'https://www.googleapis.com/oauth2/v3/userinfo';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
 const SCOPES = [DRIVE_SCOPE, 'openid', 'email', 'profile'].join(' ');
@@ -23,10 +22,12 @@ function createAuth({ clientId, file, safeStorage, openExternal, fetch }) {
   let pending = null; // the one sign-in waiting for the browser
   let saved = null;
 
+  /* the saved sign-ins; throws when they exist but the Keychain won't open them (then nothing may be written over them) */
   function load() {
     if (saved) return saved;
-    try { saved = JSON.parse(safeStorage.decryptString(fs.readFileSync(file))); } catch { saved = {}; }
-    return saved;
+    let raw;
+    try { raw = fs.readFileSync(file); } catch (e) { if (e.code === 'ENOENT') return saved = {}; throw err('auth_failed', 'Không đọc được đăng nhập đã lưu'); }
+    try { return saved = JSON.parse(safeStorage.decryptString(raw)); } catch { throw err('auth_failed', 'Keychain chưa cho MyNote đọc đăng nhập đã lưu'); }
   }
   function store() {
     if (!safeStorage.isEncryptionAvailable()) return; // never written unencrypted: the sign-in then lasts until MyNote quits
@@ -34,6 +35,12 @@ function createAuth({ clientId, file, safeStorage, openExternal, fetch }) {
     const tmp = file + '.tmp';
     fs.writeFileSync(tmp, safeStorage.encryptString(JSON.stringify(saved)), { mode: 0o600 });
     fs.renameSync(tmp, file);
+  }
+  function remember(email, refreshToken) {
+    try { load(); }
+    catch { try { fs.renameSync(file, file + '.old'); } catch {} saved = {}; } // unreadable: set the old file aside, never overwrite it
+    saved[email] = refreshToken;
+    try { store(); } catch (e) { console.error('google.bin', e.message); }
   }
 
   async function post(url, params) {
@@ -87,14 +94,17 @@ function createAuth({ clientId, file, safeStorage, openExternal, fetch }) {
     if (!String(t.scope || '').split(' ').includes(DRIVE_SCOPE)) throw err('no_drive_scope');
     const email = await emailOf(t.access_token);
     if (!email) throw err('auth_failed', 'no email');
-    if (t.refresh_token) { load()[email] = t.refresh_token; store(); }
+    /* a wrong pick is never saved. It is not revoked at Google either: Google cancels a whole project at once, so that would
+       also sign this Gmail out of MyNote on the tablet. The token is simply forgotten here. */
     if (hint && hint.toLowerCase() !== email) throw err('auth_failed', 'Ông vừa chọn ' + email + ', cần chọn ' + hint);
+    if (t.refresh_token) remember(email, t.refresh_token);
     return { token: t.access_token, email };
   }
 
   async function getToken(email, interactive) {
     email = String(email || '').toLowerCase();
-    const rt = load()[email];
+    let rt;
+    try { rt = load()[email]; } catch (e) { if (!interactive) throw e; } // (signing in again gets past an unreadable file)
     if (rt) {
       try { return { token: (await post(TOKEN_URL, { client_id: clientId, refresh_token: rt, grant_type: 'refresh_token' })).access_token, email }; }
       catch (e) {
@@ -106,12 +116,11 @@ function createAuth({ clientId, file, safeStorage, openExternal, fetch }) {
     return signIn(email);
   }
 
-  /* "remove this Gmail" also cancels MyNote's access at Google */
-  async function forget(email) {
+  /* "remove this Gmail" on this Mac only (see the note in signIn: revoking would sign the tablet out too) */
+  function forget(email) {
     email = String(email || '').toLowerCase();
-    const rt = load()[email]; if (!rt) return;
+    if (!load()[email]) return;
     delete load()[email]; store();
-    try { await post(REVOKE_URL, { token: rt }); } catch {}
   }
 
   return { signIn, getToken, forget, handleRedirect };

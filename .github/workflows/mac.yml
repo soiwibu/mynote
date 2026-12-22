@@ -7,7 +7,7 @@ on:
     paths: ['mac/**', '.github/workflows/mac.yml']
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   dmg:
     runs-on: macos-latest
@@ -34,7 +34,7 @@ jobs:
       # Installs from the .dmg the way a person does, opens the real app and checks that it loads, then tries the self-update swap.
       - name: Try the app
         run: node test/mac-smoke.mjs "dist/$MAC_NAME.dmg" "dist/$MAC_NAME.zip"
-      - if: always() && github.ref != 'refs/heads/main'
+      - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: MyNote-Mac-test
@@ -42,12 +42,21 @@ jobs:
             mac/dist/smoke*.png
             mac/dist/${{ env.MAC_NAME }}.dmg
             mac/dist/${{ env.MAC_NAME }}.zip
-      # Only builds from main become a public download. "--latest=false" keeps the newest Android release as GitHub's "latest",
-      # which is where the Android app looks for its own updates.
-      - if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "mac-v$GITHUB_RUN_NUMBER" "dist/$MAC_NAME.dmg" "dist/$MAC_NAME.zip"
+  # Only builds from main become a public download. The write permission lives in this job alone, which runs none of the
+  # build tools. "--latest=false" keeps the newest Android release as GitHub's "latest", where the Android app looks for updates.
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: dmg
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh run download "$GITHUB_RUN_ID" --name MyNote-Mac-test --dir out
+      - run: >
+          gh release create "mac-v$GITHUB_RUN_NUMBER" out/*.dmg out/*.zip
           --target "$GITHUB_SHA" --latest=false --title "MyNote cho Mac $GITHUB_RUN_NUMBER"
           --notes "Tải tệp .dmg bên dưới, mở ra rồi kéo MyNote vào Applications. Tệp .zip là để app tự cập nhật."
