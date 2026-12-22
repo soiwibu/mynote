@@ -1380,7 +1380,7 @@ function renderShelfByAccount(shelf, loose) {
   };
   for (const [email, cards] of groups) {
     const a = gacc.list.find(x => x.email === email) || { email, name:email };
-    const av = a.pic ? el('img', { class:'shelf-av', src:a.pic, alt:'', referrerpolicy:'no-referrer' }) : el('span', { class:'shelf-av', text:(a.name || email).slice(0, 1).toUpperCase() });
+    const av = accPic(a);
     shelf.append(head(av, a.name && a.name !== email ? a.name : email.split('@')[0], email + (known.has(email) ? '' : ' · chưa nối trên máy này'), cards.length, email));
     if (folded[email]) continue;
     if (cards.length) cards.forEach(c => shelf.append(c));
@@ -1393,6 +1393,8 @@ function renderShelfByAccount(shelf, loose) {
   if (nc) shelf.append(nc); // new notebooks start here, on this device
   local.forEach(c => shelf.append(c));
 }
+// a Gmail's picture, or its first letter
+function accPic(a) { return a.pic ? el('img', { class:'shelf-av', src:a.pic, alt:'', referrerpolicy:'no-referrer' }) : el('span', { class:'shelf-av', text:(a.name || a.email).slice(0, 1).toUpperCase() }); }
 function drawShelfModeToggle(show, mode) {
   let t = $('#shelfMode');
   if (!t) { t = el('div', { class:'seg', id:'shelfMode', role:'group', 'aria-label':'Cách xếp kệ sách' }); $('#shelfLabel').after(t); }
@@ -1489,57 +1491,59 @@ function moveToFolderSheet(nb) {
 }
 $('#newFolderBtn').onclick = () => folderSheet(null);
 $('#folderBack').onclick = () => { lib.folder = null; renderLibrary(); };
-/* drag a notebook onto a folder (touch: hold, then drag; mouse: just drag). Inside a folder, drop on the bar at the top to take it back out. */
-(() => {
+/* Dragging cards on the shelf (touch: hold, then drag; mouse: just drag).
+   pick(e): the card that was pressed and what goes with it, or null; start(): the drag begins; over(d): marks and returns the target at d.x, d.y; clear(): takes the marks away; drop(d): let go over d.tgt */
+function cardDrag({ pick, start:begun, over, clear, drop }) {
   const shelf = $('#shelf'), libView = $('#libView'); let dr = null, suppress = 0, scrollRaf = 0;
-  const outZone = el('div', { class:'out-zone', hidden:'' }, el('span', { text:'Thả vào đây để đưa ra kệ sách' }));
-  document.body.append(outZone);
-  const cleanup = () => {
-    if (!dr) return; clearTimeout(dr.timer); cancelAnimationFrame(scrollRaf); scrollRaf = 0;
-    if (dr.ghost) dr.ghost.remove(); dr.card.classList.remove('lift'); shelf.querySelectorAll('.drop-on').forEach(n => n.classList.remove('drop-on'));
-    outZone.hidden = true; outZone.classList.remove('on'); dr = null;
-  };
+  const cleanup = () => { if (!dr) return; clearTimeout(dr.timer); cancelAnimationFrame(scrollRaf); if (dr.ghost) dr.ghost.remove(); dr.card.classList.remove('lift'); clear(); dr = null; };
+  const place = () => { dr.ghost.style.left = dr.x + 'px'; dr.ghost.style.top = dr.y + 'px'; };
   const start = () => {
     dr.on = true; dr.card.classList.add('lift');
-    const src = dr.card.querySelector('.cover'); const r = src.getBoundingClientRect();
-    const g = src.cloneNode(true); g.classList.add('nb-ghost'); g.style.width = Math.min(r.width, 120) + 'px';
-    document.body.append(g); dr.ghost = g; place();
-    if (lib.folder) outZone.hidden = false;
+    const src = dr.card.querySelector('.cover, .fcover') || dr.card, g = dr.ghost = src.cloneNode(true); g.classList.add('nb-ghost'); g.style.width = Math.min(src.getBoundingClientRect().width, 120) + 'px';
+    document.body.append(g); place(); if (begun) begun();
     try { navigator.vibrate && navigator.vibrate(15); } catch {}
     const tick = () => { if (!dr || !dr.on) return; const h = window.innerHeight; if (dr.y < 90) libView.scrollTop -= 10; else if (dr.y > h - 70) libView.scrollTop += 10; scrollRaf = requestAnimationFrame(tick); }; tick();
   };
-  const place = () => { if (dr.ghost) { dr.ghost.style.left = dr.x + 'px'; dr.ghost.style.top = dr.y + 'px'; } };
-  const targetAt = (x, y) => {
-    if (!outZone.hidden) { const r = outZone.getBoundingClientRect(); if (y <= r.bottom + 10) return { out:true }; }
-    for (const c of shelf.querySelectorAll('.nb[data-folder]')) { const r = c.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return { folder:c.dataset.folder, el:c }; }
-    return null;
-  };
   shelf.addEventListener('pointerdown', e => {
-    const card = e.target.closest('.nb[data-nb]'); if (!card || e.target.closest('.icon-btn') || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    cleanup(); dr = { card, id:card.dataset.nb, pid:e.pointerId, type:e.pointerType, x:e.clientX, y:e.clientY, x0:e.clientX, y0:e.clientY, on:false, tgt:null };
+    if (e.target.closest('.icon-btn') || (e.pointerType === 'mouse' && e.button !== 0)) return; const p = pick(e); if (!p) return;
+    cleanup(); dr = { ...p, pid:e.pointerId, type:e.pointerType, x:e.clientX, y:e.clientY, x0:e.clientX, y0:e.clientY, on:false, tgt:null };
     if (e.pointerType !== 'mouse') dr.timer = setTimeout(() => dr && start(), 400);
   });
   window.addEventListener('pointermove', e => {
     if (!dr || e.pointerId !== dr.pid) return; dr.x = e.clientX; dr.y = e.clientY;
-    if (!dr.on) { if (Math.hypot(e.clientX - dr.x0, e.clientY - dr.y0) > 8) { if (dr.type === 'mouse') start(); else cleanup(); } return; }
-    place();
-    const t = targetAt(e.clientX, e.clientY);
-    shelf.querySelectorAll('.drop-on').forEach(n => { if (!t || n !== t.el) n.classList.remove('drop-on'); });
-    if (t && t.el) t.el.classList.add('drop-on');
-    outZone.classList.toggle('on', !!(t && t.out));
-    dr.tgt = t;
+    if (!dr.on) { if (Math.hypot(dr.x - dr.x0, dr.y - dr.y0) > 8) { if (dr.type === 'mouse') start(); else cleanup(); } return; }
+    place(); dr.tgt = over(dr);
   });
   window.addEventListener('touchmove', e => { if (dr && dr.on) e.preventDefault(); }, { passive:false });
-  shelf.addEventListener('contextmenu', e => { if (e.target.closest('.nb')) e.preventDefault(); });
   const end = e => {
-    if (!dr || e.pointerId !== dr.pid) return; const d = dr; const was = d.on; cleanup();
-    if (!was) return; suppress = performance.now();
-    if (e.type !== 'pointerup' || !d.tgt) return;
-    const nb = notebooks.find(n => n.id === d.id); if (!nb) return;
-    if (d.tgt.out) moveNotebookTo(nb, null); else if (d.tgt.folder && nb.folder !== d.tgt.folder) moveNotebookTo(nb, d.tgt.folder);
+    if (!dr || e.pointerId !== dr.pid) return; const d = dr; cleanup();
+    if (!d.on) return; suppress = performance.now(); if (e.type === 'pointerup' && d.tgt) drop(d);
   };
   window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
   shelf.addEventListener('click', e => { if (performance.now() - suppress < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
+}
+const inRect = (n, x, y) => { const r = n.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+$('#shelf').addEventListener('contextmenu', e => { if (e.target.closest('.nb')) e.preventDefault(); });
+/* a notebook onto a folder. Inside a folder, drop on the bar at the top to take it back out. */
+(() => {
+  const shelf = $('#shelf');
+  const outZone = el('div', { class:'out-zone', hidden:'' }, el('span', { text:'Thả vào đây để đưa ra kệ sách' }));
+  document.body.append(outZone);
+  const targetAt = (x, y) => {
+    if (!outZone.hidden && y <= outZone.getBoundingClientRect().bottom + 10) return { out:true };
+    const c = [...shelf.querySelectorAll('.nb[data-folder]')].find(n => inRect(n, x, y)); return c ? { folder:c.dataset.folder, el:c } : null;
+  };
+  const mark = t => { shelf.querySelectorAll('.drop-on').forEach(n => { if (!t || n !== t.el) n.classList.remove('drop-on'); }); if (t && t.el) t.el.classList.add('drop-on'); outZone.classList.toggle('on', !!(t && t.out)); };
+  cardDrag({
+    pick:e => { const card = e.target.closest('.nb[data-nb]'); return card && { card, id:card.dataset.nb }; },
+    start:() => { if (lib.folder) outZone.hidden = false; },
+    over:d => { const t = targetAt(d.x, d.y); mark(t); return t; },
+    clear:() => { mark(null); outZone.hidden = true; },
+    drop:d => {
+      const nb = notebooks.find(n => n.id === d.id); if (!nb) return;
+      if (d.tgt.out) moveNotebookTo(nb, null); else if (nb.folder !== d.tgt.folder) moveNotebookTo(nb, d.tgt.folder);
+    }
+  });
 })();
 function notebookMenu(nb) {
   openSheet((s, close) => {
@@ -1816,7 +1820,9 @@ function updateChrome() {
 
 /* ---------------- Saving ---------------- */
 let saveTimer = null, dirty = false;
-function markDirty() { dirty = true; ed.page.upd = now(); clearTimeout(saveTimer); saveTimer = setTimeout(flushSave, 600); updateChrome(); if (live) live.poke(); }
+function pageChanged(ms) { dirty = true; ed.page.upd = now(); clearTimeout(saveTimer); saveTimer = setTimeout(flushSave, ms); if (live) live.poke(); }
+function markDirty() { pageChanged(600); updateChrome(); }
+const typedIn = () => pageChanged(1200); // (while typing: saved a little later, nothing around the page to update)
 async function flushSave() {
   clearTimeout(saveTimer);
   if (!dirty || !ed.page) return; dirty = false;
@@ -2599,6 +2605,15 @@ function sheetCodes(sh, live) {
 function sheetCodeInk(sh) { if (!sh.codes || sh.codesS === ed.s) return; sh.codesS = ed.s; for (const n of sh.codes.children) n._code.ink(sh.pg); }
 
 /* ---- typing in a code box ---- */
+// marks the one box being typed in
+function pickBox(box) { document.querySelectorAll('.tb.sel').forEach(b => b !== box && b.classList.remove('sel')); box.classList.add('sel'); }
+// follows the pointer that went down on n: mv while it moves, up when it ends. Returns a function that ends it early (up then gets no event)
+function follow(n, e, mv, up) {
+  const ends = ['pointerup', 'pointercancel', 'lostpointercapture'], move = ev => { if (ev.pointerId === e.pointerId) mv(ev); };
+  const end = ev => { if (ev && ev.pointerId !== e.pointerId) return; for (const k of ends) n.removeEventListener(k, end); n.removeEventListener('pointermove', move); up(ev); };
+  try { n.setPointerCapture(e.pointerId); } catch {}
+  n.addEventListener('pointermove', move); for (const k of ends) n.addEventListener(k, end); return end;
+}
 function makeCodeBox(t) {
   const api = codeEl(t), box = api.box, ta = el('textarea', { class:'cb-ta', spellcheck:'false', autocapitalize:'off', autocorrect:'off', autocomplete:'off', wrap:'soft', 'aria-label':'Ô code' });
   api.ta = ta; ta.value = t.txt; box.append(ta); let before = null, prev = t.txt, busy = false;
@@ -2616,7 +2631,7 @@ function makeCodeBox(t) {
     if (t.y + H > curH() - 6 && t.y > 6) t.y = Math.max(6, curH() - 6 - H); // never let the last lines fall off the page: move up first, then smaller letters
     api.refresh(); api.line(); placeCodeBar();
   };
-  api.touch = () => { ed.page.upd = now(); dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(flushSave, 1200); if (live) live.poke(); };
+  api.touch = typedIn;
   // typed text goes in through the browser's own editing command, so Ctrl+Z inside the box keeps working
   api.put = (a, b, s) => { ta.focus(); ta.setSelectionRange(a, b); busy = true; const ok = s ? document.execCommand('insertText', false, s) : a === b || document.execCommand('delete'); busy = false; if (!ok) ta.setRangeText(s, a, b, 'end'); prev = ta.value; };
   api.changed = () => { prev = ta.value; api.sync(); api.touch(); keepCaret(); };
@@ -2629,7 +2644,7 @@ function makeCodeBox(t) {
   };
   api.format = () => { const v = clean(ta.value), f = formatCode(langOf(t), v); if (f !== ta.value) { const end = v.slice(0, ta.selectionStart).replace(/\s/g, '').length; api.put(0, ta.value.length, f); let n = 0, i = 0; while (i < f.length && n < end) if (/\S/.test(f[i++])) n++; ta.setSelectionRange(i, i); api.changed(); } };
   api.lang = l => { if (l === 'auto') t.auto = 1; else { t.auto = 0; t.code = l; } api.sync(); api.touch(); };
-  ta.addEventListener('focus', () => { if (codeNow === api) return; before = { ...t }; prev = ta.value; codeNow = api; document.querySelectorAll('.tb.sel').forEach(b => b !== box && b.classList.remove('sel')); box.classList.add('sel'); codeBar.langs(false); api.line(); placeCodeBar(); });
+  ta.addEventListener('focus', () => { if (codeNow === api) return; before = { ...t }; prev = ta.value; codeNow = api; pickBox(box); codeBar.langs(false); api.line(); placeCodeBar(); });
   ta.addEventListener('blur', () => {
     if (codeNow !== api || !before) return; codeNow = null; box.classList.remove('sel'); placeCodeBar(); const was = before; before = null;
     if (!ta.value.trim()) { removeText(t, was.txt ? was : null); return; }
@@ -2652,13 +2667,17 @@ function makeCodeBox(t) {
     e.stopPropagation();
   });
   ta.addEventListener('scroll', () => { ta.scrollTop = ta.scrollLeft = 0; });
-  box.addEventListener('mousedown', e => { if (e.target !== ta) e.preventDefault(); });
-  box.addEventListener('click', e => { if (codeNow === api && e.target !== ta && !e.target.closest('.cb-head') && !api.moved && navigator.maxTouchPoints) { const c = ta.selectionStart; ta.blur(); if (box.isConnected) { ta.focus({ preventScroll:true }); ta.setSelectionRange(c, c); api.line(); } } api.moved = false; }); // (brings the keyboard back after it was put away) // (tapping the edge of the box keeps the keyboard open)
+  box.addEventListener('mousedown', e => { if (e.target !== ta) e.preventDefault(); }); // (tapping the edge of the box keeps the keyboard open)
+  box.addEventListener('click', e => { // (and brings it back after it was put away)
+    if (codeNow === api && e.target !== ta && !e.target.closest('.cb-head') && !api.moved && navigator.maxTouchPoints) { const c = ta.selectionStart; ta.blur(); if (box.isConnected) { ta.focus({ preventScroll:true }); ta.setSelectionRange(c, c); api.line(); } }
+    api.moved = false;
+  });
   // moving and resizing by hand
   api.drag = (e, how, n = e.currentTarget) => { // (returns a function that calls the move off)
-    e.preventDefault(); const p0 = toPage(e), s0 = { x:t.x, y:t.y, cols:t.cols, rows:t.rows, fix:t.fix || 0, s:t.s }, L0 = codeLayout(t), w0 = Math.max(6, t.cols || 40), h0 = L0.vis; try { n.setPointerCapture(e.pointerId); } catch {}
-    const mv = ev => {
-      if (ev.pointerId !== e.pointerId) return; const p = toPage(ev), dx = p.x - p0.x, dy = p.y - p0.y; if (Math.hypot(dx, dy) * ed.s > 6) api.moved = true;
+    e.preventDefault(); const p0 = toPage(e), s0 = { x:t.x, y:t.y, cols:t.cols, rows:t.rows, fix:t.fix || 0, s:t.s }, L0 = codeLayout(t), w0 = Math.max(6, t.cols || 40), h0 = L0.vis;
+    if (how === 'move') box.classList.add('mv');
+    return follow(n, e, ev => {
+      const p = toPage(ev), dx = p.x - p0.x, dy = p.y - p0.y; if (Math.hypot(dx, dy) * ed.s > 6) api.moved = true;
       if (how === 'move') { t.x = Math.max(0, Math.min(PAGE_W - 40, s0.x + dx)); t.y = Math.max(0, Math.min(curH() - 30, s0.y + dy)); api.place(); api.ink(ed.page, null); }
       else if (how === 'xy') { // the corner enlarges everything, letters included; at the edge of the page the lines wrap sooner so the letters can still grow
         const was = { s:t.s, cols:t.cols }; t.s = zoomBy(s0.s, L0.w * s0.s, L0.h * s0.s, dx, dy, 8, 120); t.cols = Math.max(10, Math.min(s0.cols, codeFit(t)));
@@ -2666,19 +2685,16 @@ function makeCodeBox(t) {
         api.refresh(); api.ink(ed.page, null); api.line();
       } else { if (how !== 'y') { t.cols = Math.round(Math.max(10, Math.min(codeFit(t), w0 + dx / t.s / L0.cw)) * 100) / 100; t.fix = 1; } if (how !== 'x') t.rows = Math.round(Math.max(1, Math.min((curH() - t.y - 6) / t.s / CB.lh, h0 + dy / t.s / CB.lh)) * 100) / 100; api.refresh(); api.line(); }
       placeCodeBar();
-    };
-    const up = ev => {
-      if (ev && ev.pointerId !== e.pointerId) return; for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) n.removeEventListener(k, up); n.removeEventListener('pointermove', mv); box.classList.remove('mv');
+    }, ev => {
+      box.classList.remove('mv');
       if (!ev) { Object.assign(t, s0); api.refresh(); api.ink(ed.page, null); placeCodeBar(); return; }
       const s1 = { x:t.x, y:t.y, cols:t.cols, rows:t.rows, fix:t.fix || 0, s:t.s }; if (!Object.keys(s0).some(k => s0[k] !== s1[k])) return;
       if (before) Object.assign(before, s1); if (pendingNewText !== t) pushOp({ type:'text-edit', id:t.id, before:s0, after:s1 }); markDirty();
-    };
-    n.addEventListener('pointermove', mv); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) n.addEventListener(k, up);
-    if (how === 'move') box.classList.add('mv'); return up;
+    });
   };
   api.resize = s => { t.s = s; t.cols = Math.min(t.cols, codeFit(t)); api.sync(); api.touch(); };
   api.del = () => { const was = before || { ...t }; before = null; codeNow = null; removeText(t, was.txt ? was : null); placeCodeBar(); };
-  api.size = null; api.refresh(); api.line(); return box;
+  api.size = null; api.refresh(); api.line(); return box; // (size: so that the typing layer gets its place too)
 }
 function addCodeAt(x, y) {
   const s = TOOLS.code.sizes[tset.code.s] || 20, l = tset.code.lang, t = { id:uid(), x:0, y:0, s, c:'#D8E1F0', txt:'', code:LANGS[l] ? l : 'code', auto:LANGS[l] ? 0 : 1, cols:40, rows:4, fix:0 };
@@ -2778,15 +2794,12 @@ function makeTextBox(t) {
   const del = el('span', { class:'tb-del', role:'button', 'aria-label':'Xoá ô chữ' }); del.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   box.append(grip, del, body);
   let before = null;
-  body.addEventListener('focus', () => { before = { ...t }; document.querySelectorAll('.tb.sel').forEach(b => b !== box && b.classList.remove('sel')); box.classList.add('sel'); textNow = api; placeCodeBar(); });
+  body.addEventListener('focus', () => { before = { ...t }; pickBox(box); textNow = api; placeCodeBar(); });
   const api = { t, box, drag(e) { // the corner handle: bigger or smaller letters
-    e.preventDefault(); e.stopPropagation(); const n = e.currentTarget, p0 = toPage(e), s0 = t.s, w = box.offsetWidth, h = box.offsetHeight; try { n.setPointerCapture(e.pointerId); } catch {}
-    const mv = ev => { if (ev.pointerId !== e.pointerId) return; const p = toPage(ev), was = t.s; t.s = zoomBy(s0, w, h, p.x - p0.x, p.y - p0.y, 8, 200); box.style.fontSize = t.s + 'px'; if (t.s > was && t.y + box.offsetHeight > curH() - 4) { t.s = was; box.style.fontSize = was + 'px'; } placeCodeBar(); };
-    const up = ev => {
-      if (ev.pointerId !== e.pointerId) return; for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) n.removeEventListener(k, up); n.removeEventListener('pointermove', mv);
+    e.preventDefault(); e.stopPropagation(); const n = e.currentTarget, p0 = toPage(e), s0 = t.s, w = box.offsetWidth, h = box.offsetHeight;
+    follow(n, e, ev => { const p = toPage(ev), was = t.s; t.s = zoomBy(s0, w, h, p.x - p0.x, p.y - p0.y, 8, 200); box.style.fontSize = t.s + 'px'; if (t.s > was && t.y + box.offsetHeight > curH() - 4) { t.s = was; box.style.fontSize = was + 'px'; } placeCodeBar(); }, () => {
       if (t.s === s0) return; if (before) before.s = t.s; if (pendingNewText !== t) pushOp({ type:'text-edit', id:t.id, before:{ s:s0 }, after:{ s:t.s } }); markDirty();
-    };
-    n.addEventListener('pointermove', mv); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) n.addEventListener(k, up);
+    });
   } };
   body.addEventListener('blur', () => { if (textNow === api) { textNow = null; placeCodeBar(); }
     setTimeout(() => { if (!box.contains(document.activeElement)) box.classList.remove('sel'); }, 150);
@@ -2795,15 +2808,13 @@ function makeTextBox(t) {
     if (before && txt !== before.txt) { t.txt = txt; pushOp({ type:'text-edit', id:t.id, before:{ ...before }, after:{ ...t } }); markDirty(); }
     else t.txt = txt;
   });
-  body.addEventListener('input', () => { placeCodeBar(); t.txt = body.innerText; ed.page.upd = now(); dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(flushSave, 1200); if (live) live.poke(); });
+  body.addEventListener('input', () => { placeCodeBar(); t.txt = body.innerText; typedIn(); });
   del.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); });
   del.addEventListener('click', e => { e.stopPropagation(); const snapshot = { ...t, txt: body.innerText || t.txt }; removeText(t, snapshot, true); });
   grip.addEventListener('pointerdown', e => {
-    e.preventDefault(); e.stopPropagation(); grip.setPointerCapture(e.pointerId);
-    const start = { ...t }; const p0 = toPage(e);
-    const mv = ev => { const p = toPage(ev); t.x = Math.max(0, Math.min(PAGE_W - 40, start.x + p.x - p0.x)); t.y = Math.max(0, Math.min(curH() - 30, start.y + p.y - p0.y)); box.style.left = t.x + 'px'; box.style.top = t.y + 'px'; box.style.maxWidth = (PAGE_W - t.x - 16) + 'px'; placeCodeBar(); };
-    const up = () => { grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); if (t.x !== start.x || t.y !== start.y) { pushOp({ type:'text-edit', id:t.id, before:start, after:{ ...t } }); markDirty(); } };
-    grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+    e.preventDefault(); e.stopPropagation(); const start = { ...t }, p0 = toPage(e);
+    follow(grip, e, ev => { const p = toPage(ev); t.x = Math.max(0, Math.min(PAGE_W - 40, start.x + p.x - p0.x)); t.y = Math.max(0, Math.min(curH() - 30, start.y + p.y - p0.y)); box.style.left = t.x + 'px'; box.style.top = t.y + 'px'; box.style.maxWidth = (PAGE_W - t.x - 16) + 'px'; placeCodeBar(); },
+      () => { if (t.x !== start.x || t.y !== start.y) { if (before) { before.x = t.x; before.y = t.y; } if (pendingNewText !== t) pushOp({ type:'text-edit', id:t.id, before:start, after:{ ...t } }); markDirty(); } });
   });
   box._body = body;
   return box;
@@ -2878,6 +2889,9 @@ function toPage(e) { const r = sRect(); return { x:(e.clientX - r.left - ed.tx) 
 const gesture = { drawing:null, touches:new Map(), mode:null, pinch:null, pan:null, erase:null, tap:null, lasso:null, sel:null };
 function pressureOf(e) { if (e.pointerType === 'pen') return e.pressure > 0 ? e.pressure : 0.5; return 0.5; }
 
+// the layer of the stroke being written; wipeLive also draws again what the person's other devices are doing right now
+const clearLive = () => { liveX.setTransform(1, 0, 0, 1, 0, 0); liveX.clearRect(0, 0, liveC.width, liveC.height); };
+function wipeLive() { clearLive(); if (live) live.over(); inkT(liveX); }
 function beginStroke(e) {
   const t = ed.tool, st = tset[t];
   const w = TOOLS[t].sizes[st.s] ?? TOOLS[t].sizes[1];
@@ -2885,7 +2899,7 @@ function beginStroke(e) {
   const s = { t: t === 'hl' ? 'hl' : 'pen', c: st.c, w, arr:[pt.x, pt.y, pr], sp:pr };
   gesture.drawing = { id:e.pointerId, s, type:e.pointerType, startT:performance.now(), drawn:1, hx:e.clientX, hy:e.clientY, hold:0, snapped:null };
   armHold();
-  liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); if (live) live.over(); inkT(liveX);
+  wipeLive();
   if (s.t === 'pen') { liveX.fillStyle = s.c; liveX.beginPath(); liveX.arc(pt.x, pt.y, penWidth(w, pr)/2, 0, Math.PI*2); liveX.fill(); codeLive({ p:s.arr, w, c:s.c }); }
   else renderLiveHL();
 }
@@ -2900,7 +2914,7 @@ function trySnapShape(d) {
 function renderLiveFull() {
   const d = gesture.drawing, s = d.s;
   if (s.t !== 'pen') { renderLiveHL(); return; }
-  liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); if (live) live.over(); inkT(liveX);
+  wipeLive();
   codeInk(); strokePen(liveX, { p:s.arr, w:s.w, c:s.c }); d.drawn = s.arr.length / 3;
 }
 function extendStroke(e) {
@@ -2927,13 +2941,12 @@ function extendStroke(e) {
   } else { if (!d.raf) d.raf = requestAnimationFrame(() => { d.raf = 0; renderLiveHL(); }); }
 }
 function renderLiveHL() {
-  const s = gesture.drawing.s; liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); if (live) live.over(); inkT(liveX);
+  const s = gesture.drawing.s; wipeLive();
   liveX.save(); liveX.globalAlpha = 0.55; liveX.strokeStyle = s.c; liveX.lineWidth = s.w; liveX.lineCap = 'round'; liveX.lineJoin = 'round'; hlPath(liveX, s.arr); liveX.stroke(); liveX.restore(); codeInk();
 }
 function endStroke(cancel) {
   const d = gesture.drawing; if (!d) return; gesture.drawing = null; if (d.raf) cancelAnimationFrame(d.raf); clearTimeout(d.hold);
-  liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height);
-  if (live) { live.inkEnd(cancel, d); live.over(); }
+  wipeLive(); if (live) live.inkEnd(cancel, d);
   if (cancel) { codeInk(); return; }
   const s = d.s; const p = new Float32Array(s.arr);
   const stroke = { t:s.t, c:s.c, w:s.w, p, bb:bbox(p, s.w) };
@@ -3014,7 +3027,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-22 q';
+const APP_BUILD = '2026-12-22 r';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -3083,14 +3096,12 @@ function ufPlace(left, top) { const w = uf.offsetWidth, h = uf.offsetHeight, sw 
 function ufCenter() { ufPlace(ufS.cx - uf.offsetWidth / 2, ufS.cy - uf.offsetHeight / 2); }
 function ufOpen() { if (!uf.classList.contains('dot')) return; uf.classList.remove('dot'); ufCenter(); }
 function ufClose() { if (uf.classList.contains('dot') || ufS.drag) return; uf.classList.add('dot'); ufCenter(); }
+function ufJump(tx, ty) { ufS.tx = tx; ufS.ty = ty; ufS.sess = null; ufS.has = true; const c = ufCentre(tx, ty); ufS.cx = c.cx; ufS.cy = c.cy; ufS.g0 = ufGap(tx, ty); ufCenter(); } // to its default spot by a pen at (tx, ty)
 function ufShow(tx, ty) {
   ufSync(); setTimeout(ufSync, 60); // (the stroke that just ended is only added to the history a moment after the pen lifts)
-  uf.hidden = false; uf.classList.remove('dot');
-  ufS.idle = false;
+  uf.hidden = false; ufS.idle = false;
   // the box is STILL: when it comes back after a short pause and the pen is still near the old spot, it reappears exactly where it was
-  if (ufS.has && !ufAway(tx, ty)) { /* keep the old spot and the old anchor */ }
-  else { ufS.tx = tx; ufS.ty = ty; ufS.sess = null; const c = ufCentre(tx, ty); ufS.cx = c.cx; ufS.cy = c.cy; ufS.has = true; }
-  ufS.g0 = ufGap(tx, ty); uf.classList.add('dot'); ufCenter();
+  uf.classList.add('dot'); if (!ufS.has || ufAway(tx, ty)) ufJump(tx, ty); else { ufS.g0 = ufGap(tx, ty); ufCenter(); }
 }
 const edViewEl = $('#edView');
 const UF_OP = .45, ufFade = () => document.documentElement.style.setProperty('--uf-op', prefs.ufOp || UF_OP); ufFade();
@@ -3107,7 +3118,7 @@ function ufPen(e) {
   if (gap > 120 || down) ufS.idle = false; // the pen left the screen and came back
   if (ufS.idle) return;
   const ink = !!(e.buttons & 1); if (uf.hidden) ufShow(tx, ty);
-  else if (ufFar(tx, ty, ink)) { ufS.tx = tx; ufS.ty = ty; ufS.sess = null; const c = ufCentre(tx, ty); ufS.cx = c.cx; ufS.cy = c.cy; ufS.g0 = ufGap(tx, ty); ufCenter(); } // the pen went far from the box: it jumps to its default spot on the circle round the pen tip, then stays still again
+  else if (ufFar(tx, ty, ink)) ufJump(tx, ty); // the pen went far from the box: it jumps to its default spot on the circle round the pen tip, then stays still again
   if (ink) { ufS.up = nowT; ufS.g0 = ufGap(tx, ty); }
   if (!uf.hidden) { if (!ink && ufGap(tx, ty) < (uf.classList.contains('dot') ? 44 : 78)) ufOpen(); else ufClose(); } // it opens just before a hovering pen reaches it, and is a dot again once the pen has left
   if (down || e.type === 'pointerup' || nowT - ufS.last > 80) { ufS.last = nowT; ufKeep(3000); } // (3 s is only a safety net; normally the pen leaving the screen hides it, see below)
@@ -3148,11 +3159,16 @@ function startPinch() {
   if (gesture.mode === 'pan') velCarry(gesture.pinch.mx, gesture.pinch.my); else { velReset(); velAdd(gesture.pinch.mx, gesture.pinch.my); }
   gesture.mode = 'pinch'; lay.zoomed = false;
 }
+// the page starts to follow this pointer; tap: set when it may turn out to be only a tap (had: something was being typed when it came down)
+function beginPan(e, tap) {
+  gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; velReset(); velAdd(e.clientX, e.clientY);
+  if (tap) gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY, had:!!editingText(), ...tap };
+}
 function stageDown(e) {
   if (!(e.pointerType === 'touch' && (penBlocksTouch() || isPalm(e))) && headDrag(e)) return;
   const onBox = typingTool(ed.tool) && e.target.closest('.tb'); if (onBox && (!onBox._code || onBox.classList.contains('sel'))) return;
   if (e.target.closest('.sel-bar, .undo-float, .code-bar, .code-h')) return;
-  if (e.pointerType === 'mouse' && e.button !== 0) { if (e.button === 1) { e.preventDefault(); if (lay.hz) hzBase = viewIndex(); stopAnim(); gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; velReset(); velAdd(e.clientX, e.clientY); stage.setPointerCapture(e.pointerId); } return; }
+  if (e.pointerType === 'mouse' && e.button !== 0) { if (e.button === 1) { e.preventDefault(); if (lay.hz) hzBase = viewIndex(); stopAnim(); beginPan(e); stage.setPointerCapture(e.pointerId); } return; }
   if (!gesture.drawing && !gesture.erase && !gesture.lasso && !gesture.sel && !gesture.touches.size) dropStageRect();
   const sr = sRect();
   if (e.pointerType === 'touch' && (penBlocksTouch() || isPalm(e) && !(typingTool(ed.tool) && Math.max(e.width, e.height) < 80))) { pen.held.add(e.pointerId); return; } // stylus is near, or a resting hand: ignored completely (it must not stop a page that is still sliding)
@@ -3177,12 +3193,11 @@ function stageDown(e) {
     if (gesture.drawing || gesture.erase || gesture.lasso || gesture.sel) return; // pen is writing: ignore palm
     if (ed.tool === 'lasso' && sel && selHit(e)) { try { stage.setPointerCapture(e.pointerId); } catch {} beginSelDrag(e, selHit(e)); gesture.mode = 'draw'; return; }
     // one finger scrolls the page when fingers don't draw (the pen-near check above keeps the palm out)
-    if (ed.tool === 'hand' || !ed.fingerDraw) { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; gesture.snap = { tx:ed.tx, ty:ed.ty, s:ed.s, t:performance.now() }; velReset(); velAdd(e.clientX, e.clientY); gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY, had:!!editingText(), t:performance.now() }; return; } // (with the text and code tools a finger drag scrolls but a finger tap still places a box, also for people who write with a pen)
-    if (typingTool(ed.tool)) { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY, still:!onBox }; gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY, had:!!editingText() }; return; }
-    if (!ed.fingerDraw) return;
+    if (fingerPans()) { beginPan(e, { t:performance.now() }); gesture.snap = { tx:ed.tx, ty:ed.ty, s:ed.s, t:performance.now() }; return; } // (with the text and code tools a finger drag scrolls but a finger tap still places a box, also for people who write with a pen)
+    if (typingTool(ed.tool)) { beginPan(e, {}); gesture.pan.still = !onBox; return; }
   }
-  if (ed.tool === 'hand') { gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY, t:performance.now() }; velReset(); velAdd(e.clientX, e.clientY); stage.setPointerCapture(e.pointerId); return; }
-  if (typingTool(ed.tool)) { gesture.tap = { id:e.pointerId, x:e.clientX, y:e.clientY, had:!!editingText() }; gesture.mode = 'pan'; gesture.pan = { id:e.pointerId, x:e.clientX, y:e.clientY }; velReset(); velAdd(e.clientX, e.clientY); return; }
+  if (ed.tool === 'hand') { beginPan(e, { t:performance.now() }); stage.setPointerCapture(e.pointerId); return; }
+  if (typingTool(ed.tool)) { beginPan(e, {}); return; }
   if (gesture.drawing || gesture.erase || gesture.lasso || gesture.sel) return;
   blurText();
   try { stage.setPointerCapture(e.pointerId); } catch {}
@@ -3458,16 +3473,14 @@ function extendLasso(e) {
   if (!g.raf) g.raf = requestAnimationFrame(() => { g.raf = 0; drawLasso(); });
 }
 function drawLasso() {
-  const g = gesture.lasso; if (!g) return; const a = g.pts;
-  liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); inkT(liveX);
+  const g = gesture.lasso; if (!g) return; const a = g.pts; clearLive(); inkT(liveX);
   liveX.save(); liveX.lineWidth = 1.6 / ed.s; liveX.setLineDash([7 / ed.s, 5 / ed.s]); liveX.strokeStyle = '#2B54D9'; liveX.fillStyle = 'rgba(43,84,217,.06)';
   liveX.beginPath(); liveX.moveTo(a[0], a[1]); for (let i = 2; i < a.length; i += 2) liveX.lineTo(a[i], a[i+1]); if (a.length > 4) { liveX.closePath(); liveX.fill(); } liveX.stroke(); liveX.restore();
 }
 function inPoly(x, y, a) { let ins = false; for (let i = 0, j = a.length - 2; i < a.length; j = i, i += 2) { const xi = a[i], yi = a[i+1], xj = a[j], yj = a[j+1]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) ins = !ins; } return ins; }
 function endLasso(cancel) {
   const g = gesture.lasso; if (!g) return; gesture.lasso = null; if (g.raf) cancelAnimationFrame(g.raf);
-  liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height);
-  if (cancel) return;
+  wipeLive(); if (cancel) return;
   const a = g.pts, pg = ed.page; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (let i = 0; i < a.length; i += 2) { x0 = Math.min(x0, a[i]); x1 = Math.max(x1, a[i]); y0 = Math.min(y0, a[i+1]); y1 = Math.max(y1, a[i+1]); }
   const S = new Set(), T = new Set(), I = new Set();
@@ -3507,7 +3520,7 @@ function moveSelDrag(e) {
 }
 function renderSelLive() {
   const g = gesture.sel; if (!g || !sel) return; const { k, ex, ey } = selXform(g);
-  liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height);
+  clearLive();
   if (g.over) {
     const dpr = window.devicePixelRatio || 1, { w, h } = stageSize(), W = Math.round(w * dpr), H = Math.round(h * dpr);
     if (selOver.width !== W || selOver.height !== H) { selOver.width = W; selOver.height = H; selOver.style.width = w + 'px'; selOver.style.height = h + 'px'; }
@@ -3516,21 +3529,23 @@ function renderSelLive() {
     selOverX.setTransform(dpr * ed.s, 0, 0, dpr * ed.s, dpr * (ed.tx + ex * ed.s), dpr * (ed.ty + ey * ed.s));
     drawStrokes(selOverX, ed.page.strokes, s => sel.strokes.has(s));
   } else {
-  liveX.setTransform(ed.k * k, 0, 0, ed.k * k, ed.k * (ex - ed.ox), ed.k * (ey - ed.oy));
-  drawStrokes(liveX, ed.page.strokes, s => sel.strokes.has(s));
+    liveX.setTransform(ed.k * k, 0, 0, ed.k * k, ed.k * (ex - ed.ox), ed.k * (ey - ed.oy));
+    drawStrokes(liveX, ed.page.strokes, s => sel.strokes.has(s));
   }
   for (const t of ed.page.texts) if (sel.texts.has(t.id)) { const n = textNode(t.id); if (n) { n.style.left = (t.x * k + ex) + 'px'; n.style.top = (t.y * k + ey) + 'px'; n.style.fontSize = (t.s * k) + 'px'; } }
   if (codesEl.childElementCount) { // strokes over a code box are shown by the box itself, in colours that suit its dark background
-    const f = { k, ex, ey }; codeInk(f);
-    if (g.over) for (const n of codesEl.children) { const t = n._code.t, L = codeLayout(t), m = sel.texts.has(t.id) ? k : 1, x = m === 1 && !sel.texts.has(t.id) ? t.x : t.x * k + ex, y = m === 1 && !sel.texts.has(t.id) ? t.y : t.y * k + ey; selOverX.setTransform(ed.s * selOver.width / stageSize().w, 0, 0, ed.s * selOver.width / stageSize().w, ed.tx * selOver.width / stageSize().w, ed.ty * selOver.width / stageSize().w); selOverX.clearRect(x, y, L.w * t.s * m, L.h * t.s * m); }
+    codeInk({ k, ex, ey });
+    if (g.over) {
+      const q = selOver.width / stageSize().w; selOverX.setTransform(ed.s * q, 0, 0, ed.s * q, ed.tx * q, ed.ty * q);
+      for (const { _code:{ t } } of codesEl.children) { const L = codeLayout(t), on = sel.texts.has(t.id), m = on ? k : 1; selOverX.clearRect(on ? t.x * k + ex : t.x, on ? t.y * k + ey : t.y, L.w * t.s * m, L.h * t.s * m); }
+    }
   }
   for (const im of ed.page.images) if (sel.images.has(im.id)) { const n = imgsEl.querySelector(`[data-id="${im.id}"]`); if (n) Object.assign(n.style, { left:(im.x * k + ex) + 'px', top:(im.y * k + ey) + 'px', width:(im.w * k) + 'px', height:(im.h * k) + 'px' }); }
   const b = g.bb; sel.live = [b[0] * k + ex, b[1] * k + ey, b[2] * k + ex, b[3] * k + ey]; placeSelUI(); if (live) live.drag(g, k, ex, ey);
 }
 function endSelDrag(cancel) {
   const g = gesture.sel; if (!g) return; gesture.sel = null; if (g.raf) cancelAnimationFrame(g.raf);
-  liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height);
-  ed.hidden = null; if (sel) sel.live = null;
+  clearLive(); ed.hidden = null; if (sel) sel.live = null;
   if (g.over) { selOver.hidden = true; selOverX.setTransform(1, 0, 0, 1, 0, 0); selOverX.clearRect(0, 0, selOver.width, selOver.height); pageEl.classList.remove('selmv'); }
   const moved = Math.abs(g.dx) > 0.01 || Math.abs(g.dy) > 0.01 || Math.abs(g.k - 1) > 0.001;
   if (live) { live.dragEnd(g, !cancel && moved && !!sel); live.over(); }
@@ -4922,7 +4937,6 @@ function cloudFolderCard(name, onclick, menu, icon, sub) {
 /* Cloud tab drag and drop: hold a file or folder (touch) or just drag it (mouse), drop it on a folder card or on a name in the
    path bar above to move it inside the same Drive. Acts directly on Drive; the request goes straight from this device to Google. */
 (() => {
-  const shelf = $('#shelf'), libView = $('#libView'); let dr = null, suppress = 0, scrollRaf = 0;
   const clear = () => document.querySelectorAll('.drop-on,.drop-before,.drop-after').forEach(n => n.classList.remove('drop-on', 'drop-before', 'drop-after'));
   // Favourites screen: dropping on a pinned folder of the same Gmail moves the item into it on Drive; anywhere else on a card just changes the order
   const favKey = k => { const i = k.indexOf('|'); return [ k.slice(0, i), k.slice(i + 1) ]; };
@@ -4947,44 +4961,16 @@ function cloudFolderCard(name, onclick, menu, icon, sub) {
     if (favAfter(t, d.x)) to++;
     l.splice(to, 0, item); saveFavs(l); renderLibrary();
   }
-  const cleanup = () => { if (!dr) return; clearTimeout(dr.timer); cancelAnimationFrame(scrollRaf); scrollRaf = 0; if (dr.ghost) dr.ghost.remove(); dr.card.classList.remove('lift'); clear(); dr = null; };
-  const place = () => { if (dr.ghost) { dr.ghost.style.left = dr.x + 'px'; dr.ghost.style.top = dr.y + 'px'; } };
-  const start = () => {
-    dr.on = true; dr.card.classList.add('lift');
-    const src = dr.card.querySelector('.cover, .fcover') || dr.card; const r = src.getBoundingClientRect();
-    const g = src.cloneNode(true); g.classList.add('nb-ghost'); g.style.width = Math.min(r.width, 120) + 'px';
-    document.body.append(g); dr.ghost = g; place();
-    try { navigator.vibrate && navigator.vibrate(15); } catch {}
-    const tick = () => { if (!dr || !dr.on) return; const h = window.innerHeight; if (dr.y < 90) libView.scrollTop -= 10; else if (dr.y > h - 70) libView.scrollTop += 10; scrollRaf = requestAnimationFrame(tick); }; tick();
+  const targetAt = d => {
+    const sel = d.fav ? '#shelf .nb[data-fav]' : '#shelf .nb[data-cfolder], .cloud-path button[data-cfolder]';
+    return [...document.querySelectorAll(sel)].find(c => c !== d.card && !(c.dataset.cid && c.dataset.cid === d.id) && inRect(c, d.x, d.y)) || null;
   };
-  const targetAt = (x, y) => {
-    const sel = dr.fav ? '#shelf .nb[data-fav]' : '#shelf .nb[data-cfolder], .cloud-path button[data-cfolder]';
-    for (const c of document.querySelectorAll(sel)) {
-      if (c === dr.card || (c.dataset.cid && c.dataset.cid === dr.id)) continue;
-      const r = c.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return c;
-    }
-    return null;
+  const pick = e => {
+    if (shelfMode() === 'cloud' && !lib.folder && !cloudNav.email) { const card = e.target.closest('.nb[data-fav]'); return card && { card, id:card.dataset.fav, fav:true }; }
+    const card = cloudHere() && e.target.closest('.nb[data-cid]'); return card && cloudDragItems.has(card.dataset.cid) && { card, id:card.dataset.cid };
   };
-  shelf.addEventListener('pointerdown', e => {
-    if (e.target.closest('.icon-btn') || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    const favHome = shelfMode() === 'cloud' && !lib.folder && !cloudNav.email;
-    let card;
-    if (favHome) { card = e.target.closest('.nb[data-fav]'); if (!card) return; }
-    else { if (!cloudHere()) return; card = e.target.closest('.nb[data-cid]'); if (!card || !cloudDragItems.has(card.dataset.cid)) return; }
-    cleanup(); dr = { card, id:favHome ? card.dataset.fav : card.dataset.cid, fav:favHome, pid:e.pointerId, type:e.pointerType, x:e.clientX, y:e.clientY, x0:e.clientX, y0:e.clientY, on:false, tgt:null };
-    if (e.pointerType !== 'mouse') dr.timer = setTimeout(() => dr && start(), 400);
-  });
-  window.addEventListener('pointermove', e => {
-    if (!dr || e.pointerId !== dr.pid) return; dr.x = e.clientX; dr.y = e.clientY;
-    if (!dr.on) { if (Math.hypot(e.clientX - dr.x0, e.clientY - dr.y0) > 8) { if (dr.type === 'mouse') start(); else cleanup(); } return; }
-    place(); clear(); dr.tgt = targetAt(e.clientX, e.clientY); if (dr.tgt) dr.tgt.classList.add(dr.fav && !favInto(dr, dr.tgt) ? (favAfter(dr.tgt, e.clientX) ? 'drop-after' : 'drop-before') : 'drop-on');
-  });
-  window.addEventListener('touchmove', e => { if (dr && dr.on) e.preventDefault(); }, { passive:false });
-  shelf.addEventListener('contextmenu', e => { if (e.target.closest('.nb[data-cid]')) e.preventDefault(); });
-  const end = async e => {
-    if (!dr || e.pointerId !== dr.pid) return; const d = dr, was = d.on; cleanup();
-    if (!was) return; suppress = performance.now();
-    if (e.type !== 'pointerup' || !d.tgt) return;
+  const over = d => { clear(); const t = targetAt(d); if (t) t.classList.add(d.fav && !favInto(d, t) ? (favAfter(t, d.x) ? 'drop-after' : 'drop-before') : 'drop-on'); return t; };
+  const drop = async d => {
     if (d.fav) return favDrop(d);
     const it = cloudDragItems.get(d.id), email = cloudNav.email; if (!it || !email) return;
     const t = d.tgt, c = cloudCur(); if (!c) return;
@@ -5000,8 +4986,7 @@ function cloudFolderCard(name, onclick, menu, icon, sub) {
     }
     catch (err) { toast(gErrText(err)); }
   };
-  window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
-  shelf.addEventListener('click', e => { if (performance.now() - suppress < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
+  cardDrag({ pick, over, clear, drop });
 })();
 /* PDF covers: a standalone PDF shows a picture of its first page instead of the file icon.
    The picture comes straight from Google (the file's own thumbnailLink, loaded as an <img> with no referrer) or, when that is
@@ -5304,7 +5289,7 @@ function renderCloud(host) {
   side.append(accLabel);
   for (const [k, a] of gacc.list.entries()) {
     const on = cloudNav.email === a.email;
-    const av = a.pic ? el('img', { class:'shelf-av', src:a.pic, alt:'', referrerpolicy:'no-referrer' }) : el('span', { class:'shelf-av', text:(a.name || a.email).slice(0, 1).toUpperCase() });
+    const av = accPic(a);
     const row = item(av, a.name && a.name !== a.email ? a.name : a.email.split('@')[0], a.email, on && !(stack0 && stack0.fav) && !cloudNav.stack.length, () => cloudGo(a.email, [{ id:'root', name:'Drive của tôi' }]), 'cs-acc' + (on ? ' open' : ''));
     side.append(sorting ? el('div', { class:'cs-row' }, [ row, accMoveBtns(a.email, k ? gacc.list[k - 1].email : null, gacc.list[k + 1] ? gacc.list[k + 1].email : null) ]) : row);
     if (!on || sorting) continue;
@@ -5350,7 +5335,7 @@ function renderCloud(host) {
     const groups = [ ...new Set(favs.map(x => x.email)) ].sort((p, q) => pos(p) - pos(q)), live = groups.filter(hasAccount);
     for (const email of groups) {
       const a = gacc.list.find(y => y.email === email) || { email };
-      const av = a.pic ? el('img', { class:'shelf-av', src:a.pic, alt:'', referrerpolicy:'no-referrer' }) : el('span', { class:'shelf-av', text:(a.name || email).slice(0, 1).toUpperCase() });
+      const av = accPic(a);
       const k = live.indexOf(email);
       shelf.append(el('div', { class:'fav-head', translate:'no' }, [ av, el('b', { text:a.name && a.name !== email ? a.name : email.split('@')[0] }), el('span', { text:email }), live.length > 1 && k >= 0 ? accMoveBtns(email, live[k - 1] || null, live[k + 1] || null, 'fav-mv') : null ]));
       for (const x of favs) if (x.email === email) shelf.append(favCard(x));
@@ -6497,13 +6482,17 @@ const pdfName = nb => String(nb.title || 'MyNote').replace(/[\\/:*?"<>|]+/g, '-'
 /* save a file on the phone: the Android app asks where to save it; a browser just downloads it */
 const saveWaits = new Map();
 window.__mynoteSaved = (id, ok, msg) => { const w = saveWaits.get(id); if (w) { saveWaits.delete(id); w({ ok, msg }); } };
+async function fileToApp(blob, name) { // the bridge only takes text, so the file goes over in pieces
+  const A = window.MyNoteAndroid; if (!A.saveBegin(name)) return false;
+  const u8 = new Uint8Array(await blob.arrayBuffer()), CH = 3 * 131072;
+  for (let i = 0; i < u8.length; i += CH) if (!A.saveChunk(b64FromBytes(u8.subarray(i, i + CH)))) return false;
+  return true;
+}
 async function saveBlobToDevice(blob, name) {
   if (isApk()) {
     const A = window.MyNoteAndroid;
     if (!A.saveBegin) { toast('Cần cập nhật app MyNote bản mới để lưu PDF vào máy (mở lại app sẽ có thông báo cập nhật). Tạm thời ông lưu lên Google Drive được nha.'); return { ok:false }; }
-    if (!A.saveBegin(name)) return { ok:false, msg:'begin' };
-    const u8 = new Uint8Array(await blob.arrayBuffer()), CH = 3 * 131072;
-    for (let i = 0; i < u8.length; i += CH) if (!A.saveChunk(b64FromBytes(u8.subarray(i, i + CH)))) return { ok:false, msg:'write' };
+    if (!await fileToApp(blob, name)) return { ok:false, msg:'write' };
     const id = uid(); const p = new Promise(res => saveWaits.set(id, res)); A.saveEnd(id, blob.type || 'application/octet-stream');
     return p;
   }
@@ -6610,9 +6599,7 @@ async function shareToClaude(nb, a, b, style) {
     const blob = await buildNotebookPdf({ ...nb, pageIds:nb.pageIds.slice(a, b + 1) });
     const copied = await copyText(ask);
     if (isApk()) {
-      if (!A.saveBegin(name)) throw new Error('begin');
-      const u8 = new Uint8Array(await blob.arrayBuffer()), CH = 3 * 131072;
-      for (let i = 0; i < u8.length; i += CH) if (!A.saveChunk(b64FromBytes(u8.subarray(i, i + CH)))) throw new Error('write');
+      if (!await fileToApp(blob, name)) throw new Error('write');
       A.shareEnd('application/pdf', ask);
       return;
     }
@@ -6627,7 +6614,6 @@ async function shareToClaude(nb, a, b, style) {
   finally { pdfBusy = false; }
 }
 
-/* ---------------- Boot ---------------- */
 /* ---------------- Live sync: the same notebook open on several of the person's own devices (Mac + tablet) ----------------
    How it works
    - Every stroke, text box, picture and page has an id and a "last changed" stamp. A change is one small record ("op"):
