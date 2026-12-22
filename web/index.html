@@ -102,6 +102,14 @@ svg{display:block}
 .icon-btn:hover{background:var(--surface-2)}
 .icon-btn[disabled]{opacity:.35;pointer-events:none}
 .icon-btn.sm{width:30px;height:30px}
+.live-btn{position:relative}.live-btn i{position:absolute;right:5px;top:5px;width:9px;height:9px;border-radius:50%;background:var(--muted);border:1.5px solid var(--surface)}
+.live-btn[data-s="ok"] i,.live-btn[data-s="send"] i{background:#2E9E62}.live-btn[data-s="link"] i{background:var(--accent)}.live-btn[data-s="login"] i,.live-btn[data-s="err"] i{background:var(--danger)}
+.live-btn b{display:none;font-size:12.5px;font-weight:600;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (min-width:760px){.live-btn.with{width:auto;padding:0 9px;gap:7px}.live-btn.with b{display:block}.live-btn.with i{left:25px;top:7px;right:auto}}
+@media (max-width:480px){.ed-top:has(.live-btn:not([hidden])) .main-tag{display:none}}
+.nb-live{position:absolute;left:8px;top:8px;z-index:2;display:flex;align-items:center;gap:6px;max-width:calc(100% - 60px);padding:3px 9px;border-radius:999px;background:var(--surface);box-shadow:0 1px 4px rgba(0,0,0,.28);font-size:11.5px;font-weight:600;color:var(--ink);pointer-events:none}
+.nb-live i{flex:none;width:7px;height:7px;border-radius:50%;background:#2E9E62}.nb-live span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.live-st{min-height:1.4em}
 .new-card .cover{background:transparent;box-shadow:none;border:2px dashed var(--line);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:var(--accent);font-weight:600;font-size:14px;border-radius:12px}
 .new-card .cover::before,.new-card .cover::after{display:none}
 .plus{width:46px;height:46px;border-radius:50%;background:var(--accent-soft);display:flex;align-items:center;justify-content:center}
@@ -769,6 +777,7 @@ input,textarea,[contenteditable="true"],[contenteditable="plaintext-only"],[cont
         <button class="pager-num" id="pageNum" type="button" aria-label="Xem tất cả trang">1/1</button>
         <button class="icon-btn" id="nextBtn" type="button" aria-label="Trang sau"></button>
       </div>
+      <button class="icon-btn live-btn" id="liveBtn" type="button" hidden aria-label="Đồng bộ giữa các máy"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="9.5" rx="1.5"/><path d="M1.5 18h10"/><rect x="14.5" y="10" width="7" height="10.5" rx="1.5" fill="var(--surface)"/></svg><i></i><b translate="no"></b></button>
       <button class="icon-btn" id="moreBtn" type="button" aria-label="Thêm tuỳ chọn"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
     </div>
     <div class="ed-body" id="edBody" data-dock="bottom">
@@ -825,6 +834,7 @@ const el = (tag, attrs = {}, kids = []) => { const n = document.createElement(ta
    (exact phrases first, then numbered patterns, then known phrase fragments). Typed notes are never touched. */
 const LANG = (() => { try { return (JSON.parse(localStorage.getItem('somuc.prefs')) || {}).lang === 'en' ? 'en' : 'vi'; } catch { return 'vi'; } })();
 const EN = {"Có bản MyNote mới": "A new MyNote is ready", "Bấm Cập nhật ngay là app tự mở lại bằng bản mới, mất vài giây. Ghi chú vẫn giữ nguyên.": "Tap Update now and the app reopens on the new version in a few seconds. Your notes stay as they are.", "Bản đang dùng": "Current version", "Bản mới": "New version", "Cập nhật ngay": "Update now", "Đang cập nhật…": "Updating\u2026", "Thu gọn thanh công cụ (bấm). Giữ và kéo để dời": "Tuck the toolbar away (tap). Hold and drag to move", "Đã chuyển sổ về cửa sổ chính.": "Sent the notebook to the main window.", "Có sổ vừa được gộp vào cửa sổ chính.": "A notebook was added to the main window.", "Home": "Home", "Xếp trang ngang": "Pages side by side", "Xếp trang dọc": "Pages in a column", "Xếp trang dọc (cuộn xuống)": "Pages in a column (scroll down)", "Xếp trang ngang (vuốt sang bên)": "Pages side by side (swipe across)", "Các trang nối tiếp theo chiều ngang. Vuốt sang ngang để đổi trang.": "Pages now run side by side. Swipe across to change page.", "Các trang nối tiếp theo chiều dọc.": "Pages now run in a column.", "Mở sổ này ở cửa sổ mới": "Open this notebook in a new window", "Chuyển sổ này về cửa sổ chính": "Move this notebook to the main window", "Đặt cửa sổ này làm cửa sổ chính": "Make this the main window", "Giao diện sáng / tối": "Light / dark mode", "Tự động": "Auto", "Sáng": "Light", "Tối": "Dark", "Trang chủ (kệ sách)": "Home (bookshelf)", "Sổ đang mở": "Open notebooks", "Đóng tab": "Close tab", "Hoàn tác và làm lại": "Undo and redo", "Kéo để dời ô hoàn tác": "Drag to move the undo box", "Trang này": "This page", "Cách viết": "Writing", "Sổ này": "This notebook", "Ứng dụng": "App", "Tắt khi dùng bút cảm ứng: ngón tay lướt trang, hai ngón phóng to, lòng bàn tay không vẽ bậy.": "Turn off when using a stylus: a finger scrolls the page, two fingers zoom, and your palm can't draw.", "Không bìa": "No cover", "Không bìa (chỉ thấy trang 1)": "No cover (just page 1)", "Thêm màu": "More colors", "Cất thanh công cụ": "Hide toolbar", "Hiện thanh công cụ": "Show toolbar", "Mở ở cửa sổ mới": "Open in a new window", "Mở để viết ở cửa sổ mới": "Open to write in a new window", "Mở thêm một cửa sổ MyNote": "Open another MyNote window", "Đang tải Mục hay truy cập về máy…": "Saving Favorites to this device…", "Đang không có mạng · mở từ bản trên máy": "Offline · opening the copies on this device", "Có sẵn ngoài mạng · cập nhật lúc ": "Available offline · updated at ", "Không có mạng. Thư mục này chưa được tải về máy.": "No internet. This folder isn't saved on this device.", "Bỏ khỏi Mục hay truy cập: ": "Remove from Favorites: ", "Thêm vào Mục hay truy cập: ": "Add to Favorites: ", "Chỗ lưu": "Places", "Thêm Gmail": "Add Gmail", "Giống bản gốc": "As original", "Dạng bảng": "Table view", "Chỉ chữ": "Text only", "Google đang dựng lại tệp y như bản gốc…": "Google is rendering the file exactly like the original…", "Đang tải bản xem… ": "Downloading preview… ", "Không dựng được bản giống gốc (tệp quá lớn, mất mạng, hoặc chủ tệp chặn sao chép). Đang hiện dạng ": "Couldn't render it like the original (file too large, no connection, or the owner blocks copying). Showing it as ", "bảng.": "a table.", "chữ.": "text.", "Đang nhờ Google vẽ hình này…": "Asking Google to draw this image…", "Theo Gmail": "By Gmail", "Mục hay truy cập": "Favorites", "Thêm vào Mục hay truy cập": "Add to Favorites", "Bỏ khỏi Mục hay truy cập": "Remove from Favorites", "Đã thêm vào Mục hay truy cập.": "Added to Favorites.", "Đã bỏ khỏi Mục hay truy cập.": "Removed from Favorites.", "Chưa có mục nào": "Nothing here yet", " mục": " items", "Bấm ⋯ ở một thư mục hay file trên Drive › “Thêm vào Mục hay truy cập” để ghim nó ra đây, lần sau bấm một cái là vào liền.": "Tap ⋯ on a Drive folder or file › “Add to Favorites” to pin it here, so next time it's one tap away.", "Google Drive": "Google Drive", "Chọn một Gmail để mở Drive của nó": "Pick a Gmail to open its Drive", "Mở": "Open", " chưa nối trên máy này. Vào bánh răng › Google Drive để nối lại.": " isn't connected on this device. Open the gear › Google Drive to reconnect it.", "Xem": "View", "Xem ": "View ", "Vẫn mở": "Open anyway", "Đang tải từ Google Drive… ": "Downloading from Google Drive… ", "Tệp này lớn quá (": "This file is too large (", ") để mở trong app.": ") to open in the app.", "Tệp này nặng ": "This file is ", "Video được tải hết về bộ nhớ máy rồi mới phát, nên tốn dung lượng mạng và có thể chậm.": "The video is downloaded fully into memory before it plays, so it uses data and may be slow.", "Không mở được tệp này. Có thể nó bị hỏng hoặc là định dạng app chưa đọc được.": "Couldn't open this file. It may be damaged or in a format the app can't read yet.", "Đây là định dạng Office đời cũ (.doc, .xls, .ppt…), app chưa đọc được. Mở bằng Word/Excel/PowerPoint rồi lưu lại thành .docx, .xlsx hoặc .pptx là đọc được trong MyNote.": "This is an old Office format (.doc, .xls, .ppt…) the app can't read yet. Open it in Word/Excel/PowerPoint and save it as .docx, .xlsx or .pptx to read it in MyNote.", "Loại tệp Google này (biểu mẫu, bản đồ…) chỉ mở được trong app của Google.": "This kind of Google file (forms, maps…) only opens in Google's apps.", "MyNote chưa đọc được loại tệp này.": "MyNote can't read this kind of file yet.", "Máy này chưa đọc được ảnh HEIC. Trên điện thoại, chỉnh Camera chụp ở định dạng JPG (“Tương thích nhất”) là xem được.": "This device can't read HEIC photos. Set your camera to JPG (“Most compatible”) to view them.", "Không hiện được hình này.": "Couldn't show this image.", "Chạm vào hình để xem cỡ thật, kéo để xem các góc.": "Tap the image to see full size, then drag to look around.", "Máy này không phát được định dạng này (": "This device can't play this format (", "). MP4 và WebM thì chắc chắn được.": "). MP4 and WebM always work.", "Tệp dài quá, chỉ hiện phần đầu.": "The file is very long; only the beginning is shown.", "Bảng lớn quá, chỉ hiện ": "The table is very large; showing only the first ", " dòng và ": " rows and ", " cột đầu.": " columns.", "Đang mở tệp Word…": "Opening Word file…", "(Tệp Word này không có chữ.)": "(This Word file has no text.)", "Đang mở tệp Excel…": "Opening Excel file…", "Trang tính này trống.": "This sheet is empty.", "Đang mở tệp PowerPoint…": "Opening PowerPoint file…", "Bản trình chiếu này không có trang nào.": "This presentation has no slides.", "(Trang này chỉ có hình vẽ hoặc biểu đồ, app chưa vẽ lại được.)": "(This slide only has drawings or charts the app can't redraw yet.)", "Bảng tính": "Spreadsheet", "Hình ảnh": "Image", "Âm thanh": "Audio", "Văn bản": "Text", "Office cũ": "Old Office", "Tệp": "File", "Google Tài liệu": "Google Docs", "Google Trang tính": "Google Sheets", "Google Trang trình bày": "Google Slides", "Google Bản vẽ": "Google Drawings", "Đang tải từ Google Drive…": "Loading from Google Drive…", "Cloud": "Cloud", "Cloud · Google Drive": "Cloud · Google Drive", "Làm mới": "Refresh", "Chọn một Gmail để mở Drive của nó. Ở đây ông tạo thư mục, chuyển, đổi tên, thêm sổ hay mở PDF là làm thẳng trên Google Drive.": "Pick a Gmail to open its Drive. Here, creating folders, moving, renaming, adding notebooks or opening PDFs happens directly on Google Drive.", "Đang tải từ Google Drive…": "Loading from Google Drive…", "Không có gì được chia sẻ với Gmail này.": "Nothing is shared with this Gmail.", "Thư mục này đang trống. Bấm “Sổ mới”, “Mở PDF” hoặc “Thư mục mới” ở trên, nó sẽ được tạo ngay trong thư mục này trên Drive.": "This folder is empty. Tap “New notebook”, “Open PDF” or “New folder” above and it will be created right in this Drive folder.", "Thư mục trên Drive": "Drive folder", "Sổ MyNote": "MyNote notebook", "PDF": "PDF", "Thư mục mới trên Drive": "New folder on Drive", "Tên": "Name", "Đổi tên": "Rename", "Mở để viết": "Open to write", "Chuyển tới thư mục khác…": "Move to another folder…", "Xoá khỏi Drive": "Delete from Drive", "Chỉ chuyển được trong cùng một Gmail. Mỗi Drive giữ riêng nha.": "You can only move within the same Gmail. Each Drive stays separate.", "Đã đổi tên trên Drive.": "Renamed on Drive.", "Đã bỏ vào thùng rác của Drive.": "Moved to the Drive bin.", "Thư mục và mọi thứ bên trong sẽ vào thùng rác của Drive (lấy lại được trong 30 ngày).": "The folder and everything inside will go to the Drive bin (recoverable for 30 days).", "Tệp sẽ vào thùng rác của Drive (lấy lại được trong 30 ngày).": "The file will go to the Drive bin (recoverable for 30 days).", " Sổ trên máy vẫn còn, chỉ thôi lưu lên Drive.": " The notebook stays on this device; it just stops saving to Drive.", "Đã tạo thư mục “": "Created folder “", "” trên Drive.": "” on Drive.", "Đã chuyển “": "Moved “", "” tới ": "” to ", "Sẽ lưu vào ": "Will save to ", "” khỏi Drive?": "” from Drive?", "Xoá “": "Delete “", "Mở ": "Open ", "Tuỳ chọn ": "Options ", " (Tài khoản trường đôi khi bị nhà trường chặn app ngoài.)": " (School accounts sometimes block outside apps.)", " (đang ở đây)": " (you are here)", " Chưa được: ": " Not done: ", " rồi dán lời nhờ đã chép sẵn.": " and paste the request that was already copied.", " sổ": " notebooks", " trang thành PDF…": " pages into a PDF…", " trang từ “": " pages from “", " trang). Viết thoải mái, xong bấm ⋯ để lưu ra PDF.": " pages). Write freely, then tap ⋯ to save it as a PDF.", " · Drive lỗi": " · Drive error", " · chưa nối trên máy này": " · not connected on this device", " · cần đăng nhập lại": " · needs sign-in again", "), bấm Cập nhật trên hộp thoại.": "), tap Update in the dialog.", "), bấm Tải lại.": "), tap Reload.", "+ Thêm Gmail khác…": "+ Add another Gmail…", "+ Thêm tài khoản": "+ Add account", "+ Thêm tài khoản Google": "+ Add Google account", ". Giữ lâu để đổi màu này": ". Long-press to change this color", "5–10 ý chính, đọc trong 1 phút.": "5–10 key points, a 1-minute read.", "App Android: bản này chưa có nút kiểm tra. Tắt hẳn MyNote rồi mở lại, app sẽ tự báo nếu có bản mới.": "Android app: this version can't check yet. Close MyNote fully and reopen it; the app will tell you if there is a new version.", "App Android: chưa hỏi được máy chủ, kiểm tra mạng rồi thử lại.": "Android app: couldn't reach the server. Check your connection and try again.", "App Android: chưa hỏi được máy chủ, thử lại sau nha.": "Android app: couldn't reach the server. Try again later.", "App Android: có bản mới (số ": "Android app: a new version is available (no. ", "App Android: đang cập nhật rồi.": "Android app: already updating.", "App Android: đang là bản mới nhất.": "Android app: up to date.", "Bìa": "Cover", "Bìa sổ": "Notebook cover", "Bút": "Pen", "Bút dạ quang": "Highlighter", "Bản app Android": "Android app version", "Bản web (ghi chú, công cụ)": "Web version (notes, tools)", "Bản web: chưa kiểm tra được (cần có mạng).": "Web version: couldn't check (needs internet).", "Bản web: có bản mới (": "Web version: a new version is available (", "Bản web: đang là bản mới nhất.": "Web version: up to date.", "Bỏ chọn": "Deselect", "Bộ câu hỏi kèm đáp án để tự kiểm tra.": "A set of questions with answers to test yourself.", "Bộ nhớ sao lưu đã đầy. Ghi chú vẫn lưu trên máy này.": "Backup storage is full. Your notes are still saved on this device.", "Chi tiết": "Detailed", "Chia theo từng phần, giữ định nghĩa, công thức, ví dụ.": "Split by section, keeping definitions, formulas and examples.", "Chuyển vào thư mục…": "Move to folder…", "Chuyển “": "Move “", "Chào ông! Đây là sổ mẫu.": "Hi there! This is a sample notebook.", "Chèn hình ảnh": "Insert image", "Chèn trang từ tệp PDF": "Insert pages from a PDF", "Chưa có thư mục hay sổ nào lưu vào Gmail này. Bấm ⋯ ở một thư mục › “Lưu cả thư mục lên Google Drive” rồi chọn Gmail này.": "No folders or notebooks save to this Gmail yet. Tap ⋯ on a folder › “Save whole folder to Google Drive” and pick this Gmail.", "Chưa lưu lên Google Drive": "Not saved to Google Drive", "Chưa nối tài khoản Google nào. Ông nối được nhiều tài khoản, vd Gmail trường cho sổ học, Gmail riêng cho việc cá nhân.": "No Google account connected yet. You can connect several, e.g. a school Gmail for class notes and a personal Gmail for personal ones.", "Chưa sao lưu lần nào từ máy này.": "Never backed up from this device.", "Chưa sổ nào có chỗ lưu trên Drive. Bấm dấu ba chấm ở một sổ › “Lưu lên Google Drive” để chọn.": "No notebook has a Drive location yet. Tap the three dots on a notebook › “Save to Google Drive” to pick one.", "Chưa thấy bản sao lưu MyNote nào trong Drive của tài khoản này.": "No MyNote backups found in this account's Drive.", "Chạm vào nét nào là xoá nguyên nét đó.": "Touch a stroke to erase the whole stroke.", "Chấm": "Dotted", "Chỉ lưu trên máy": "Saved on this device only", "Chỉ tẩy bút dạ quang": "Erase highlighter only", "Chỉ xoá phần nét mà tẩy đi qua.": "Erase only the part of the stroke the eraser passes over.", "Chọn PDF trong điện thoại": "Choose a PDF on this device", "Chọn PDF trên Google Drive": "Choose a PDF on Google Drive", "Chọn PDF từ Google Drive": "Choose a PDF from Google Drive", "Chọn bản muốn lấy về (mới nhất ở trên):": "Choose the backup to restore (newest first):", "Chọn chỗ lưu": "Choose location", "Chọn chỗ lưu trên Drive": "Choose a location on Drive", "Chọn chỗ lưu trên Drive cho sổ này trước nha.": "Choose a Drive location for this notebook first.", "Chọn loại giấy cho trang mới. Trang sẽ được thêm vào cuối sổ.": "Choose the paper for the new page. It will be added at the end of the notebook.", "Chọn màu tuỳ ý": "Custom color", "Chọn một Gmail thì sau khi tạo, MyNote mở Drive của Gmail đó để ông chọn chỗ lưu luôn.": "Pick a Gmail and, after creating, MyNote opens that Gmail's Drive so you can choose where to save.", "Chọn một chỗ, hoặc giữ nút chấm ⠿ ở đầu thanh công cụ rồi kéo nó tới bất kỳ đâu trên màn hình. Thả sát mép thì nó dính vào mép đó.": "Pick a spot, or hold the ⠿ handle at the start of the toolbar and drag it anywhere on screen. Drop it near an edge and it sticks to that edge.", "Chọn trang": "Choose pages", "Chọn tài khoản Google và chỗ để đặt thư mục. MyNote sẽ tạo trên Drive một thư mục tên “": "Choose a Google account and where to put the folder. MyNote will create a Drive folder named “", "Các trang của tệp PDF sẽ được chèn ngay sau trang đang mở.": "The PDF's pages will be inserted right after the current page.", "Cách xếp kệ sách": "Shelf layout", "Có lỗi với Google Drive": "Google Drive error", "Cả sổ (": "Whole notebook (", "Cần cập nhật app MyNote bản mới để chọn PDF trong máy (mở lại app sẽ có thông báo cập nhật). Tạm thời chọn PDF từ Google Drive được nha.": "Update the MyNote app to pick PDFs on this device (reopen the app to see the update prompt). For now you can pick a PDF from Google Drive.", "Cần cập nhật app MyNote bản mới để gửi cho Claude. Mở lại app sẽ có thông báo cập nhật nha.": "Update the MyNote app to send to Claude. Reopen the app to see the update prompt.", "Cần cập nhật app MyNote bản mới để lưu PDF vào máy (mở lại app sẽ có thông báo cập nhật). Tạm thời ông lưu lên Google Drive được nha.": "Update the MyNote app to save PDFs to this device (reopen the app to see the update prompt). For now you can save to Google Drive.", "Cần đăng nhập lại Google": "Google sign-in needed again", "Cỡ chữ ": "Text size ", "Cỡ tẩy ": "Eraser size ", "Drive của tôi": "My Drive", "Drive: bấm để đăng nhập lại": "Drive: tap to sign in again", "Dưới": "Bottom", "Dời lên trước một trang": "Move up one page", "Dời ra sau một trang": "Move down one page", "Dời thanh công cụ (kéo đi, hoặc bấm để chọn vị trí)": "Move toolbar (drag, or tap to choose a position)", "Dụng cụ": "Tools", "Giấy ": "Paper ", "Giữ bút để nắn hình (thẳng, tròn, vuông…)": "Hold the pen to snap shapes (lines, circles, squares…)", "Giữ một trang rồi kéo để đổi thứ tự (chuột thì kéo luôn). Bấm dấu ba chấm để nhân bản, dời hoặc xoá trang.": "Hold a page and drag to reorder (with a mouse, just drag). Tap the three dots to duplicate, move or delete a page.", "Google Drive từ chối": "Google Drive refused", "Gõ chữ": "Text", "Gạch nung": "Brick", "Gỡ": "Remove", "Gỡ ": "Remove ", "Gửi cho Claude": "Send to Claude", "Gửi cho Claude tóm tắt": "Send to Claude to summarize", "Gửi phần nào": "What to send", "Hoàn tác": "Undo", "Huỷ": "Cancel", "Hỏi–đáp ôn thi": "Exam Q&A", "Hồng đào": "Peach", "Khoanh vùng (lasso)": "Lasso select", "Không có mạng, chưa gửi lên Drive được. Có mạng lại thì thử lại nha.": "No internet, couldn't upload to Drive. Try again when you're back online.", "Không có thư mục nào được chia sẻ với tài khoản này.": "No folders are shared with this account.", "Không gửi được cho Claude. Thử lại nha.": "Couldn't send to Claude. Please try again.", "Không lưu được tệp vào máy. Thử lại hoặc lưu lên Google Drive nha.": "Couldn't save the file to this device. Try again or save to Google Drive.", "Không mở được hình này. Thử ảnh JPG hoặc PNG nha.": "Couldn't open this image. Try a JPG or PNG.", "Không mở được tệp này. Có thể nó không phải PDF hoặc đã bị hỏng.": "Couldn't open this file. It may not be a PDF, or it may be damaged.", "Không thấy PDF nào có tên như vậy.": "No PDF with that name.", "Không tìm thấy thư mục hoặc tệp trên Drive (có thể đã bị xoá). Chọn lại chỗ lưu nha.": "Folder or file not found on Drive (it may have been deleted). Please choose the location again.", "Không tạo được PDF. Thử lại nha.": "Couldn't create the PDF. Please try again.", "Không tải được bộ tạo PDF. Kiểm tra mạng rồi thử lại.": "Couldn't load the PDF maker. Check your connection and try again.", "Không tải được bộ đọc PDF. Kiểm tra mạng rồi thử lại.": "Couldn't load the PDF reader. Check your connection and try again.", "Không tải được phần đăng nhập Google. Kiểm tra mạng rồi thử lại.": "Couldn't load Google sign-in. Check your connection and try again.", "Không vẽ được trang PDF này. Kiểm tra mạng (lần đầu cần tải bộ đọc PDF) rồi mở lại.": "Couldn't draw this PDF page. Check your connection (the PDF reader downloads the first time) and reopen.", "Kiểm tra cập nhật": "Check for updates", "Kiểm tra lại": "Check again", "Kiểu tóm tắt": "Summary style", "Kiểu tẩy": "Eraser type", "Kéo thêm để thêm trang mới": "Pull more to add a new page", "Kéo trang": "Pan", "Kéo để di chuyển": "Drag to move", "Kéo để đổi cỡ": "Drag to resize", "Kẻ dòng": "Lined", "Kệ sách": "Bookshelf", "Kệ sách (ngoài thư mục)": "Bookshelf (outside folders)", "Loại giấy": "Paper", "Loại giấy cho trang ": "Paper for page ", "Loại giấy cho trang mới": "Paper for the new page", "Làm lại": "Redo", "Lúc đăng nhập ông chưa cho phép Google Drive. Thử lại và nhớ tích ô Drive nha.": "Google Drive access wasn't allowed at sign-in. Try again and remember to tick the Drive box.", "Lưu": "Save", "Lưu PDF lên Drive ngay": "Save PDF to Drive now", "Lưu cả thư mục lên Google Drive": "Save whole folder to Google Drive", "Lưu lên Google Drive": "Save to Google Drive", "Lưu lên Google Drive bị lỗi": "Saving to Google Drive failed", "Lưu ra tệp PDF trong máy": "Save as a PDF on this device", "Lưu sổ này lên Google Drive": "Save this notebook to Google Drive", "Lưu sổ này ra tệp PDF trong máy": "Save this notebook as a PDF on this device", "Lưu thư mục này lên Google Drive": "Save this folder to Google Drive", "Lưu trên máy này": "Saved on this device", "Lưu vào đây": "Save here", "Lấy bản này về máy?": "Restore this backup?", "Lấy sổ từ Drive về": "Restore notebooks from Drive", "Lấy về": "Restore", "Lần sao lưu gần nhất: ": "Last backup: ", "Lần tự sao lưu trước bị lỗi: ": "Last automatic backup failed: ", "MyNote chưa được cài mã đăng nhập Google, nên chưa dùng Drive được.": "MyNote has no Google sign-in key set up yet, so Drive can't be used.", "MyNote gói các trang thành một tệp PDF rồi mở app Claude. Lời nhờ tóm tắt đã được chép sẵn: nếu ô chat còn trống, ông giữ tay vào ô chat và chọn Dán là xong.": "MyNote packs the pages into a PDF and opens the Claude app. The summary request is already copied: if the chat box is empty, long-press it and choose Paste.", "MyNote sẽ thôi dùng tài khoản này trên máy này. Sổ và các bản trên Drive vẫn còn nguyên. Những sổ đang lưu vào tài khoản này sẽ ngưng tự sao lưu cho tới khi ông nối lại.": "MyNote will stop using this account on this device. Your notebooks and the copies on Drive stay as they are. Notebooks saving to this account will pause automatic backup until you reconnect it.", "Màu": "Color", "Màu ": "Color ", "Màu giấy": "Paper color", "Màu hay dùng": "Favorite colors", "Màu khác": "More colors", "Màu nhanh": "Quick colors", "Màu thư mục": "Folder color", "Màu và cỡ nét": "Color and size", "Máy này không còn tệp PDF gốc của trang này (khôi phục bản sao lưu để lấy lại).": "This device no longer has the original PDF for this page (restore a backup to get it back).", "Mù tạt": "Mustard", "Mận chín": "Plum", "Mẹo: giữ lâu một ô màu trên thanh công cụ để thay nó bằng màu ông hay dùng.": "Tip: long-press a color on the toolbar to replace it with one you use often.", "Mọi thứ trên trang này sẽ mất và không lấy lại được.": "Everything on this page will be lost and can't be recovered.", "Mỗi sổ là một file PDF trong thư mục này, mở bằng app nào cũng đọc được. MyNote vẫn lấy PDF đó về để viết tiếp được.": "Each notebook is a PDF in this folder that any app can open. MyNote can still bring that PDF back so you can keep writing.", "Mỗi sổ lưu vào một tài khoản và thư mục riêng do ông chọn: bấm dấu ba chấm ở sổ › “Lưu lên Google Drive”. Sổ có chỗ lưu sẽ tự sao lưu khi ông viết thêm.": "Each notebook saves to an account and folder you choose: tap the three dots on a notebook › “Save to Google Drive”. Notebooks with a location back up automatically as you write.", "Mỗi trang PDF thành một trang trong sổ mới để ông viết, tô, gõ chữ lên. Xong thì lưu lại thành tệp PDF (chữ gốc vẫn sắc nét).": "Each PDF page becomes a page in a new notebook you can write, highlight and type on. Then save it back as a PDF (the original text stays crisp).", "Một trang quá dày để sao lưu lên mạng, nhưng vẫn lưu an toàn trên máy này.": "One page is too heavy to back up online, but it is still saved safely on this device.", "Mở PDF": "Open PDF", "Mở sổ": "Open notebook", "Mở sổ ": "Open notebook ", "Mở thư mục": "Open folder", "Mở thư mục ": "Open folder ", "Mở thư mục trên Drive": "Open folder on Drive", "Mở trang ": "Open page ", "Mở trang này": "Open this page", "Mở tệp PDF": "Open a PDF", "Ngắn gọn": "Short", "Nhân bản": "Duplicate", "Nhân bản trang này": "Duplicate this page", "Nổi dọc": "Floating, vertical", "Nổi ngang": "Floating, horizontal", "PDF gần đây": "Recent PDFs", "PDF mở gần đây": "Recently opened PDFs", "PDF này có mật khẩu. Ông mở khoá nó trước (bỏ mật khẩu) rồi thử lại nha.": "This PDF has a password. Unlock it first (remove the password) and try again.", "Phiên bản": "Version", "Phiên bản và cập nhật": "Version and updates", "Phiên bản và kiểm tra cập nhật": "Version and update check", "Phải": "Right", "Phần lưu cả thư mục lên Drive đang được làm, sắp có nha.": "Saving whole folders to Drive is being built and coming soon.", "Rừng thông": "Pine", "Sao lưu chưa trọn": "Backup incomplete", "Sao lưu cả thư mục ngay": "Back up whole folder now", "Sao lưu mọi sổ ngay": "Back up all notebooks now", "Sổ": "Notebook", "Sổ chưa đặt tên": "Untitled notebook", "Sổ mới": "New notebook", "Sổ mới trong thư mục": "New notebook in folder", "Sổ này chưa chọn chỗ lưu trên Drive.": "This notebook has no Drive location yet.", "Sổ này chưa có chỗ lưu. Chọn tài khoản Google và thư mục, MyNote sẽ cất sổ vào đó và tự sao lưu mỗi khi ông viết thêm.": "This notebook has no save location yet. Choose a Google account and folder, and MyNote will keep it there and back it up whenever you write.", "Sổ này chỉ còn lưu trên máy. Các bản đã có trên Drive vẫn còn nguyên.": "This notebook is now saved on this device only. Copies already on Drive stay as they are.", "Sổ này nằm trong thư mục “": "This notebook is in the folder “", "Sổ tay viết tay của ông": "Your handwritten notebooks", "Sổ trong bản sao lưu này sẽ thay cho sổ cùng tên đang có trên máy (nếu có). Muốn chắc ăn thì sao lưu sổ hiện tại trước.": "Notebooks in this backup will replace notebooks with the same name on this device (if any). To be safe, back up your current notebooks first.", "Sổ đầu tiên": "First notebook", "Sổ “": "Notebook “", "Sửa sổ": "Edit notebook", "Sửa thư mục": "Edit folder", "Than chì": "Graphite", "Thêm một tài khoản Google ở trên trước nha.": "Add a Google account above first.", "Thêm một tài khoản Google ở trên để chọn PDF.": "Add a Google account above to choose a PDF.", "Thêm một tài khoản Google ở trên để chọn chỗ lưu.": "Add a Google account above to choose a location.", "Thêm trang": "Add page", "Thêm trang mới": "Add a new page", "Thêm trang trống phía sau": "Add a blank page after", "Thêm tuỳ chọn": "More options", "Thôi lưu sổ này lên Drive": "Stop saving this notebook to Drive", "Thôi lưu thư mục này lên Drive": "Stop saving this folder to Drive", "Thư mục chưa đặt tên": "Untitled folder", "Thư mục mới": "New folder", "Thư mục này chưa có PDF, mở thư mục con để tìm tiếp.": "No PDFs in this folder yet; open a subfolder to keep looking.", "Thư mục này chưa có thư mục con. Bấm “Lưu vào đây” để lưu ngay tại đây.": "This folder has no subfolders. Tap “Save here” to save right here.", "Thư mục này chỉ còn lưu trên máy. Những gì đã có trên Drive vẫn còn nguyên.": "This folder is now saved on this device only. What's already on Drive stays as it is.", "Thư mục · ": "Folder · ", "Thư mục đang trống.": "This folder is empty.", "Thư mục “": "Folder “", "Thư viện sổ tay": "Notebook library", "Thả tay để thêm trang mới": "Release to add a new page", "Thả vào đây để đưa ra kệ sách": "Drop here to move to the bookshelf", "Trang này": "This page", "Trang trước": "Previous page", "Trang sau": "Next page", "Trang viết": "Page", "Trái": "Left", "Trên": "Top", "Trình duyệt chặn cửa sổ đăng nhập Google. Bấm lại nút một lần nữa nha.": "The browser blocked the Google sign-in window. Tap the button once more.", "Trình duyệt này không cho lưu lâu dài. Ghi chú sẽ được sao lưu lên mạng nếu có thể.": "This browser doesn't allow long-term storage. Notes will be backed up online when possible.", "Trơn": "Plain", "Trả về màu mặc định": "Reset to default colors", "Trắng": "White", "Trống": "Empty", "Trời trong": "Sky", "Tuỳ chọn": "Options", "Tuỳ chọn sổ ": "Notebook options ", "Tuỳ chọn thư mục ": "Folder options ", "Tuỳ chọn trang ": "Page options ", "Tuỳ chọn trang này (nhân bản, dời, đổi giấy…)": "Options for this page (duplicate, move, change paper…)", "Tài khoản Google": "Google account", "Tài khoản Google của chỗ lưu này chưa được nối trên máy này. Vào nút bánh răng › Google Drive để thêm tài khoản.": "The Google account for this location isn't connected on this device. Open the gear button › Google Drive to add it.", "Tài khoản đã nối": "Connected accounts", "Tên sổ": "Notebook name", "Tên thư mục": "Folder name", "Tên thư mục mới": "New folder name", "Tìm PDF theo tên…": "Search PDFs by name…", "Tóm tắt ngắn gọn thành 5–10 ý chính.": "Summarize briefly in 5–10 key points.", "Tạo": "Create", "Tạo sổ": "Create notebook", "Tạo sổ mới": "Create a new notebook", "Tạo thư mục": "Create folder", "Tạo thư mục mới rồi chuyển vào": "Create a new folder and move it there", "Tải lại để dùng bản mới": "Reload to use the new version", "Tất cả": "All", "Tất cả trang": "All pages", "Tẩy": "Eraser", "Tẩy cả nét": "Stroke eraser", "Tẩy từng phần": "Partial eraser", "Tắt khi dùng bút cảm ứng: ngón tay sẽ không vẽ, tránh lòng bàn tay vẽ bậy. Khi tắt: một ngón để lướt trang, hai ngón để phóng to. Bút ở gần màn hình thì ngón tay bị bỏ qua. Hai ngón chạm nhẹ một cái để hoàn tác.": "Turn off when using a stylus: fingers won't draw, so your palm can't make stray marks. When off: one finger scrolls, two fingers zoom. Fingers are ignored while the pen is near the screen. Tap with two fingers to undo.", "Tệp PDF": "PDF file", "Tệp này không phải bản sao lưu của MyNote, hoặc đã bị hỏng.": "This file isn't a MyNote backup, or it is damaged.", "Tệp này không phải hình ảnh.": "This file isn't an image.", "Từ trang": "From page", "Tự động sao lưu khi có thay đổi": "Back up automatically on changes", "Viết bằng ngón tay": "Draw with finger", "Ví dụ: Ghi chú Toán": "e.g. Math notes", "Ví dụ: Học kỳ 1": "e.g. Semester 1", "Vùng đã chọn": "Selection", "Về kệ sách": "Back to bookshelf", "Vị trí thanh công cụ": "Toolbar position", "Vừa khung trang": "Fit page", "Xanh bạc hà": "Mint", "Xanh mực": "Ink blue", "Xem tất cả trang": "All pages", "Xoay thanh công cụ (ngang/dọc)": "Rotate toolbar (horizontal/vertical)", "Xoá": "Delete", "Xoá hết nét trên trang này": "Clear this page", "Xoá sổ": "Delete notebook", "Xoá sổ này": "Delete this notebook", "Xoá sổ “": "Delete notebook “", "Xoá thư mục": "Delete folder", "Xoá thư mục “": "Delete folder “", "Xoá trang": "Delete page", "Xoá trang ": "Delete page ", "Xoá trang này": "Delete this page", "Xoá ô chữ": "Delete text box", "Xuất PDF lên Google Drive": "Export PDF to Google Drive", "Xuất sổ này ra PDF lên Google Drive": "Export this notebook as a PDF to Google Drive", "bản cũ": "older", "không đọc được email": "couldn't read email", "mới": "new", "Ô vuông": "Grid", "Ông đã huỷ, chưa lưu tệp nào.": "Cancelled; no file was saved.", "Ông đã đóng cửa sổ đăng nhập Google, chưa làm gì cả.": "You closed the Google sign-in window; nothing was changed.", "Đang chờ lưu lên Google Drive": "Waiting to save to Google Drive", "Đang có một cửa sổ đăng nhập Google mở rồi.": "A Google sign-in window is already open.", "Đang gói ": "Packing ", "Đang gửi lên Drive…": "Uploading to Drive…", "Đang kiểm tra…": "Checking…", "Đang mở thư mục…": "Opening folder…", "Đang mở “": "Opening “", "Đang sao lưu…": "Backing up…", "Đang tìm các bản sao lưu…": "Looking for backups…", "Đang tìm…": "Searching…", "Đang tạo PDF cho “": "Creating PDF for “", "Đang tạo thư mục “": "Creating folder “", "Đang tải bản sao lưu…": "Downloading backup…", "Đang tải “": "Downloading “", "Đang đồng bộ…": "Syncing…", "Đã chuyển vào “": "Moved to “", "Đã chèn ": "Inserted ", "Đã chèn hình. Kéo hình để dời chỗ, kéo chấm tròn ở góc để đổi cỡ.": "Image inserted. Drag it to move; drag the corner dot to resize.", "Đã lưu lên Google Drive": "Saved to Google Drive", "Đã lưu “": "Saved “", "Đã mở “": "Opened “", "Đã nhân bản trang ": "Duplicated page ", "Đã nhận bút cảm ứng. Giờ bút để viết, ngón tay để lướt trang. Khi bút ở gần màn hình thì ngón tay bị bỏ qua.": "Stylus detected. Now the pen writes and fingers scroll. Fingers are ignored while the pen is near the screen.", "Đã nối ": "Connected ", "Đã sao lưu": "Backed up", "Đã thêm trang ": "Added page ", "Đã tải “": "Downloaded “", "Đã xoá sổ": "Notebook deleted", "Đã xoá thư mục": "Folder deleted", "Đã xoá trang. Bấm Hoàn tác nếu lỡ tay.": "Page deleted. Tap Undo if that was a mistake.", "Đã đưa ra kệ sách": "Moved to the bookshelf", "Đóng": "Close", "Đăng nhập Google không được": "Google sign-in failed", "Đăng nhập lại": "Sign in again", "Được chia sẻ với tôi": "Shared with me", "Để sau": "Later", "Đổi chỗ lưu": "Change location", "Đổi loại giấy trang này": "Change this page's paper", "Đổi màu vùng chọn": "Recolor selection", "Đổi tên và bìa": "Rename and cover", "Đổi tên và bìa sổ": "Rename and change cover", "Đổi tên và màu": "Rename and color", "Đổi ô màu": "Change color slot", "Đổi ô màu số ": "Change color slot ", "Độ dày ": "Size ", "Độ dày nét": "Stroke size", "đến": "to", "Ở đây không có PDF hay thư mục nào.": "No PDFs or folders here.", "” lên Drive lúc ": "” to Drive at ", "” nên tự lưu lên Drive cùng thư mục (": "” so it saves to Drive with that folder (", "” rồi sao lưu mọi sổ trong thư mục này vào đó. Sổ ông bỏ thêm vào sau cũng tự lên Drive luôn.": "” and back up every notebook in this folder there. Notebooks you add later go to Drive too.", "” sẽ lưu vào ": "” will save to ", "” trên Drive": "” on Drive", "” trên Drive…": "” on Drive…", "” từ Google Drive…": "” from Google Drive…", "” vào ": "” to ", "” vào máy.": "” to this device.", "” vào…": "” to…", "” về máy.": "” to this device.", "” về máy. Mở claude.ai, đính kèm tệp này": "” to this device. Open claude.ai, attach this file", "› Tìm “": "› Search “", "✨ Gửi cho Claude tóm tắt": "✨ Send to Claude to summarize", "Hai ngón tay để phóng to, kéo trang.": "Two fingers to zoom and pan.", "Ngôn ngữ: Tiếng Việt": "Language: Vietnamese", "Ngôn ngữ": "Language", "Cài đặt": "Settings", "Vàng": "Yellow", "Kem": "Cream", "Giấy Vàng": "Yellow paper", "Chưa nối": "Not connected"};
+Object.assign(EN, {"Đồng bộ giữa các máy": "Sync between devices", "Tự đồng bộ giữa các máy": "Sync between devices automatically", "Đang nối với Drive…": "Connecting to Drive…", "Đang gửi…": "Sending…", "Đã đồng bộ": "Synced", "Mất mạng. Có mạng lại sẽ tự gửi tiếp.": "Offline. It will continue when the network is back.", "Cần đăng nhập lại Google để đồng bộ tiếp.": "Sign in to Google again to keep syncing.", "Đồng bộ đang trục trặc, sẽ tự thử lại.": "Sync ran into a problem and will retry by itself.", "Đang tắt.": "Turned off.", "Sổ này chỉ lưu trên máy. Chọn chỗ lưu trên Google Drive thì mới đồng bộ được.": "This notebook is only on this device. Choose a place on Google Drive for it to sync.", "Mở một sổ có lưu trên Google Drive để đồng bộ.": "Open a notebook saved on Google Drive to sync.", "Đang nối thẳng cùng Wi-Fi. Nét viết hiện bên kia gần như ngay.": "Linked directly on the same Wi-Fi. Strokes show up on the other device almost at once.", "Chưa thấy máy nào khác mở sổ này.": "No other device has opened this notebook yet.", "Nối thẳng cùng Wi-Fi": "Direct, same Wi-Fi", "Đang mở · nối thẳng cùng Wi-Fi": "Open now · direct, same Wi-Fi", "Đang mở · qua Google Drive": "Open now · through Google Drive", "Không mở sổ này": "Not in this notebook", "Máy khác": "Other devices", "Tên máy này": "This device's name", "Nét viết chỉ đi giữa các máy của ông và Google Drive của ông, luôn mã hoá, không qua server nào khác.": "Strokes only travel between your devices and your own Google Drive, always encrypted, through no other server.", "Đồng bộ ngay": "Sync now"}); // live sync
 const EN_RX = [
   [/^Đã cập nhật lên bản (.+)\.$/, 'Updated to version $1.'], [/^Trang (\d+)$/, 'Page $1'], [/^Cả sổ \((\d+) trang\)$/, 'Whole notebook ($1 pages)'],
   [/^Đang gói (\d+) trang thành PDF…$/, 'Packing $1 pages into a PDF…'],
@@ -833,6 +843,8 @@ const EN_RX = [
   [/^Đã sao lưu (\d+)\/(\d+) sổ\.$/, 'Backed up $1/$2 notebooks.'],
   [/^Đang sao lưu “(.*)” \((\d+\/\d+)\)…$/, 'Backing up “$1” ($2)…'], [/^Đang sao lưu “(.*)”…$/, 'Backing up “$1”…'],
   [/^(\d+) cuốn sổ bên trong sẽ được đưa ra kệ sách, không mất gì hết\.$/, 'The $1 notebooks inside will move to the bookshelf; nothing is lost.'],
+  [/^(.*) đang mở$/, 'Open on $1'], [/^(.*) vừa mở sổ này\.$/, '$1 just opened this notebook.'],
+  [/^Sổ “(.*)” đã bị xoá trên máy khác\.$/, 'The notebook “$1” was deleted on another device.'],
   [/^Cả (\d+) trang trong sổ sẽ bị xoá và không lấy lại được\.$/, 'All $1 pages in this notebook will be deleted and can\'t be recovered.'],
 ];
 const EN_TAIL = [[/(\d+) trang(?![\p{L}])/gu, (m, n) => n + (n === '1' ? ' page' : ' pages')], [/(\d+) (cuốn|sổ)(?![\p{L}])/gu, (m, n) => n + (n === '1' ? ' notebook' : ' notebooks')], [/(\d+) tài khoản(?![\p{L}])/gu, (m, n) => n + (n === '1' ? ' account' : ' accounts')], [/(\d+) thư mục(?![\p{L}])/gu, (m, n) => n + (n === '1' ? ' folder' : ' folders')], [/^Trống$/, 'Empty']];
@@ -899,6 +911,7 @@ const MENU_ICONS = [
   [/^Đổi chỗ lưu|^Chọn chỗ lưu/, MI('<path d="M3 7.5A1.5 1.5 0 014.5 6H9l2 2.2h8.5A1.5 1.5 0 0121 9.7v8.8a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 18.5z"/><path d="M15 12.5l-2.5 2.5L15 17.5M12.5 15H18"/>')],
   [/^Tự động sao lưu/, MI('<path d="M20 11a8 8 0 00-14.6-4.5M4 13a8 8 0 0014.6 4.5"/><path d="M5 3v4h4M19 21v-4h-4"/>')],
   [/^Kiểm tra cập nhật/, MI('<path d="M20 11a8 8 0 00-14.6-4.5M4 13a8 8 0 0014.6 4.5"/><path d="M5 3v4h4M19 21v-4h-4"/>')],
+  [/^Đồng bộ giữa|^Tự đồng bộ/, MI('<rect x="2.5" y="5" width="13" height="9.5" rx="1.5"/><path d="M1.5 18h10"/><rect x="14.5" y="10" width="7" height="10.5" rx="1.5"/>')],
   [/^Google Drive/, MI('<path d="M8.5 3.5h7l6 10.5-3.5 6h-12L2.5 14z"/><path d="M8.5 3.5l6 10.5h7M15.5 3.5L9.5 14 6 20M2.5 14h12"/>')],
   [/^Phiên bản/, MI('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>')],
   [/^Ngôn ngữ/, MI('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>')],
@@ -1065,6 +1078,7 @@ if (win.ch) win.ch.onmessage = e => {
   else if (m.k === 'nb') { if (ed.nb && m.id === ed.nb.id) adoptNbInfo(); else mem.notebooks.delete(m.id); }
   if (m.k !== 'pg') winRedraw();
 };
+let live = null; // live sync between devices (made near the end of the script; everything that calls it checks for null)
 function winRedraw() { clearTimeout(win.redraw); win.redraw = setTimeout(() => { if (!ed.nb && !document.querySelector('.scrim')) renderLibrary(); }, 1500); }
 // another window renamed / moved / re-linked the notebook open here: take its name, cover, folder and Drive place, keep our pages
 async function adoptNbInfo() {
@@ -1136,8 +1150,8 @@ function decodePts(b) {
   for (let i = 0; i < d.length; i += 3) { x += d[i]; y += d[i+1]; q += d[i+2]; out[i] = x/8; out[i+1] = y/8; out[i+2] = q/1000; }
   return out;
 }
-function pageToCloud(p) { return { kind:'page', nb:p.nb, paper:p.paper, bg:p.bg || null, h:p.h || null, upd:p.upd, texts:p.texts, images:p.images || [], strokes:p.strokes.map(s => ({ t:s.t, c:s.c, w:s.w, d:encodePts(s.p) })) }; }
-function pageFromCloud(id, d) { const strokes = (d.strokes || []).map(s => { const p = decodePts(s.d); return { t:s.t, c:s.c, w:s.w, p, bb:bbox(p, s.w) }; }); return { id, nb:d.nb, paper:d.paper, bg:d.bg || null, h:d.h || null, upd:d.upd, texts:Array.isArray(d.texts) ? d.texts : [], images:Array.isArray(d.images) ? d.images : [], strokes }; }
+function pageToCloud(p) { return { kind:'page', nb:p.nb, paper:p.paper, bg:p.bg || null, h:p.h || null, upd:p.upd, texts:p.texts, images:p.images || [], strokes:p.strokes.map(s => ({ t:s.t, c:s.c, w:s.w, i:s.id, z:s.z, d:encodePts(s.p) })) }; }
+function pageFromCloud(id, d) { const strokes = (d.strokes || []).map(s => { const p = decodePts(s.d); const o = { t:s.t, c:s.c, w:s.w, p, bb:bbox(p, s.w) }; if (typeof s.i === 'string') o.id = s.i; if (typeof s.z === 'number') o.z = s.z; return o; }); return { id, nb:d.nb, paper:d.paper, bg:d.bg || null, h:d.h || null, upd:d.upd, texts:Array.isArray(d.texts) ? d.texts : [], images:Array.isArray(d.images) ? d.images : [], strokes }; }
 function nbToCloud(nb) { return { kind:'nb', title:nb.title, cover:nb.cover, paper:nb.paper, pc:nb.pc, pageIds:nb.pageIds, created:nb.created, upd:nb.upd, deleted:!!nb.deleted, drive:nb.drive || null, folder:nb.folder || null, pdfs:nb.pdfs || [] }; }
 
 function queueCloud(docId, makeData) {
@@ -1290,13 +1304,14 @@ function pageCover(nb) {
   } catch {} })();
   return c;
 }
+const liveMark = (nb, card) => live && nb ? live.mark(card, nb.id) : card; // (small label when another of the person's devices has this notebook open)
 function nbCard(nb) {
   const cover = nb.cover === 'none' || isPdfNb(nb) ? pageCover(nb) : el('div', { class:'cover', style:coverStyle(nb.cover) }, [ el('div', { class:'elastic' }), el('div', { class:'plate', text:nb.title }), driveBadge(nbDriveState(nb)) ]);
   const more = el('button', { class:'icon-btn sm', type:'button', 'aria-label':'Tuỳ chọn sổ ' + nb.title, onclick:() => notebookMenu(nb) }); more.innerHTML = ICON_MORE;
-  return el('div', { class:'nb', 'data-nb':nb.id }, [
+  return liveMark(nb, el('div', { class:'nb', 'data-nb':nb.id }, [
     el('button', { class:'nb-open', type:'button', onclick:() => openNotebook(nb.id), 'aria-label':'Mở sổ ' + nb.title }, cover),
     el('div', { class:'nb-meta' }, [ el('div', {}, [ el('b', { text:nb.title }), el('span', { text:`${nb.pageIds.length} trang · ${fmtDate(nb.upd)}` + (nb.drive && nb.drive.folder ? (dstate(nb.id).err ? ' · Drive lỗi' : ' · Drive') : '') }) ]), more ]),
-  ]);
+  ]));
 }
 function folderCard(f) {
   const inside = notebooks.filter(n => n.folder === f.id), c = folderColor(f);
@@ -1611,7 +1626,7 @@ async function openNotebook(id) {
   if (!(await holdNb(id))) { toast(BUSY_MSG(nb.title)); return; }
   // a notebook made from a PDF: start loading the PDF reader and the file now, while the pages are being laid out
   if (nb.pdfs && nb.pdfs.length) loadPdfJs().then(() => { for (const p of nb.pdfs) pdfDoc(p).catch(() => {}); }).catch(() => {});
-  if (ed.nb && ed.nb.id !== id) { await flushSave(); releaseNb(ed.nb.id); }
+  if (ed.nb && ed.nb.id !== id) { await flushSave(); if (live) await live.detach(); releaseNb(ed.nb.id); }
   // another window may have written these pages since this one last read them
   if (win.ch && !(ed.nb && ed.nb.id === id)) for (const pid of nb.pageIds) mem.pages.delete(pid);
   if (!nb.pageIds.length) { const pg = { id:uid(), nb:nb.id, paper:nb.paper, strokes:[], texts:[], upd:now() }; nb.pageIds.push(pg.id); await store.putPage(pg); await store.putNotebook(nb); }
@@ -1621,6 +1636,7 @@ async function openNotebook(id) {
   $('#edTitle').textContent = nb.title;
   await goPage(Math.min(nb.lastIdx || 0, nb.pageIds.length - 1), true);
   setTool(ed.tool); syncHzBtn();
+  if (live) live.attach().catch(e => console.warn('live', e));
 }
 /* ---- Tabs: every notebook opened stays in a tab strip along the top (like Chrome); the house button goes back to the shelf ---- */
 /* The first window (the one you open the app with) is the MAIN window: it is never closed, remembers its tabs between launches, and gets the notebooks
@@ -1709,9 +1725,10 @@ async function takeInbox() {
 }
 window.addEventListener('storage', e => { if (e.key === INBOX_KEY) takeInbox(); });
 if (!isSecondary) { setInterval(takeInbox, 2500); setTimeout(takeInbox, 1500); }
-const _putNb = store.putNotebook.bind(store); store.putNotebook = async (...a) => { const r = await _putNb(...a); renderTabs(); return r; };
+const _putNb = store.putNotebook.bind(store); store.putNotebook = async (...a) => { const r = await _putNb(...a); renderTabs(); if (live) live.nbSaved(a[0]); return r; };
+for (const fn of ['putPage', 'putPages']) { const orig = store[fn].bind(store); store[fn] = async x => { const r = await orig(x); if (live) for (const p of [].concat(x)) live.saved(p); return r; }; }
 async function closeNotebook() {
-  await flushSave();
+  await flushSave(); if (live) await live.detach();
   stopAnim(); clearSheets();
   if (ed.nb) releaseNb(ed.nb.id);
   ed.nb = null; ed.page = null; tabSig = '';
@@ -1761,7 +1778,7 @@ function updateChrome() {
 
 /* ---------------- Saving ---------------- */
 let saveTimer = null, dirty = false;
-function markDirty() { dirty = true; ed.page.upd = now(); clearTimeout(saveTimer); saveTimer = setTimeout(flushSave, 600); updateChrome(); }
+function markDirty() { dirty = true; ed.page.upd = now(); clearTimeout(saveTimer); saveTimer = setTimeout(flushSave, 600); updateChrome(); if (live) live.poke(); }
 async function flushSave() {
   clearTimeout(saveTimer);
   if (!dirty || !ed.page) return; dirty = false;
@@ -1844,7 +1861,7 @@ async function doSyncLayout() {
     const pages = [], got = await store.getPages(ids);
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i]; let pg = got[i];
-      if (!pg) { pg = { id, nb:nb.id, paper:nb.paper, strokes:[], texts:[], images:[], upd:now() }; await store.putPage(pg); }
+      if (!pg) { pg = { id, nb:nb.id, paper:nb.paper, strokes:[], texts:[], images:[], upd:1 }; await store.putPage(pg); } // (upd 1: a stand-in for a page that went missing must never look newer than the real one on another device)
       for (const s of pg.strokes) if (!s.bb) s.bb = bbox(s.p, s.w);
       if (!Array.isArray(pg.images)) pg.images = [];
       if (!Array.isArray(pg.texts)) pg.texts = [];
@@ -2218,7 +2235,7 @@ function makeTextBox(t) {
     if (before && txt !== before.txt) { t.txt = txt; pushOp({ type:'text-edit', id:t.id, before:{ ...before }, after:{ ...t } }); markDirty(); }
     else t.txt = txt;
   });
-  body.addEventListener('input', () => { t.txt = body.innerText; ed.page.upd = now(); dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(flushSave, 1200); });
+  body.addEventListener('input', () => { t.txt = body.innerText; ed.page.upd = now(); dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(flushSave, 1200); if (live) live.poke(); });
   del.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); });
   del.addEventListener('click', e => { e.stopPropagation(); const snapshot = { ...t, txt: body.innerText || t.txt }; removeText(t, snapshot, true); });
   grip.addEventListener('pointerdown', e => {
@@ -2257,15 +2274,26 @@ function applyOp(op, dir) {
   const pg = ed.page;
   if (op.type === 'add') { if (dir < 0) { const i = pg.strokes.lastIndexOf(op.stroke); if (i >= 0) pg.strokes.splice(i, 1); } else pg.strokes.push(op.stroke); redrawInk(); }
   else if (op.type === 'erase') { if (dir < 0) { for (const e of [...op.items].sort((a, b) => a.index - b.index)) pg.strokes.splice(e.index, 0, e.stroke); } else { for (const e of op.items) { const i = pg.strokes.indexOf(e.stroke); if (i >= 0) pg.strokes.splice(i, 1); } } redrawInk(); }
-  else if (op.type === 'clear') { if (dir < 0) { pg.strokes = op.strokes.slice(); pg.texts = op.texts.map(t => ({ ...t })); } else { pg.strokes = []; pg.texts = []; } redrawInk(); renderTexts(); }
+  else if (op.type === 'clear') { if (dir < 0) { pg.strokes = op.strokes.concat(pg.strokes); pg.texts = op.texts.map(t => ({ ...t })).concat(pg.texts); } else { pg.strokes = []; pg.texts = []; } redrawInk(); renderTexts(); }
   else if (op.type === 'text-add' || op.type === 'text-del') {
     const adding = (op.type === 'text-add') === (dir > 0);
     if (adding) { pg.texts.splice(op.index ?? pg.texts.length, 0, { ...op.text }); } else { const i = pg.texts.findIndex(t => t.id === op.text.id); if (i >= 0) pg.texts.splice(i, 1); }
     renderTexts();
   }
   else if (op.type === 'text-edit') { const t = pg.texts.find(x => x.id === op.id); if (t) Object.assign(t, dir < 0 ? op.before : op.after); renderTexts(); }
-  else if (op.type === 'snap') { restoreSnap(dir < 0 ? op.before : op.after); }
-  else if (op.type === 'xpage') { restoreSnap(dir < 0 ? op.before : op.after); setPageSnap(op.other, dir < 0 ? op.otherBefore : op.otherAfter); } // (content moved between two pages: both go back together)
+  else if (op.type === 'snap') { const [to, from] = dir < 0 ? [op.before, op.after] : [op.after, op.before]; restoreSnap(rebase(ed.page, from, to)); }
+  else if (op.type === 'xpage') { const b = dir < 0; restoreSnap(rebase(ed.page, b ? op.after : op.before, b ? op.before : op.after)); setPageSnap(op.other, rebase(op.other, b ? op.otherAfter : op.otherBefore, b ? op.otherBefore : op.otherAfter)); } // (content moved between two pages: both go back together)
+}
+/* undo / redo of a whole-page step goes from snapshot `from` to snapshot `to`. What another device added or removed on the page since
+   then is kept that way (cur = the page as it is now), so undoing here never undoes someone's writing on the other device. */
+function rebase(cur, from, to) {
+  const one = (c, f, t, key) => {
+    const F = new Map(f.map(x => [key(x), x])), C = new Map(c.map(x => [key(x), x])), T = new Set(t.map(key));
+    if (C.size === F.size && [...C.keys()].every(k => F.has(k))) return t;
+    return t.filter(x => C.has(key(x)) || !F.has(key(x))).concat(c.filter(x => !F.has(key(x)) && !T.has(key(x))));
+  };
+  const sk = s => s.id || s, k = x => x.id;
+  return { strokes:one(cur.strokes, from.strokes, to.strokes, sk), texts:one(cur.texts || [], from.texts, to.texts, k), images:one(cur.images || [], from.images, to.images, k) };
 }
 /* whole-page snapshot: strokes are treated as immutable (edits make new stroke objects), texts and images are copied */
 function takeSnap() { const pg = ed.page; return { strokes:pg.strokes.slice(), texts:pg.texts.map(t => ({ ...t })), images:(pg.images || []).map(i => ({ ...i })) }; }
@@ -2305,7 +2333,7 @@ function armHold() { const d = gesture.drawing; if (!d || !ed.shapeSnap) return;
 function trySnapShape(d) {
   const s = d.s; const shape = recognizeShape(s.arr); if (!shape) return;
   const n = s.arr.length / 3; let pr = 0; for (let i = 0; i < n; i++) pr += s.arr[i*3+2]; pr /= n;
-  d.snapped = shape; d.pr = pr; s.arr = shapePoints(shape, pr);
+  d.snapped = shape; d.pr = pr; s.arr = shapePoints(shape, pr); if (live) live.ink(d);
   try { navigator.vibrate && navigator.vibrate(12); } catch {}
   renderLiveFull();
 }
@@ -2332,6 +2360,7 @@ function extendStroke(e) {
     s.sp = s.sp * 0.65 + pressureOf(ev) * 0.35;
     a.push(pt.x, pt.y, s.sp);
   }
+  if (live) live.ink(d);
   if (s.t === 'pen') {
     const n = a.length / 3;
     if (n > d.drawn) { const tmp = { p:a, w:s.w, c:s.c }; strokePen(liveX, tmp, d.drawn); d.drawn = n; }
@@ -2344,7 +2373,7 @@ function renderLiveHL() {
 function endStroke(cancel) {
   const d = gesture.drawing; if (!d) return; gesture.drawing = null; if (d.raf) cancelAnimationFrame(d.raf); clearTimeout(d.hold);
   liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height);
-  if (cancel) return;
+  if (cancel) { if (live) live.inkEnd(true, d); return; }
   const s = d.s; const p = new Float32Array(s.arr);
   const stroke = { t:s.t, c:s.c, w:s.w, p, bb:bbox(p, s.w) };
   ed.page.strokes.push(stroke);
@@ -3593,6 +3622,7 @@ $('#moreBtn').onclick = () => openSheet((s, close) => {
     item('Đổi tên và bìa sổ', go(() => openCreate(ed.nb))),
     item('✨ Gửi cho Claude tóm tắt', go(() => openSummarize(ed.nb, ed.idx))),
     item('Lưu lên Google Drive', go(() => openNbDriveSheet(ed.nb))),
+    ...(live ? [ item('Đồng bộ giữa các máy', go(() => live.sheet())) ] : []),
     item('Xuất sổ này ra PDF lên Google Drive', async () => { close(); await flushSave(); exportPdfToDrive(ed.nb); }),
     item('Lưu sổ này ra tệp PDF trong máy', go(() => savePdfToDevice(ed.nb))),
   ]));
@@ -4153,7 +4183,7 @@ function cloudBack() {
   else if (cloudNav.stack.length) cloudNav.stack.pop(); else cloudNav.email = null;
   renderLibrary(); return true;
 }
-const localNbForFile = f => notebooks.find(n => (f.properties && f.properties.mynoteNb === n.id) || dstate(n.id).pdfId === f.id) || null;
+const localNbForFile = f => notebooks.find(n => (f.properties && f.properties.mynoteNb === n.id) || dstate(n.id).pdfId === f.id || n.id === 'g' + f.id) || null;
 // point a local notebook at an existing Drive file without re-uploading it
 async function relinkNb(nb, drive, fileId) {
   const fresh = (await store.allNotebooks()).find(n => n.id === nb.id) || nb;
@@ -4207,7 +4237,7 @@ async function openCloudFile(f, parentId) {
     if (data && data.notebooks && data.notebooks[0]) {
       await applyBackup(data); await loadNotebooks();
       nb = notebooks.find(n => n.id === data.notebooks[0].id);
-    } else nb = await importPdf(bytes, f.name, null, true);
+    } else nb = await importPdf(bytes, f.name, null, true, f.id);
     if (!nb) return;
     if (parent) { const { link, localFolder } = driveLinkFor(email, parent, path); await relinkNb(nb, link, f.id); if (localFolder) await setNbLocalFolder(nb, localFolder); }
     if (!ed.nb || ed.nb.id !== nb.id) await openNotebook(nb.id);
@@ -4573,10 +4603,10 @@ function cloudFileCard(f, parentId) {
     : (() => { const c = el('div', { class:'cover pdf-sheet' }, [ el('div', { class:'pdf-ic' }), el('div', { class:'pdf-t', text:title }) ]); c.firstChild.innerHTML = ICON_PDF; if (cloudNav.email) lazyThumb(c, cloudNav.email, f); return c; })();
   const more = el('button', { class:'icon-btn sm', type:'button', 'aria-label':'Tuỳ chọn ' + f.name, onclick:() => cloudItemMenu(f, parentId) }); more.innerHTML = ICON_MORE;
   const when = f.modifiedTime ? fmtDate(Date.parse(f.modifiedTime)) : '';
-  return el('div', { class:'nb' }, [
+  return liveMark(nb, el('div', { class:'nb' }, [
     el('button', { class:'nb-open', type:'button', onclick:() => openCloudFile(f, parentId), 'aria-label':'Mở ' + f.name }, cover),
     el('div', { class:'nb-meta' }, [ el('div', {}, [ el('b', { text:title }), el('span', { text:[nb ? 'Sổ MyNote' : 'PDF', when].filter(Boolean).join(' · ') }) ]), more ]),
-  ]);
+  ]));
 }
 /* Favourites ("Mục hay truy cập"): app-only shortcuts to Drive folders and files, shown at the top of the Cloud tab.
    Kept in this device's localStorage only (account, id, name, path); nothing is written to Drive. */
@@ -5538,7 +5568,8 @@ function pdfOpenErr(e) {
   return 'Không mở được tệp này. Có thể nó không phải PDF hoặc đã bị hỏng.';
 }
 // Turns PDF bytes into notebook pages. into = { nb, at } inserts after page `at` of that notebook, otherwise makes a new notebook.
-async function importPdf(bytes, fileName, into, noAdopt) {
+// driveId: the PDF's file id on Drive. Its notebook, pages and PDF then get ids made from it, so two devices that open the same Drive PDF get the same notebook (and can sync).
+async function importPdf(bytes, fileName, into, noAdopt, driveId) {
   const title = String(fileName || 'Tệp PDF').replace(/\.pdf$/i, '').trim().slice(0, 60) || 'Tệp PDF';
   toast('Đang mở “' + title + '”…');
   let doc;
@@ -5550,11 +5581,11 @@ async function importPdf(bytes, fileName, into, noAdopt) {
     for (const v of vs) hs.push(Math.max(200, Math.min(6000, Math.round(PAGE_W * v.height / v.width))));
   }
   // (pdf.js got its own copy above, so the original bytes can be stored as they are, without a second full copy)
-  const pdfId = uid(), buf = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).slice(0).buffer;
+  const pdfId = driveId ? 'g' + driveId : uid(), buf = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).slice(0).buffer;
   await store.putPdf({ id:pdfId, name:title + '.pdf', n, size:buf.byteLength, data:buf, added:now() });
   pdfDocs.set(pdfId, Promise.resolve(doc));
-  const nbId = into ? into.nb.id : uid();
-  const pages = hs.map((h, i) => ({ id:uid(), nb:nbId, paper:'blank', bg:{ pdf:pdfId, n:i + 1 }, h, strokes:[], texts:[], images:[], upd:now() }));
+  const nbId = into ? into.nb.id : driveId ? 'g' + driveId : uid();
+  const pages = hs.map((h, i) => ({ id:driveId ? 'g' + driveId + '-' + (i + 1) : uid(), nb:nbId, paper:'blank', bg:{ pdf:pdfId, n:i + 1 }, h, strokes:[], texts:[], images:[], upd:now() }));
   await store.putPages(pages); for (const pg of pages) queueCloud('pg-' + pg.id, () => pageToCloud(pg)); // (one database write for all pages)
   if (into) {
     await flushSave();
@@ -5913,6 +5944,740 @@ async function shareToClaude(nb, a, b, style) {
 }
 
 /* ---------------- Boot ---------------- */
+/* ---------------- Live sync: the same notebook open on several of the person's own devices (Mac + tablet) ----------------
+   How it works
+   - Every stroke, text box, picture and page has an id and a "last changed" stamp. A change is one small record ("op"):
+     [page id, key, stamp, value or null when removed]. For each key the newest stamp wins, so ops can arrive late, twice or in any
+     order and every device still ends up with the same page. Two devices writing at once never overwrite each other's strokes.
+   - Each device writes ONLY its own files in the person's Drive (folder "MyNote đồng bộ"): one small "head" with its newest ops, and
+     "seals" with older ones. The other devices read them. Nobody ever writes another device's file, so uploads can't collide.
+   - When two devices are on the same Wi-Fi they also open a direct, encrypted WebRTC channel (no STUN/TURN or any other server: the
+     handshake travels in the head files on the person's own Drive). Strokes then show up while they are being written. Drive still
+     gets everything, and is the fallback when the channel is not there.
+   - What changed is found by comparing a page with what was last synced (diffPage), not by hooking every tool, so new tools sync too.
+   Only notebooks that have a place on Google Drive are synced; notebooks kept "only on this device" never leave it. */
+const LIVE_KEY = 'mynote.live', DEV_KEY = 'mynote.device', SEEN_KEY = 'mynote.liveseen';
+const liveOn = () => lsGet(LIVE_KEY, true) !== false;
+const liveDev = (() => { let d = lsGet(DEV_KEY, null); if (!d || typeof d.id !== 'string') { d = { id:uid(), name:'' }; lsSet(DEV_KEY, d); } return d; })();
+function deviceDefaultName() {
+  try { if (typeof window.MyNoteDeviceName === 'string' && window.MyNoteDeviceName.trim()) return window.MyNoteDeviceName.trim().slice(0, 40); } catch {}
+  const ua = navigator.userAgent || '';
+  const m = /Android [\d.]+; ([^;)]+?)(?: Build\/[^;)]*)?(?:; wv)?\)/.exec(ua);
+  if (/Android/.test(ua)) return m && m[1].trim().length > 1 ? m[1].trim().slice(0, 40) : 'Android';
+  const br = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
+  const os = /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Máy';
+  return br ? os + ' · ' + br : os;
+}
+const deviceName = () => (lsGet(DEV_KEY, liveDev) || liveDev).name || deviceDefaultName();
+
+function makeLive() {
+  const SEAL_AT = 32 * 1024, FILE_MAX = 1.5e6, RTC_MAX = 60 * 1024;
+  const L = { S:null, bg:null, attachN:0, sweeping:false, sweepAt:0, off:0, where:new Map() };
+  const HERE_MS = 150e3, sNow = () => now() + L.off; // (Drive's clock, so two devices with different clocks agree on who is here now)
+
+  /* ---- what was last synced, kept on this device (its own database, so a problem here can never touch the notes) ---- */
+  let dbP = null;
+  const db = () => dbP || (dbP = new Promise((res, rej) => {
+    const r = indexedDB.open('mynote-sync', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('nb', { keyPath:'id' }); r.result.createObjectStore('pg', { keyPath:'id' }).createIndex('nb', 'nb'); };
+    r.onsuccess = () => res(r.result); r.onerror = () => { dbP = null; rej(r.error); };
+  }));
+  async function loadState(nbId, email) {
+    const d = await db(), tx = d.transaction(['nb', 'pg'], 'readonly');
+    const a = tx.objectStore('nb').get(nbId), b = tx.objectStore('pg').index('nb').getAll(nbId);
+    await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error); });
+    let rec = a.result;
+    if (rec && rec.email !== email) { await dropState(nbId); rec = null; } // (the notebook moved to another Gmail: start over there)
+    const S = { id:nbId, email, rec:rec || { id:nbId, email, joined:false, hlc:0, headId:'', headOps:[], seals:[], out:[], heads:{}, seen:{}, root:{}, pdfUp:{} },
+      pst:new Map(), devs:new Map(), pages:new Set(), stDirty:new Set(), saveT:0, sess:'', rtc:new Map(), sig:{}, headDirty:false, status:'wait', hot:0, err:0, nbDirty:false, dead:false };
+    if (rec) for (const p of b.result) S.pst.set(p.id, p);
+    return S;
+  }
+  async function dropState(nbId) {
+    const d = await db(), tx = d.transaction(['nb', 'pg'], 'readwrite'), os = tx.objectStore('pg');
+    tx.objectStore('nb').delete(nbId);
+    os.index('nb').getAllKeys(nbId).onsuccess = e => { for (const k of e.target.result) os.delete(k); };
+    await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error); });
+  }
+  function saveSoon(S, ms) { if (!S.saveT) S.saveT = setTimeout(() => { S.saveT = 0; flush(S); }, ms || 700); }
+  // notes first, then what was synced (both op list and stamps in one go), so a crash in between can only cause a harmless re-send
+  function flush(S) { return (S.flushP = (S.flushP || Promise.resolve()).then(() => flushNow(S)).catch(e => console.warn('live save', e))); }
+  async function flushNow(S) {
+    clearTimeout(S.saveT); S.saveT = 0;
+    const pgs = [...S.pages]; S.pages.clear();
+    for (const p of pgs) await store.putPage(p);
+    if (S.nbDirty) { S.nbDirty = false; const nb = await nbRef(S); if (nb && !nb.deleted) await store.putNotebook(nb); }
+    if (!S.stDirty.size) return;
+    const ids = [...S.stDirty]; S.stDirty.clear();
+    const d = await db(), tx = d.transaction(['nb', 'pg'], 'readwrite');
+    tx.objectStore('nb').put(S.rec);
+    for (const id of ids) if (id) { const p = S.pst.get(id); if (p) tx.objectStore('pg').put(p); else tx.objectStore('pg').delete(id); }
+    await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error); });
+  }
+  const touch = (S, pid) => { S.stDirty.add(pid || ''); S.stDirty.add(''); saveSoon(S); };
+
+  /* ---- small helpers ---- */
+  const isOpen = S => !!(ed.nb && ed.nb.id === S.id && L.S === S);
+  const nbRef = async S => S.nb || (S.nb = await store.getNotebook(S.id));
+  const pageRef = async (S, id) => (isOpen(S) && lay.pages.find(p => p.id === id)) || await store.getPage(id);
+  const tick = S => (S.rec.hlc = Math.max(now(), S.rec.hlc + 1));
+  function hash(s) { // 53-bit string hash (cyrb53)
+    let a = 0xdeadbeef, b = 0x41c6ce57;
+    for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+  }
+  // (encodePts holds coordinates up to 4096; on very long pages the stroke is sent with its own vertical offset)
+  const encStroke = s => { const o = s.p[1] > 4000 ? Math.floor(s.p[1]) : 0; if (!o) return { d:encodePts(s.p) }; const q = new Float32Array(s.p); for (let i = 1; i < q.length; i += 3) q[i] -= o; return { d:encodePts(q), o }; };
+  const strokeSig = s => s.c + '|' + s.w + '|' + s.p.length;
+  // (every simple field of a text box goes along, also ones added later such as code boxes)
+  const textVal = t => { const o = {}; for (const k of Object.keys(t).sort()) { const v = t[k]; if (k !== 'id' && k !== 'txt' && /^[a-z]\w{0,19}$/i.test(k) && ((typeof v === 'number' && Number.isFinite(v)) || typeof v === 'boolean' || (typeof v === 'string' && v.length <= 64))) o[k] = v; } o.txt = String(t.txt); return o; };
+  const imgVal = i => ({ x:i.x, y:i.y, w:i.w, h:i.h, b:i.bid });
+  const pageSig = (p, pos) => [p.paper || '', p.bg ? p.bg.pdf + ':' + p.bg.n : '', p.h || '', pos].join('|');
+  const pageVal = (p, pos) => ({ paper:p.paper || '', bg:p.bg ? { pdf:p.bg.pdf, n:p.bg.n } : null, h:p.h || null, pos });
+  const nbVal = nb => ({ title:nb.title, cover:nb.cover, paper:nb.paper, pc:nb.pc, created:nb.created, drive:nb.drive && nb.drive.folder ? { folder:nb.drive.folder, path:nb.drive.path || [] } : null });
+  const nbSig = nb => [nb.title, nb.cover, nb.paper, nb.pc].join('|');
+  const pstate = (S, pid) => { let p = S.pst.get(pid); if (!p) { p = { id:pid, nb:S.id, upd:0, e:{} }; S.pst.set(pid, p); } return p; };
+
+  /* ---- local changes -> ops ---- */
+  function emit(S, op) {
+    const s = JSON.stringify(op); S.rec.out.push(s); touch(S, op[0]);
+    (S.fresh = S.fresh || []).push(s);
+    if (!S.freshT) S.freshT = setTimeout(() => { S.freshT = 0; const f = S.fresh; S.fresh = []; rtcSendOps(S, f); kick(S); }, 0);
+  }
+  // gives every stroke an id and a place in the drawing order. Ids of old strokes come from their content, so two devices that already
+  // had the same notebook (restored from the same Drive PDF) agree on them without ever having talked.
+  const after = (x, y) => x.z > y.z || (x.z === y.z && x.id > y.id);
+  function nameStrokes(pg) {
+    const used = new Set(), a = pg.strokes; let prev = null;
+    for (let i = 0; i < a.length; i++) {
+      const s = a[i];
+      if (!s.id || used.has(s.id)) { const h = hash(s.t + '|' + s.c + '|' + s.w + '|' + encodePts(s.p)); let id = h, k = 1; while (used.has(id)) id = h + '~' + (++k); s.id = id; }
+      used.add(s.id);
+      if (typeof s.z !== 'number') {
+        let j = i + 1; while (j < a.length && !(typeof a[j].z === 'number' && (prev === null || a[j].z > prev))) j++;
+        const hi = j < a.length ? a[j].z : null;
+        s.z = hi === null ? (prev === null ? 0 : Math.floor(prev) + 1) : prev === null ? hi - (j - i) : prev + (hi - prev) / (j - i + 1);
+      }
+      prev = prev === null ? s.z : Math.max(prev, s.z);
+    }
+    // (an undo can put a stroke back at an old index: every device keeps the same order)
+    for (let i = 1; i < a.length; i++) if (after(a[i-1], a[i])) { a.sort((x, y) => after(x, y) ? 1 : -1); break; }
+    return used;
+  }
+  /* cold = first look at this page since the notebook was opened. If the saved page is OLDER than what we last synced (the app was killed
+     before the page was written), missing strokes were not erased by anyone: they are fetched again instead of being removed everywhere. */
+  function diffPage(S, pg, cold) {
+    const st = pstate(S, pg.id), e = st.e, known = st.upd > 0, stale = cold && known && (pg.upd || 0) < st.upd;
+    const stamp = o => { if (!cold) return tick(S); const t = Math.max((o ? o[0] : 0) + 1, Math.min(now(), pg.upd || 1)); S.rec.hlc = Math.max(S.rec.hlc, t); return t; };
+    const put = (key, sig, val) => { const o = e[key]; if (o && o[1] === sig) return; const t = stamp(o); e[key] = [t, sig, 1]; emit(S, [pg.id, key, t, val()]); };
+    const here = new Set();
+    for (const id of nameStrokes(pg)) here.add('s' + id);
+    for (const s of pg.strokes) put('s' + s.id, strokeSig(s), () => ({ t:s.t, c:s.c, w:s.w, z:s.z, ...encStroke(s) }));
+    for (const t of pg.texts || []) { here.add('t' + t.id); if (String(t.txt).trim()) put('t' + t.id, hash(JSON.stringify(textVal(t))), () => textVal(t)); }
+    for (const im of pg.images || []) {
+      if (!im.bid) im.bid = hash(im.src || '');
+      here.add('i' + im.id);
+      if (im.src && !e['b' + im.bid]) { e['b' + im.bid] = [1, 'b', 1]; emit(S, [pg.id, 'b' + im.bid, 1, { src:im.src }]); }
+      put('i' + im.id, hash(JSON.stringify(imgVal(im))), () => imgVal(im));
+    }
+    for (const key in e) {
+      const o = e[key]; if (!o[1] || key[0] === 'b' || here.has(key)) continue;
+      if (stale) { delete e[key]; S.reread = true; touch(S, pg.id); continue; }
+      const t = stamp(o); e[key] = [t, '', 1]; emit(S, [pg.id, key, t, null]);
+    }
+    const r = S.rec.root['p' + pg.id];
+    if (r && r[1] && r[1] !== pageSig(pg, r[3])) { const t = tick(S); S.rec.root['p' + pg.id] = [t, pageSig(pg, r[3]), 1, r[3]]; emit(S, ['', 'p' + pg.id, t, pageVal(pg, r[3])]); }
+    if (st.upd !== pg.upd) { st.upd = pg.upd || 1; touch(S, pg.id); }
+  }
+  async function diffNb(S, nb) {
+    const R = S.rec.root;
+    if (nb.deleted) { if (R.m && R.m[1]) { const t = tick(S); R.m = [t, '', 1]; forgetPages(S); emit(S, ['', 'm', t, null]); } return; }
+    if (!R.m || R.m[1] !== nbSig(nb)) { const t = tick(S); R.m = [t, nbSig(nb), 1]; emit(S, ['', 'm', t, nbVal(nb)]); }
+    const recs = new Map(); for (const id of nb.pageIds) { const r = R['p' + id]; if (!r || !r[1]) { const p = await pageRef(S, id); if (p) recs.set(id, p); } }
+    const ids = nb.pageIds.slice(), set = new Set(ids);
+    for (const k in R) if (k[0] === 'p' && R[k][1] && !set.has(k.slice(1))) { const t = tick(S); R[k] = [t, '', 1]; S.pst.delete(k.slice(1)); touch(S, k.slice(1)); emit(S, ['', k, t, null]); }
+    // pages keep a position number; only pages that really moved (not in the longest run already in order) get a new one
+    const pos = ids.map(id => { const r = R['p' + id]; return r && r[1] ? r[3] : null; });
+    const tails = [], back = new Array(ids.length).fill(-1);
+    for (let i = 0; i < ids.length; i++) { if (pos[i] === null) continue; let lo = 0, hi = tails.length; while (lo < hi) { const m = (lo + hi) >> 1; if (pos[tails[m]] < pos[i]) lo = m + 1; else hi = m; } back[i] = lo ? tails[lo - 1] : -1; tails[lo] = i; }
+    const keep = new Set(); for (let i = tails.length ? tails[tails.length - 1] : -1; i >= 0; i = back[i]) keep.add(i);
+    let np = pos.map((p, i) => keep.has(i) ? p : null);
+    for (let i = 0; i < np.length; i++) {
+      if (np[i] !== null) continue;
+      let j = i; while (j < np.length && np[j] === null) j++;
+      const a = i ? np[i - 1] : null, b = j < np.length ? np[j] : null, n = j - i;
+      for (let k = 0; k < n; k++) np[i + k] = a === null && b === null ? k * 1024 : b === null ? a + 1024 * (k + 1) : a === null ? b - 1024 * (n - k) : a + (b - a) * (k + 1) / (n + 1);
+    }
+    for (let i = 1; i < np.length; i++) if (!(np[i] - np[i - 1] > 1e-6)) { np = np.map((_, k) => k * 1024); break; }
+    for (let i = 0; i < ids.length; i++) {
+      const k = 'p' + ids[i], r = R[k]; if (r && r[1] && r[3] === np[i]) continue;
+      const p = recs.get(ids[i]) || await pageRef(S, ids[i]); if (!p) continue;
+      const t = tick(S); R[k] = [t, pageSig(p, np[i]), 1, np[i]]; emit(S, ['', k, t, pageVal(p, np[i])]);
+      if ((!r || !r[1]) && S.cold) diffPage(S, p); // (a new page brings its content along)
+    }
+  }
+  function forgetPages(S) { for (const id of [...S.pst.keys()]) { S.pst.delete(id); touch(S, id); } }
+  // everything of the notebook that is not synced yet (opening it, or the first time it is synced at all)
+  async function coldDiff(S) {
+    const nb = await nbRef(S); if (!nb) return;
+    await diffNb(S, nb); if (nb.deleted) return;
+    const all = isOpen(S) && lay.pages.length ? lay.pages : (await store.getPages(nb.pageIds)).filter(Boolean);
+    let t0 = performance.now();
+    for (const p of all.slice()) { if (S.dead) return; for (const s of p.strokes) if (!s.bb) s.bb = bbox(s.p, s.w); diffPage(S, p, true); if (performance.now() - t0 > 12) { await new Promise(r => setTimeout(r, 0)); t0 = performance.now(); } }
+  }
+
+  /* ---- ops from another device -> the page. Everything is checked first: only shapes MyNote itself makes get through. ---- */
+  const num = (v, a, b) => typeof v === 'number' && Number.isFinite(v) && v >= a && v <= b;
+  const okId = s => typeof s === 'string' && s.length > 0 && s.length < 64 && /^[\w~-]+$/.test(s);
+  const okCol = c => typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c);
+  const okPaper = p => p === '' || Object.prototype.hasOwnProperty.call(PAPERS, p);
+  function readOp(raw) {
+    let o = raw; if (typeof raw === 'string') { try { o = JSON.parse(raw); } catch { return null; } }
+    if (!Array.isArray(o) || typeof o[0] !== 'string' || typeof o[1] !== 'string' || !num(o[2], 1, 9e15)) return null;
+    const [pid, key, ts, v] = o, k = key[0], id = key.slice(1);
+    if (pid ? !okId(pid) || !okId(id) || !'stib'.includes(k) : !(key === 'm' || (k === 'p' && okId(id)))) return null;
+    if (v === null) return k === 'b' ? null : { pid, key, k, id, ts, v:null, sig:'' };
+    if (!v || typeof v !== 'object') return null;
+    let val = null, sig = '';
+    if (!pid && key === 'm') {
+      if (typeof v.title !== 'string') return null;
+      const d = v.drive && okId(v.drive.folder) ? { folder:v.drive.folder, path:Array.isArray(v.drive.path) ? v.drive.path.filter(x => typeof x === 'string').map(x => x.slice(0, 200)).slice(0, 40) : [] } : null;
+      val = { title:v.title.slice(0, 200), cover:v.cover === 'none' || Object.prototype.hasOwnProperty.call(COVERS, v.cover) ? v.cover : 'cobalt', paper:okPaper(v.paper) ? v.paper : 'blank', pc:Object.prototype.hasOwnProperty.call(PAPER_COLORS, v.pc) ? v.pc : 'white', created:num(v.created, 0, 9e15) ? v.created : now(), drive:d };
+      sig = nbSig(val);
+    } else if (!pid) {
+      if (!num(v.pos, -1e12, 1e12) || !okPaper(v.paper)) return null;
+      const bg = v.bg && okId(v.bg.pdf) && Number.isInteger(v.bg.n) && v.bg.n > 0 ? { pdf:v.bg.pdf, n:v.bg.n } : null;
+      val = { paper:v.paper, bg, h:num(v.h, 100, 10000) ? v.h : null, pos:v.pos }; sig = pageSig(val, val.pos);
+    } else if (k === 's') {
+      if (!okCol(v.c) || !num(v.w, 0.1, 2000) || !num(v.z, -1e15, 1e15) || typeof v.d !== 'string' || !v.d) return null;
+      let p; try { p = decodePts(v.d); } catch { return null; }
+      if (!p.length || p.length % 3) return null;
+      if (num(v.o, 0, 2e4)) for (let i = 1; i < p.length; i += 3) p[i] += v.o;
+      val = { t:v.t === 'hl' ? 'hl' : 'pen', c:v.c, w:v.w, p, bb:bbox(p, v.w), id, z:v.z }; sig = strokeSig(val);
+    } else if (k === 't') {
+      if (!okCol(v.c) || !num(v.x, -1e4, 1e4) || !num(v.y, -1e4, 2e4) || !num(v.s, 1, 2000) || typeof v.txt !== 'string') return null;
+      val = { id, ...textVal(v) }; sig = hash(JSON.stringify(textVal(v)));
+    } else if (k === 'i') {
+      if (!num(v.x, -1e5, 1e5) || !num(v.y, -1e5, 1e5) || !num(v.w, 0.1, 1e5) || !num(v.h, 0.1, 1e5) || !okId(v.b)) return null;
+      val = { id, x:v.x, y:v.y, w:v.w, h:v.h, bid:v.b, src:'' }; sig = hash(JSON.stringify(imgVal(val)));
+    } else { if (typeof v.src !== 'string' || !/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v.src)) return null; val = v.src; sig = 'b'; }
+    return { pid, key, k, id, ts, v:val, sig };
+  }
+  const busyHand = () => !!(gesture.drawing || gesture.erase || gesture.lasso || gesture.sel);
+  function applyOps(S, raws, mine) { return (S.applyP = (S.applyP || Promise.resolve()).then(() => applyNow(S, raws, mine)).catch(e => { console.warn('live apply', e); throw e; })); }
+  async function applyNow(S, raws, mine) {
+    const R = S.rec.root, newer = (o, x) => !o || x.ts > o[0] || (x.ts === o[0] && x.sig > o[1]);
+    const ent = x => x.pid ? (S.pst.get(x.pid) || { e:{} }).e[x.key] : R[x.key];
+    let ops = []; for (const r of raws) { const x = readOp(r); if (x && newer(ent(x), x)) ops.push(x); }
+    if (!ops.length || S.dead) return 0;
+    let nb = await nbRef(S);
+    // notebook and page list first
+    const rootOps = ops.filter(x => !x.pid), pageOps = ops.filter(x => x.pid);
+    const m = rootOps.filter(x => x.key === 'm').sort((a, b) => a.ts - b.ts).pop();
+    if (!nb || nb.deleted) {
+      if (!m || !m.v) { if (m) { R.m = [m.ts, '', 0]; touch(S); } else S.wait = (S.wait || []).concat(raws); return 0; } // (pages can be read before the notebook's own record: keep them until it comes)
+      if (S.wait) for (const r of S.wait.splice(0)) { const x = readOp(r); if (x && newer(ent(x), x)) (x.pid ? pageOps : rootOps).push(x); }
+      nb = { ...(nb || {}), id:S.id, title:m.v.title, cover:m.v.cover, paper:m.v.paper, pc:m.v.pc, pageIds:[], created:m.v.created, upd:now(), deleted:false, folder:null, pdfs:[], drive:m.v.drive ? { email:S.email, folder:m.v.drive.folder, path:m.v.drive.path, auto:true } : { email:S.email, folder:'root', path:['Drive'], auto:true } };
+      S.nb = nb; S.created = true; dstate(S.id).lastBackup = nb.upd; dstate(S.id).fmt = 'pdf3'; saveDstate();
+    }
+    if (m && !m.v && !S.rec.joined && (nb.upd || 0) > m.ts) { R.m = [m.ts, '', 0]; touch(S); ops = ops.filter(x => x !== m); rootOps.splice(rootOps.indexOf(m), 1); } // (deleted elsewhere earlier, but opened or restored here since: it stays)
+    else if (m && !m.v && newer(R.m, m)) { R.m = [m.ts, '', 0]; S.rec.hlc = Math.max(S.rec.hlc, m.ts); touch(S); await removeHere(S, nb); return ops.length; }
+    const pids = new Set(pageOps.map(x => x.pid)); for (const x of rootOps) if (x.k === 'p' && x.v) pids.add(x.id);
+    const recs = new Map(); for (const id of pids) { const p = await pageRef(S, id); if (p) recs.set(id, p); }
+    while (isOpen(S) && busyHand()) await new Promise(r => setTimeout(r, 40)); // never change the page under a moving pen
+    if (S.dead) return 0;
+    const open = isOpen(S), quiet = !((nb.upd || 0) > (dstate(nb.id).lastBackup || 0)); // (quiet: this device had nothing of its own left to back up)
+    // --- from here to the end of the page changes nothing waits, so the person can't write in between ---
+    if (S.cold) for (const [id, p] of recs) if (S.pst.has(id) && S.pst.get(id).upd) diffPage(S, p); // (keep what was typed or drawn here a moment ago)
+    for (const x of ops) S.rec.hlc = Math.max(S.rec.hlc, x.ts);
+    let listChanged = !!S.created, infoChanged = false; const changed = new Map();
+    const need = (id, v) => { let p = recs.get(id); if (!p) { p = { id, nb:S.id, paper:(v && v.paper) || nb.paper, bg:v ? v.bg : null, h:v ? v.h : null, strokes:[], texts:[], images:[], upd:now() }; recs.set(id, p); mem.pages.set(id, p); changed.set(id, new Set()); } if (!Array.isArray(p.texts)) p.texts = []; if (!Array.isArray(p.images)) p.images = []; return p; };
+    for (const x of rootOps) {
+      if (!newer(R[x.key], x)) continue;
+      if (x.key === 'm') { R.m = [x.ts, x.sig, mine ? 1 : 0]; if (x.v) { for (const k of ['title', 'cover', 'paper', 'pc']) if (nb[k] !== x.v[k]) { nb[k] = x.v[k]; infoChanged = true; } } continue; }
+      const old = R[x.key]; R[x.key] = [x.ts, x.sig, mine ? 1 : 0, x.v ? x.v.pos : 0];
+      if (!x.v) { if (old && old[1]) listChanged = true; if (S.pst.delete(x.id)) touch(S, x.id); S.pages.delete(recs.get(x.id)); recs.delete(x.id); if (nb.pageIds.includes(x.id)) { listChanged = true; (S.gone = S.gone || []).push(x.id); } continue; }
+      if (!old || !old[1] || old[3] !== x.v.pos || !nb.pageIds.includes(x.id)) listChanged = true;
+      const p = need(x.id, x.v); if ((p.paper || '') !== x.v.paper) { p.paper = x.v.paper; (changed.get(x.id) || changed.set(x.id, new Set()).get(x.id)).add('paper'); }
+      if (pageSig(p, 0) !== pageSig(x.v, 0)) { p.bg = x.v.bg; p.h = x.v.h; listChanged = true; if (!changed.has(x.id)) changed.set(x.id, new Set()); }
+    }
+    for (const x of pageOps) {
+      const r = R['p' + x.pid]; if (r && !r[1]) continue; // (a page that was deleted)
+      const e = pstate(S, x.pid).e, old = e[x.key]; if (!newer(old, x)) continue;
+      const p = need(x.pid), ch = changed.get(x.pid) || changed.set(x.pid, new Set()).get(x.pid);
+      e[x.key] = [x.ts, x.sig, mine ? 1 : 0];
+      if (x.k === 's') {
+        const i = p.strokes.findIndex(s => s.id === x.id), cur = p.strokes[i];
+        if (cur && x.v && strokeSig(cur) === x.sig) continue;
+        if (i >= 0) { p.strokes.splice(i, 1); ch.add('ink'); }
+        if (x.v) { const a = p.strokes; let j = a.length; while (j > 0 && after(a[j-1], x.v)) j--; if (j === a.length && x.v.t === 'pen' && i < 0) (p === ed.page ? S.add = S.add || [] : []).push(x.v); else ch.add('ink'); a.splice(j, 0, x.v); ch.add('add'); }
+      } else if (x.k === 't') {
+        const i = p.texts.findIndex(t => t.id === x.id);
+        if (!x.v) { if (i >= 0) p.texts.splice(i, 1); } else if (i >= 0) { const t = p.texts[i]; for (const k of Object.keys(t)) if (!(k in x.v)) delete t[k]; Object.assign(t, x.v); } else p.texts.push(x.v);
+        ch.add('text'); (S.txt = S.txt || new Set()).add(x.id);
+      } else if (x.k === 'i') {
+        const i = p.images.findIndex(t => t.id === x.id);
+        if (!x.v) { if (i >= 0) p.images.splice(i, 1); }
+        else { const had = [...p.images, ...((S.blobs || new Map()).get(x.v.bid) || [])].find(q => q.bid === x.v.bid && q.src); if (had) x.v.src = had.src; if (i >= 0) { if (p.images[i].bid === x.v.bid) x.v.src = p.images[i].src || x.v.src; Object.assign(p.images[i], x.v); } else p.images.push(x.v); }
+        ch.add('img');
+      } else { (S.blobs = S.blobs || new Map()).set(x.id, [{ bid:x.id, src:x.v }]); for (const im of p.images) if (im.bid === x.id && !im.src) { im.src = x.v; ch.add('img'); } }
+    }
+    if (listChanged) {
+      const ids = Object.keys(R).filter(k => k[0] === 'p' && R[k][1]).map(k => k.slice(1)).sort((a, b) => R['p' + a][3] - R['p' + b][3] || (a < b ? -1 : 1));
+      // pages made here that were never sent yet stay where they are
+      nb.pageIds.forEach((id, i) => { if (!R['p' + id]) { const at = i ? ids.indexOf(nb.pageIds[i - 1]) + 1 : 0; ids.splice(at, 0, id); } });
+      if (ids.length) nb.pageIds = ids; else S.gone = null;
+    }
+    const pdfs = new Set(nb.pdfs || []); for (const p of recs.values()) if (p.bg && p.bg.pdf) pdfs.add(p.bg.pdf); if (pdfs.size !== (nb.pdfs || []).length) nb.pdfs = [...pdfs];
+    const t = now(); for (const id of changed.keys()) { const p = recs.get(id); if (!p) continue; p.upd = Math.max(t, (p.upd || 0) + 1); pstate(S, id).upd = p.upd; S.pages.add(p); touch(S, id); }
+    nb.upd = Math.max(t, (nb.upd || 0) + 1); if (quiet) { dstate(nb.id).lastBackup = nb.upd; saveDstate(); } S.nbDirty = true; touch(S);
+    const add = S.add, txt = S.txt, gone = S.gone; S.add = S.txt = S.gone = null; S.hot = now();
+    if (open) showChanges(S, changed, add, txt);
+    if (infoChanged && open) $('#edTitle').textContent = nb.title;
+    if (S.created) { S.created = false; mem.notebooks.set(nb.id, nb); await flush(S); }
+    if (listChanged && open) await showList(nb);
+    if (gone) for (const id of gone) await store.delPage(id);
+    if (open && infoChanged) { for (const sh of lay.sheets.values()) sh.paperKey = null; queueSheets(); if (ed.page && !ed.page.bg) paperEl.style.cssText = paperCSS(ed.page.paper || nb.paper, nb.pc); }
+    if (!open) await flush(S);
+    if ((nb.pdfs || []).some(id => !S.rec.pdfUp[id])) S.pdfCheck = true;
+    return ops.length;
+  }
+  // repaint only what the ops touched
+  function showChanges(S, changed, add, txt) {
+    for (const [id, ch] of changed) {
+      if (ed.page && ed.page.id === id) {
+        if (sel && [...sel.strokes].some(s => !ed.page.strokes.includes(s))) clearSel();
+        if (ch.has('ink')) redrawInk();
+        else if (add) for (const s of add) { inkT(inkX); drawStroke(inkX, s); if (ed.tiled) { const k = inkLo.width / PAGE_W; inkLoX.setTransform(k,0,0,k,0,0); drawStroke(inkLoX, s); } }
+        if (ch.has('text')) for (const tid of txt || []) {
+          const t = ed.page.texts.find(x => x.id === tid), n = textsEl.querySelector(`[data-id="${tid}"]`);
+          if (!t) { if (n) n.remove(); continue; }
+          if (!n) { textsEl.append(makeTextBox(t)); continue; }
+          if (!n.contains(document.activeElement)) { n.replaceWith(makeTextBox(t)); continue; }
+          Object.assign(n.style, { left:t.x + 'px', top:t.y + 'px', fontSize:t.s + 'px', color:t.c, maxWidth:(PAGE_W - t.x - 16) + 'px' });
+          if (n._body.innerText.replace(/\n$/, '') !== t.txt) n._body.textContent = t.txt;
+        }
+        if (ch.has('img')) renderImages();
+        if (ch.has('paper') && !ed.page.bg) paperEl.style.cssText = paperCSS(ed.page.paper || ed.nb.paper, ed.nb.pc);
+        updateChrome();
+      }
+      const sh = lay.sheets.get(id); if (sh) { if (ch.has('img')) sh.imgP = null; if (ch.has('paper')) { sh.paperKey = null; queueSheets(); } paintSoon(sh); }
+    }
+  }
+  async function showList(nb) {
+    const cur = ed.page && ed.page.id, i = nb.pageIds.indexOf(cur);
+    if (i >= 0) { ed.idx = i; nb.lastIdx = i; await relayout(); return; }
+    dirty = false; ed.page = null; await goPage(Math.max(0, Math.min(ed.idx, nb.pageIds.length - 1)));
+  }
+  // the notebook was deleted on another device
+  async function removeHere(S, nb) {
+    const open = isOpen(S); forgetPages(S); S.trim = true;
+    const ids = nb.pageIds.slice(), pdfs = nb.pdfs; nb.deleted = true; nb.upd = now(); nb.pageIds = [];
+    if (open) { dirty = false; await closeNotebook(); toast('Sổ “' + nb.title + '” đã bị xoá trên máy khác.'); }
+    await store.putNotebook(nb); for (const id of ids) await store.delPage(id);
+    dropUnusedPdfs(pdfs).catch(() => {}); winRedraw();
+  }
+
+  /* ---- files on Drive ---- */
+  const FF = 'id,name,md5Checksum,modifiedTime,createdTime,properties';
+  const mineQ = q => `${q} and 'me' in owners and trashed = false`; // (only the person's own files: something shared with them can never feed the sync)
+  const find = (email, k, v) => gList(email, mineQ(`properties has { key='${k}' and value='${dq(v)}' }`), { corpora:'user', includeItemsFromAllDrives:'false' }, false, 1000, FF);
+  const folders_ = new Map();
+  async function syncFolder(email) {
+    if (!folders_.has(email)) folders_.set(email, (async () => {
+      const l = (await find(email, 'mynoteKind', 'folder')).sort((a, b) => a.createdTime < b.createdTime ? -1 : 1);
+      if (l.length) return l[0].id;
+      const r = await gfetch(email, GAPI + '/files?fields=id', { method:'POST', headers:{ 'Content-Type':'application/json; charset=UTF-8' }, body:JSON.stringify({ name:'MyNote đồng bộ (đừng xoá)', mimeType:FOLDER_MIME, properties:{ mynoteKind:'folder' } }) });
+      return (await r.json()).id;
+    })().catch(e => { folders_.delete(email); throw e; }));
+    return folders_.get(email);
+  }
+  async function create(S, name, props, text) {
+    const b = 'mynote' + uid(), meta = { name, mimeType:'application/json', parents:[await syncFolder(S.email)], properties:props };
+    const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${text}\r\n--${b}--`;
+    try { return (await (await gfetch(S.email, GUP + '?uploadType=multipart&fields=id', { method:'POST', headers:{ 'Content-Type':'multipart/related; boundary=' + b }, body })).json()).id; }
+    catch (e) { if (e && e.status === 404) folders_.delete(S.email); throw e; }
+  }
+  const media = async (S, id) => (await gfetch(S.email, GAPI + '/files/' + encodeURIComponent(id) + '?alt=media', { cache:'no-store' })).text();
+  const del = (S, id) => gfetch(S.email, GAPI + '/files/' + encodeURIComponent(id), { method:'DELETE' }).catch(() => {});
+  async function seal(S, ops) {
+    let part = [], n = 0;
+    const put = async () => { if (part.length) S.rec.seals.push(await create(S, 'mynote-seal-' + S.id, { mynoteSeal:S.id, mynoteDev:liveDev.id }, '[' + part.join(',') + ']')); part = []; n = 0; };
+    for (const s of ops) { if (n && n + s.length > FILE_MAX) await put(); part.push(s); n += s.length; }
+    await put();
+  }
+  const size = a => { let n = 0; for (const s of a) n += s.length + 1; return n; };
+  async function push(S) {
+    if (S.pushing || !S.rec.joined || !S.ownRead) { S.again = true; return; }
+    S.pushing = true; S.again = false; const r = S.rec;
+    try {
+      if (!r.out.length && !S.headDirty) return;
+      S.pushAt = now(); setState(S, 'send');
+      const n = r.out.length; let ops = r.headOps.concat(r.out.slice(0, n)); const wasDirty = S.headDirty; S.headDirty = false;
+      try {
+        if (size(ops) > SEAL_AT) { await seal(S, ops); ops = []; r.headOps = []; r.out.splice(0, n); touch(S); }
+        const head = { v:1, app:'mynote', nb:S.id, dev:liveDev.id, name:deviceName(), sess:S.sess, at:S.sess ? sNow() : 0, sig:S.sig, bk:dstate(S.id).pdfId || '', seals:r.seals };
+        const text = JSON.stringify(head).slice(0, -1) + ',"ops":[' + ops.join(',') + ']}';
+        if (r.headId) {
+          try { await gfetch(S.email, GUP + '/' + encodeURIComponent(r.headId) + '?uploadType=media&fields=id,modifiedTime', { method:'PATCH', headers:{ 'Content-Type':'application/json' }, body:text }).then(x => x.json()).then(f => { const t = Date.parse(f.modifiedTime); if (t) L.off = t - now(); }); S.beatAt = now(); }
+          catch (e) { if (e.status !== 404) throw e; await lostFiles(S); return; }
+        } else { r.headId = await create(S, 'mynote-head-' + S.id, { mynoteKind:'head', mynoteHead:S.id, mynoteDev:liveDev.id }, text); r.headAt = now(); }
+        if (r.headOps !== ops) { const sealed = !ops.length; r.headOps = ops; if (!sealed) r.out.splice(0, n); }
+        touch(S);
+      } catch (e) { S.headDirty = S.headDirty || wasDirty || !r.out.length; throw e; }
+      ok(S);
+    } catch (e) { fail(S, e); }
+    finally { S.pushing = false; if ((S.again || r.out.length || S.headDirty) && !S.dead) kick(S); }
+  }
+  // this device's files were deleted from Drive by hand: send everything again
+  async function lostFiles(S) { const r = S.rec; r.headId = ''; r.headOps = []; r.seals = []; r.pdfUp = {}; S.pdfCheck = true; r.out = await snapshot(S, true); touch(S); }
+  // the current notebook as ops, with their original stamps. all = everything; otherwise only what this device wrote last
+  async function snapshot(S, all) {
+    const out = [], R = S.rec.root, nb = await nbRef(S);
+    const add = (pid, key, o, val) => { if (all) o[2] = 1; if (o[2]) out.push(JSON.stringify([pid, key, o[0], val])); };
+    if (R.m) add('', 'm', R.m, R.m[1] && nb ? nbVal(nb) : null);
+    for (const [pid, st] of S.pst) {
+      const p = await pageRef(S, pid); if (!p) continue;
+      const by = new Map(); for (const s of p.strokes) by.set('s' + s.id, () => ({ t:s.t, c:s.c, w:s.w, z:s.z, ...encStroke(s) }));
+      for (const t of p.texts || []) by.set('t' + t.id, () => textVal(t)); for (const i of p.images || []) { by.set('i' + i.id, () => imgVal(i)); if (i.src) by.set('b' + i.bid, () => ({ src:i.src })); }
+      const r = R['p' + pid]; if (r && r[1]) add('', 'p' + pid, r, pageVal(p, r[3]));
+      for (const key in st.e) { const o = st.e[key]; if (!o[1]) add(pid, key, o, null); else if (by.has(key)) add(pid, key, o, by.get(key)()); }
+    }
+    for (const k in R) if (k[0] === 'p' && !R[k][1]) add('', k, R[k], null);
+    return out;
+  }
+  // many old files: replace this device's own ones with one fresh copy of what still counts
+  async function compact(S) {
+    const r = S.rec; if (!r.joined || S.pushing || r.out.length || (r.seals.length <= 16 && !S.trim)) return;
+    S.pushing = true;
+    try {
+      for (const p of S.pages) await store.putPage(p);
+      const old = r.seals.slice(), ops = await snapshot(S, false); if (r.out.length) return;
+      r.seals = []; try { await seal(S, ops); } catch (e) { r.seals = old; throw e; }
+      r.headOps = []; S.headDirty = true; S.pushing = false; await push(S);
+      if (!S.headDirty && !S.err) { S.trim = false; for (let i = 0; i < old.length; i += 4) await Promise.all(old.slice(i, i + 4).map(id => del(S, id))); }
+    } catch (e) { console.warn('live compact', e); } finally { S.pushing = false; }
+  }
+  async function readHead(S, id, text) {
+    let h; try { h = JSON.parse(text); } catch { return; }
+    if (!h || h.v !== 1 || h.nb !== S.id || typeof h.dev !== 'string' || !Array.isArray(h.ops) || !Array.isArray(h.seals)) return;
+    const own = h.dev === liveDev.id; if (own && id === S.rec.headId) { S.rec.headOps = h.ops.map(o => JSON.stringify(o)); S.rec.seals = h.seals.filter(okId); } // (what is really on Drive counts, in case the app was killed right after an upload)
+    const seals = h.seals.filter(x => okId(x) && !S.rec.seen[x]);
+    for (let i = 0; i < seals.length; i += 4) {
+      const got = await Promise.all(seals.slice(i, i + 4).map(x => media(S, x).then(t => JSON.parse(t)).catch(e => { if (e && e.status === 404) return null; throw e; })));
+      for (let j = 0; j < got.length; j++) { if (Array.isArray(got[j])) await applyOps(S, got[j], own); S.rec.seen[seals[i + j]] = 1; }
+    }
+    await applyOps(S, h.ops, own); touch(S);
+    if (own) return;
+    const d = S.devs.get(h.dev) || {}, was = isHere(S, h.dev); S.devs.set(h.dev, Object.assign(d, seenAt(h)));
+    if (!was && isHere(S, h.dev) && L.S === S) toast(d.name + ' vừa mở sổ này.');
+    drawBtn();
+    const st = dstate(S.id); if (typeof h.bk === 'string' && okId(h.bk) && !st.pdfId) { st.pdfId = h.bk; saveDstate(); }
+    rtcHead(S, h);
+  }
+  /* who has a notebook open right now: the head says so, and is renewed every minute while the notebook is on screen */
+  const seenAt = h => { const o = { name:String(h.name || '').slice(0, 40) || 'Máy khác', sess:typeof h.sess === 'string' ? h.sess : '', at:num(h.at, 0, 9e15) ? h.at : 0 }; let w = L.where.get(h.nb); if (!w) L.where.set(h.nb, w = new Map()); w.set(h.dev, o); return o; };
+  const fresh = d => !!(d && d.sess && sNow() - d.at < HERE_MS);
+  const linkedTo = (S, dev) => { const c = S && S.rtc.get(dev); return !!(c && c.ch && c.ch.readyState === 'open'); };
+  const isHere = (S, dev) => linkedTo(S, dev) || fresh(S.devs.get(dev));
+  const namesAt = nbId => [...(L.where.get(nbId) || new Map()).values()].filter(fresh).map(d => d.name);
+  function mark(card, nbId) {
+    card.dataset.live = nbId; const names = namesAt(nbId), t = names.join(', '), old = card.querySelector('.nb-live');
+    if (!t) { if (old) old.remove(); return card; } if (old) { if (old.lastChild.textContent !== t) old.lastChild.textContent = t; return card; }
+    card.append(el('span', { class:'nb-live', translate:'no', title:t + ' đang mở' }, [ el('i'), el('span', { text:t }) ])); return card; // (green dot + device name = open there now)
+  }
+  const drawWhere = () => document.querySelectorAll('[data-live]').forEach(c => mark(c, c.dataset.live));
+  async function readFile(S, f) {
+    const H = S.rec.heads, text = await media(S, f.id), sum = hash(text);
+    if (H[f.id] && H[f.id].sum === sum) { if (f.md5) H[f.id].md5 = f.md5; return; }
+    await readHead(S, f.id, text); if (S.dead) return;
+    const fresh = !H[f.id]; H[f.id] = { sum, md5:f.md5 || '', dev:f.dev || '', at:f.at || now() }; if (!fresh && !f.md5) { S.hot = now(); H[f.id].at = now(); }
+    touch(S);
+  }
+  async function discover(S) {
+    const r = S.rec, l = await find(S.email, 'mynoteHead', S.id); S.foundAt = now();
+    if (r.headId && !l.some(f => f.id === r.headId) && now() - (r.headAt || 0) > 180e3 && r.joined) { await lostFiles(S); }
+    for (const id in r.heads) if (!l.some(f => f.id === id)) delete r.heads[id];
+    for (const f of l) {
+      const dev = (f.properties || {}).mynoteDev || '', at = Date.parse(f.modifiedTime) || 0;
+      if (dev === liveDev.id && !r.headId) r.headId = f.id;
+      const own = f.id === r.headId; if (own && S.ownRead) continue;
+      if (!r.heads[f.id] || !r.heads[f.id].md5 || r.heads[f.id].md5 !== f.md5Checksum) await readFile(S, { id:f.id, md5:f.md5Checksum, dev, at });
+      if (own) { S.ownRead = true; delete r.heads[f.id]; } else if (r.heads[f.id]) r.heads[f.id].at = Math.max(r.heads[f.id].at || 0, at);
+    }
+    S.ownRead = true;
+  }
+  async function pull(S) {
+    if (S.pulling || S.dead) return; S.pulling = true;
+    try {
+      const r = S.rec;
+      if (!r.joined) {
+        setState(S, 'wait'); await discover(S); if (S.dead) return;
+        await coldDiff(S); r.joined = true; S.cold = true; S.headDirty = true; S.pdfCheck = true; touch(S);
+      } else {
+        if (!S.cold) { S.cold = true; await coldDiff(S); }
+        if (S.reread) { r.heads = {}; r.seen = {}; S.ownRead = false; S.foundAt = 0; await applyOps(S, r.out.slice(), true); }
+        const linked = [...S.rtc.values()].some(c => c.ch && c.ch.readyState === 'open');
+        if (!S.foundAt || now() - S.foundAt > (linked ? 30e3 : 8000)) await discover(S);
+        else {
+          const others = Object.entries(r.heads).filter(([id, h]) => h.dev !== liveDev.id && now() - (h.at || 0) < 864e5);
+          await Promise.all(others.map(([id, h]) => readFile(S, { id, dev:h.dev }).catch(e => { if (e && e.status === 404) delete r.heads[id]; else throw e; })));
+        }
+        S.reread = false;
+      }
+      ok(S); kick(S);
+      if (S.pdfCheck && now() - (S.pdfAt || 0) > 10e3) { S.pdfCheck = false; S.pdfAt = now(); pdfs(S).catch(e => { S.pdfCheck = true; console.warn('live pdf', e); }); }
+    } catch (e) { fail(S, e); }
+    finally { S.pulling = false; }
+  }
+  /* original PDF files: uploaded once by the device that has them, fetched once by the others */
+  async function pdfs(S) {
+    const nb = await nbRef(S); if (!nb || S.pdfBusy) return; S.pdfBusy = true;
+    try {
+      for (const id of nb.pdfs || []) {
+        if (S.dead) return;
+        const have = await store.getPdf(id); if (have && S.rec.pdfUp[id]) continue;
+        const f = (await find(S.email, 'mynotePdf', id))[0];
+        if (have && !f) { await calm(); await gUpload(S.email, { name:'mynote-pdf-' + (have.name || id), mime:'application/pdf', parent:await syncFolder(S.email), props:{ mynotePdf:id }, body:new Blob([have.data], { type:'application/pdf' }) }); }
+        else if (!have && f) {
+          const data = await (await gfetch(S.email, GAPI + '/files/' + encodeURIComponent(f.id) + '?alt=media')).arrayBuffer();
+          if (new TextDecoder('latin1').decode(new Uint8Array(data, 0, Math.min(1024, data.byteLength))).indexOf('%PDF') < 0) continue;
+          await store.putPdf({ id, name:String(f.name || '').replace(/^mynote-pdf-/, '') || id + '.pdf', size:data.byteLength, data, added:now() });
+          pdfDocs.delete(id); pdfWarned = false;
+          if (isOpen(S)) { for (const sh of lay.sheets.values()) if (sh.pg.bg && sh.pg.bg.pdf === id) { sh.bgW = 0; paintSoon(sh); } if (ed.page && ed.page.bg && ed.page.bg.pdf === id) renderPdfBg(); }
+        } else if (!have) { S.pdfCheck = true; continue; } // (the other device is still uploading it)
+        S.rec.pdfUp[id] = 1; touch(S);
+      }
+    } finally { S.pdfBusy = false; }
+  }
+
+  /* ---- same Wi-Fi: direct channel between the two devices ---- */
+  const rtcOk = () => typeof RTCPeerConnection === 'function' && lsGet('mynote.rtc', true) !== false;
+  function rtcClose(S, dev) { const c = S.rtc.get(dev); if (!c) return; S.rtc.delete(dev); clearTimeout(c.to); try { c.pc.close(); } catch {} setState(S); }
+  function rtcNew(S, dev, to) {
+    rtcClose(S, dev);
+    const c = { pc:new RTCPeerConnection({ iceServers:[] }), to_:to, ch:null, to:0 }; S.rtc.set(dev, c);
+    c.pc.onconnectionstatechange = () => { const st = c.pc.connectionState; if (S.rtc.get(dev) === c && (st === 'failed' || st === 'closed')) rtcLost(S, dev, c); };
+    return c;
+  }
+  // the link dropped (Wi-Fi change, the other device slept): shake hands again under a new session name
+  function rtcLost(S, dev, c) { const was = c.up; rtcClose(S, dev); delete S.sig[dev]; if (was && !S.dead && S.sess) { S.sess = uid(); S.headDirty = true; S.foundAt = 0; kick(S); loopSoon(S); } }
+  function rtcChannel(S, dev, c, ch) {
+    c.ch = ch;
+    ch.onopen = () => { clearTimeout(c.to); c.up = true; delete S.sig[dev]; setState(S); };
+    ch.onclose = () => { if (S.rtc.get(dev) === c) rtcLost(S, dev, c); };
+    ch.onmessage = e => {
+      if (typeof e.data !== 'string' || e.data.length > 4 * RTC_MAX || S.dead) return; let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (!m) return; S.hot = now();
+      if (m.k === 'o' && Array.isArray(m.o) && S.cold && S.rec.joined) applyOps(S, m.o).catch(() => {}); else if (m.k === 'l' || m.k === 'x') preview(S, dev, m);
+    };
+  }
+  const gathered = pc => new Promise(res => { if (pc.iceGatheringState === 'complete') return res(); const t = setTimeout(res, 1500); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } }); });
+  async function rtcHead(S, h) {
+    if (!rtcOk() || !S.sess || S.dead || L.S !== S) return;
+    const dev = h.dev, cur = S.rtc.get(dev);
+    if (!h.sess) { if (cur) rtcClose(S, dev); return; }
+    const sg = h.sig && typeof h.sig === 'object' ? h.sig[liveDev.id] : null, toMe = sg && sg.to === S.sess && typeof sg.sdp === 'string' && sg.sdp.length < 20000;
+    try {
+      if (liveDev.id < dev) {
+        if (!cur || cur.to_ !== h.sess) {
+          if (S.devs.get(dev).tried === h.sess + S.sess) return; S.devs.get(dev).tried = h.sess + S.sess;
+          const c = rtcNew(S, dev, h.sess); rtcChannel(S, dev, c, c.pc.createDataChannel('mynote'));
+          c.to = setTimeout(() => { if (S.rtc.get(dev) === c && !c.up) { rtcClose(S, dev); delete S.sig[dev]; } }, 60e3);
+          await c.pc.setLocalDescription(await c.pc.createOffer()); await gathered(c.pc); if (S.rtc.get(dev) !== c) return;
+          S.sig[dev] = { to:h.sess, from:S.sess, type:'offer', sdp:c.pc.localDescription.sdp }; S.headDirty = true; kick(S);
+        } else if (toMe && sg.type === 'answer' && cur.pc.signalingState === 'have-local-offer') await cur.pc.setRemoteDescription({ type:'answer', sdp:sg.sdp });
+      } else if (toMe && sg.type === 'offer' && !(cur && cur.offer === sg.sdp)) {
+        const c = rtcNew(S, dev, h.sess); c.offer = sg.sdp; c.pc.ondatachannel = e => rtcChannel(S, dev, c, e.channel);
+        await c.pc.setRemoteDescription({ type:'offer', sdp:sg.sdp }); await c.pc.setLocalDescription(await c.pc.createAnswer()); await gathered(c.pc); if (S.rtc.get(dev) !== c) return;
+        S.sig[dev] = { to:h.sess, from:S.sess, type:'answer', sdp:c.pc.localDescription.sdp }; S.headDirty = true; kick(S);
+      }
+    } catch (e) { console.warn('live rtc', e); rtcClose(S, dev); }
+  }
+  const peers = S => [...S.rtc.values()].filter(c => c.ch && c.ch.readyState === 'open');
+  function send(S, text) { for (const c of peers(S)) { if (c.ch.bufferedAmount > 4e6) continue; try { c.ch.send(text); } catch {} } }
+  function rtcSendOps(S, ops) {
+    if (!peers(S).length) return; let part = [], n = 0;
+    const put = () => { if (part.length) send(S, '{"k":"o","o":[' + part.join(',') + ']}'); part = []; n = 0; };
+    for (const s of ops) { if (s.length > RTC_MAX) continue; if (n + s.length > RTC_MAX) put(); part.push(s); n += s.length; } // (big pictures go through Drive)
+    put();
+  }
+  /* the stroke being written right now, sent a few points at a time */
+  function ink(d) {
+    const S = L.S; if (!S || !ed.page || !peers(S).length) return;
+    if (d.snapped) { if (d.liveN) { d.liveN = 0; send(S, '{"k":"x"}'); } return; }
+    if (d.s.t !== 'pen' || (d.liveAt && performance.now() - d.liveAt < 24)) return;
+    const a = d.s.arr, n = a.length / 3, from = d.liveN || 0; if (n <= from) return;
+    d.liveAt = performance.now(); d.liveN = n;
+    send(S, JSON.stringify({ k:'l', g:ed.page.id, c:d.s.c, w:d.s.w, f:from, p:a.slice(from * 3).map((v, i) => i % 3 === 2 ? Math.round(v * 1000) / 1000 : Math.round(v * 8) / 8) }));
+  }
+  function inkEnd(cancel, d) { const S = L.S; if (S && cancel && d.liveN) send(S, '{"k":"x"}'); }
+  function preview(S, dev, m) {
+    const c = S.rtc.get(dev); if (!c || !isOpen(S) || !ed.page) return;
+    if (m.k === 'x') { c.pv = null; if (!busyHand()) redrawInk(); return; }
+    if (m.g !== ed.page.id || !okCol(m.c) || !num(m.w, 0.1, 200) || !Array.isArray(m.p) || m.p.length % 3 || !m.p.every(v => num(v, -1e4, 2e4))) return;
+    if (!m.f) c.pv = { g:m.g, a:[] }; const pv = c.pv; if (!pv || pv.g !== m.g || pv.a.length !== m.f * 3) return;
+    pv.a.push(...m.p); inkT(inkX); strokePen(inkX, { p:pv.a, c:m.c, w:m.w }, Math.max(0, m.f - 1));
+  }
+
+  /* ---- rhythm ---- */
+  function kick(S) {
+    if (S.dead || !S.rec.joined || S.kickT || navigator.onLine === false || S.err && now() < S.retryAt) return;
+    // linked directly: the other device already has it, so Drive can be told a little less often
+    const gap = S.headDirty ? 300 : peers(S).length ? 4000 : 900;
+    S.kickT = setTimeout(() => { S.kickT = 0; push(S); }, Math.max(0, (S.pushAt || 0) + gap - now()));
+  }
+  function delay(S) {
+    if (S.err) return Math.max(1000, S.retryAt - now());
+    if (peers(S).length) return 5000;
+    if (S.startAt && now() - S.startAt < 20e3) return 1000;
+    const q = now() - S.hot; return q < 120e3 ? 700 : q < 600e3 ? 2500 : 5000;
+  }
+  function loop(S) {
+    clearTimeout(S.loopT); if (S.dead || L.S !== S) return;
+    if (document.visibilityState === 'hidden' || navigator.onLine === false) { setState(S, navigator.onLine === false ? 'offline' : S.status); return; } // (woken by visibilitychange / online)
+    if (S.rec.joined && S.beatAt && now() - S.beatAt > 60e3) { S.headDirty = true; kick(S); }
+    drawBtn(); pull(S).finally(() => { if (!S.dead && L.S === S) S.loopT = setTimeout(() => loop(S), delay(S)); });
+  }
+  const loopSoon = S => { clearTimeout(S.loopT); S.loopT = setTimeout(() => loop(S), 50); };
+  function ok(S) { S.err = 0; setState(S, S.rec.out.length ? 'send' : 'ok'); }
+  function fail(S, e) {
+    const c = e && e.code; S.err++; S.retryAt = now() + Math.min(60e3, 1500 * Math.pow(2, Math.min(S.err, 6)));
+    if (c === 'need_login' || c === 'canceled') { S.retryAt = now() + 30e3; setState(S, 'login'); }
+    else if (c === 'offline') setState(S, 'offline'); else { console.warn('live', e); S.errText = e && e.code ? gErrText(e) : ''; setState(S, 'err'); }
+    if (!S.dead && L.S === S) { clearTimeout(S.kickT); S.kickT = 0; setTimeout(() => { if (!S.dead) kick(S); }, Math.max(1000, S.retryAt - now() + 50)); }
+  }
+  function setState(S, st) { if (st) S.status = st; if (L.S === S) drawBtn(); }
+
+  const eligible = nb => !!(liveOn() && idb && nb && !nb.deleted && nb.drive && nb.drive.folder && nb.drive.auto !== false && driveReady() && hasAccount(nb.drive.email));
+  // one window at a time keeps a notebook's sync state
+  async function start(nbId, email) {
+    let release = null;
+    if (hasLocks) await new Promise((res, rej) => { navigator.locks.request('mynote-sync-' + nbId, () => new Promise(r => { release = r; res(); })).catch(rej); });
+    try { const S = await loadState(nbId, email); S.release = release || (() => {}); return S; } catch (e) { release && release(); throw e; }
+  }
+  async function stop(S) { S.dead = true; clearTimeout(S.loopT); clearTimeout(S.kickT); try { await S.applyP; } catch {} for (const d of [...S.rtc.keys()]) rtcClose(S, d); await flush(S); clearTimeout(S.saveT); S.release(); }
+  let attaching = 0;
+  async function attach() { attaching++; try { await attachNow(); } finally { attaching--; } }
+  async function attachNow() {
+    const my = ++L.attachN, nb = ed.nb; await detach(); drawBtn();
+    if (my !== L.attachN || ed.nb !== nb || !eligible(nb)) return;
+    const S = await start(nb.id, nb.drive.email);
+    if (my !== L.attachN || ed.nb !== nb) { S.release(); return; }
+    L.S = S; S.nb = nb; S.sess = uid(); S.headDirty = true; S.startAt = now(); drawBtn();
+    loop(S);
+  }
+  // leaving the notebook: save now, send the last strokes in the background
+  async function detach() {
+    const S = L.S; if (!S) return;
+    if (ed.nb && ed.nb.id === S.id && ed.page && S.rec.joined && S.cold) { diffPage(S, ed.page); }
+    const flushed = flush(S); L.S = null; clearTimeout(S.loopT); S.sess = ''; S.sig = {}; S.headDirty = true; for (const d of [...S.rtc.keys()]) rtcClose(S, d);
+    await flushed;
+    (async () => { try { if (S.rec.joined && navigator.onLine !== false && S.status !== 'login') { for (let i = 0; i < 20 && S.pushing; i++) await new Promise(r => setTimeout(r, 300)); clearTimeout(S.kickT); S.kickT = 0; await push(S); await compact(S); } } catch {} finally { await stop(S); } })();
+  }
+  // something was saved or drawn
+  let pokeT = 0, pokeNb = false;
+  function poke(kind) {
+    const S = L.S, nb = ed.nb;
+    if (nb && !attaching && (S ? S.email !== (nb.drive && nb.drive.email) || !eligible(nb) : eligible(nb))) { attach().catch(e => console.warn('live', e)); return; } // (just got its place on Drive, or lost it)
+    if (!S) return; if (kind === 'nb') pokeNb = true;
+    if (!pokeT) pokeT = setTimeout(async () => {
+      pokeT = 0; const S = L.S, nbToo = pokeNb; if (!S || !S.rec.joined || !S.cold || !isOpen(S)) return;
+      if (busyHand()) { poke(); return; } pokeNb = false;
+      if (ed.page) diffPage(S, ed.page);
+      if (nbToo) { const nb = ed.nb; S.applyP = (S.applyP || Promise.resolve()).then(() => S.dead ? 0 : diffNb(S, nb)).catch(e => console.warn('live', e)); }
+    }, peers(S).length ? 0 : 120);
+  }
+  // a page that is not the one on screen was saved (content moved to another page, paper changed, pages added)
+  function saved(pg) { const S = L.S; if (S && S.rec.joined && S.cold && pg && pg.nb === S.id && isOpen(S) && pg !== ed.page && S.rec.root['p' + pg.id] && S.rec.root['p' + pg.id][1]) diffPage(S, pg); else poke(); }
+
+  /* ---- bookshelf: notebooks changed on (or made by) another device while nothing is open here ---- */
+  async function sweep(force) {
+    if (L.sweeping || !liveOn() || !idb || document.visibilityState === 'hidden' || navigator.onLine === false || (!force && now() - L.sweepAt < 12e3)) return;
+    L.sweeping = true; L.sweepAt = now(); let did = false;
+    const run = async () => {
+      for (const a of gacc.list.slice()) {
+        let l; try { l = await find(a.email, 'mynoteKind', 'head'); } catch (e) { if (e && e.code === 'offline') return; continue; }
+        const by = new Map(); for (const f of l) { const p = f.properties || {}; if (okId(p.mynoteHead) && p.mynoteDev !== liveDev.id) by.set(p.mynoteHead, (by.get(p.mynoteHead) || []).concat(f)); }
+        const done = lsGet(SEEN_KEY, {}); let doneCh = false; // file id -> [md5 last looked at, fingerprint of the ops last taken in]
+        for (const id in done) if (done[id][2] === a.email && !l.some(f => f.id === id)) { delete done[id]; doneCh = true; }
+        for (const [id, fs] of by) {
+          if (ed.nb && ed.nb.id === id) continue;
+          let need = false; const now_ = [];
+          for (const f of fs) {
+            const d = done[f.id]; if (d && d[0] === f.md5Checksum && (sNow() - Date.parse(f.modifiedTime) > HERE_MS || L.where.has(id))) continue;
+            let h; try { h = JSON.parse(await media({ email:a.email }, f.id)); } catch { continue; }
+            if (!h || h.nb !== id || typeof h.dev !== 'string') continue;
+            seenAt(h); const fp = hash(JSON.stringify([h.seals, h.ops])); now_.push([f.id, [f.md5Checksum, fp, a.email]]); if (!d || d[1] !== fp) need = true;
+          }
+          drawWhere(); if (!now_.length) continue;
+          const keep = () => { for (const [k, v] of now_) done[k] = v; doneCh = true; };
+          if (!need) { keep(); continue; }
+          if (await nbBusy(id)) continue;
+          const nb = await store.getNotebook(id); if (nb && !nb.deleted && (!eligible(nb) || nb.drive.email !== a.email)) { keep(); continue; }
+          const S = await start(id, a.email);
+          try {
+            if (nb && nb.deleted && !S.rec.joined) { keep(); continue; }
+            await pull(S); if (!S.err) { keep(); if (S.hot) did = true; clearTimeout(S.kickT); S.kickT = 0; if (S.rec.out.length) await push(S); if (S.trim) await compact(S); }
+          } finally { await stop(S); }
+        }
+        if (doneCh) lsSet(SEEN_KEY, done);
+      }
+    };
+    try { if (hasLocks) await navigator.locks.request('mynote-sweep', { ifAvailable:true }, l => l ? run() : null); else await run(); }
+    catch (e) { console.warn('live sweep', e); } finally { L.sweeping = false; }
+    drawWhere(); if (did) winRedraw();
+  }
+  // a notebook that is not open was renamed / deleted on the shelf: tell the other devices
+  async function shelfChange(nb) {
+    if (!nb || L.S && L.S.id === nb.id || !liveOn() || !idb || !nb.drive || !hasAccount(nb.drive.email)) return;
+    if (await nbBusy(nb.id)) return;
+    const S = await start(nb.id, nb.drive.email); nb = await store.getNotebook(nb.id);
+    try { if (nb && S.rec.joined && !(ed.nb && ed.nb.id === nb.id)) { await diffNb(S, nb); if (S.rec.out.length) { S.ownRead = true; if (nb.deleted) S.trim = true; clearTimeout(S.kickT); S.kickT = 0; await push(S); if (S.trim) await compact(S); } } } finally { await stop(S); }
+  }
+  setInterval(() => { if (!ed.nb) sweep(); }, 15e3); setTimeout(() => { if (!ed.nb) sweep(); }, 5000);
+  document.addEventListener('visibilitychange', () => {
+    const S = L.S;
+    if (document.visibilityState === 'hidden') { if (S) { if (ed.page && isOpen(S) && S.rec.joined && S.cold && !busyHand()) diffPage(S, ed.page); flush(S); clearTimeout(S.kickT); S.kickT = 0; push(S); } }
+    else if (S) { S.startAt = now(); S.foundAt = 0; loop(S); } else sweep();
+  });
+  window.addEventListener('online', () => { const S = L.S; if (S) { S.err = 0; S.foundAt = 0; loop(S); } });
+  window.addEventListener('offline', () => { if (L.S) setState(L.S, 'offline'); });
+
+  /* ---- the little button in the editor's top bar, and its sheet ---- */
+  const btn = $('#liveBtn'), whoEl = btn.querySelector('b');
+  const TXT = { wait:'Đang nối với Drive…', send:'Đang gửi…', ok:'Đã đồng bộ', offline:'Mất mạng. Có mạng lại sẽ tự gửi tiếp.', login:'Cần đăng nhập lại Google để đồng bộ tiếp.', err:'Đồng bộ đang trục trặc, sẽ tự thử lại.' };
+  const look = S => peers(S).length ? 'link' : S.status;
+  function drawBtn() { const S = L.S; btn.hidden = !S; if (!S) return; const who = [...S.devs].filter(([id]) => isHere(S, id)).map(x => x[1].name).join(', '); if (whoEl.textContent !== who) { whoEl.textContent = who; btn.classList.toggle('with', !!who); } const st = look(S); if (btn.dataset.s === st) return; btn.dataset.s = st; btn.setAttribute('aria-label', 'Đồng bộ giữa các máy'); btn.title = st === 'link' ? 'Nối thẳng cùng Wi-Fi' : TXT[st]; }
+  async function relogin() { const S = L.S; if (!S) return; try { gacc.tokens.delete(S.email); await getToken(S.email, true); S.err = 0; loop(S); } catch (e) { toast(gErrText(e)); } }
+  btn.onclick = () => { if (L.S && L.S.status === 'login') relogin(); else sheet(); };
+  function sheet() {
+    openSheet((s, close) => {
+      const st = el('p', { class:'live-st' }), list = el('div', { class:'menu-list' });
+      const name = el('input', { class:'input', type:'text', id:'devName', maxlength:'40', value:deviceName(), autocomplete:'off' });
+      name.addEventListener('change', () => { const d = lsGet(DEV_KEY, liveDev); d.name = name.value.trim() === deviceDefaultName() ? '' : name.value.trim(); liveDev.name = d.name; lsSet(DEV_KEY, d); if (!d.name) name.value = deviceName(); if (L.S) { L.S.headDirty = true; kick(L.S); } });
+      const sw = el('span', { class:'switch', 'data-on':liveOn() ? '1' : '0' });
+      const tog = el('button', { class:'menu-item', type:'button', onclick:async () => { lsSet(LIVE_KEY, !liveOn()); sw.dataset.on = liveOn() ? '1' : '0'; if (ed.nb) await attach(); draw(); } }, [ el('span', { text:'Tự đồng bộ giữa các máy' }), sw ]);
+      const draw = () => {
+        const S = L.S; st.textContent = !liveOn() ? 'Đang tắt.' : !S ? (ed.nb && !ed.nb.drive ? 'Sổ này chỉ lưu trên máy. Chọn chỗ lưu trên Google Drive thì mới đồng bộ được.' : 'Mở một sổ có lưu trên Google Drive để đồng bộ.') : peers(S).length ? 'Đang nối thẳng cùng Wi-Fi. Nét viết hiện bên kia gần như ngay.' : TXT[S.status] + (S.status === 'err' && S.errText ? ' ' + S.errText : '');
+        list.textContent = ''; const ds = S ? [...S.devs] : []; if (!ds.length && S) list.append(el('p', { class:'menu-hint', text:'Chưa thấy máy nào khác mở sổ này.' }));
+        for (const [id, d] of ds) { const c = S.rtc.get(id), up = c && c.ch && c.ch.readyState === 'open'; list.append(el('div', { class:'menu-item', style:'cursor:default' }, [ el('b', { translate:'no', text:d.name }), el('span', { style:'margin-left:auto;font-size:13px;color:var(--muted)', text:up ? 'Đang mở · nối thẳng cùng Wi-Fi' : fresh(d) ? 'Đang mở · qua Google Drive' : 'Không mở sổ này' }) ])); }
+      };
+      draw(); const iv = setInterval(() => { if (!s.isConnected) clearInterval(iv); else draw(); }, 1000);
+      s.append(el('h2', { text:'Đồng bộ giữa các máy' }), st, el('div', { class:'section-label menu-sec', text:'Máy khác' }), list, el('div', { class:'field' }, [ el('label', { for:'devName', text:'Tên máy này' }), name ]), el('div', { class:'menu-list' }, tog), el('p', { class:'menu-hint', text:'Nét viết chỉ đi giữa các máy của ông và Google Drive của ông, luôn mã hoá, không qua server nào khác.' }),
+        el('div', { class:'sheet-actions' }, [ el('button', { class:'btn btn-ghost', type:'button', text:'Đồng bộ ngay', onclick:() => { const S = L.S; if (!S) { sweep(true); return; } S.err = 0; S.foundAt = 0; loop(S); kick(S); } }), el('button', { class:'btn btn-primary', type:'button', text:'Xong', onclick:close }) ]));
+    });
+  }
+  const nbT = new Map();
+  function nbSaved(nb) {
+    if (!nb) return; if (ed.nb && ed.nb.id === nb.id) { poke('nb'); return; }
+    clearTimeout(nbT.get(nb.id)); nbT.set(nb.id, setTimeout(() => { nbT.delete(nb.id); shelfChange(nb).catch(e => console.warn('live', e)); }, 1200));
+  }
+  return { mark, attach, detach, poke, saved, nbSaved, ink, inkEnd, sheet, sweep, shelfChange, L, diffPage, applyOps, peers };
+}
+try { live = makeLive(); } catch (e) { console.warn('live sync off', e); live = null; } // (if this part ever fails to start, the app itself still opens)
+
 async function boot() {
   const B = window.__boot || {}; B.step = 'open-db';
   idb = await openIDB(); B.step = 'read-notebooks';
