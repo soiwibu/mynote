@@ -6460,10 +6460,10 @@ const deviceName = () => (lsGet(DEV_KEY, liveDev) || liveDev).name || deviceDefa
 
 function makeLive() {
   const SEAL_AT = 32 * 1024, FILE_MAX = 1.5e6, RTC_MAX = 60 * 1024;
-  const CLK_KEY = 'mynote.liveclock', PEND_KEY = 'mynote.livepend', clk0 = lsGet(CLK_KEY, null);
-  const L = { S:null, bg:null, attachN:0, sweeping:false, sweepAt:0, off:Number.isFinite(clk0) ? clk0 : 0, clk:Number.isFinite(clk0), srv:0, where:new Map() };
+  const CLK_KEY = 'mynote.liveclock', PEND_KEY = 'mynote.livepend', CLKF_KEY = 'mynote.liveclockfile', clk0 = lsGet(CLK_KEY, null);
+  const L = { S:null, bg:null, attachN:0, sweeping:false, sweepAt:0, off:Number.isFinite(clk0) ? clk0 : 0, clk:null, clkN:0, srv:0, where:new Map() };
   const HERE_MS = 150e3, DAY = 864e5, sNow = () => now() + L.off; // (Drive's clock, so two devices with different clocks agree on who is here now and which change is newer)
-  const setClock = t => { t = Date.parse(t); if (!t) return; L.off = Math.round(t - now()); L.clk = true; L.srv = Math.max(L.srv, t); lsSet(CLK_KEY, L.off); };
+  const setClock = t => { t = Date.parse(t); if (!t) return; L.off = Math.round(t - now()); L.clk = [now(), performance.now()]; L.srv = Math.max(L.srv, t); lsSet(CLK_KEY, L.off); };
 
   /* ---- what was last synced, kept on this device (its own database, so a problem here can never touch the notes) ---- */
   let dbP = null;
@@ -6510,7 +6510,7 @@ function makeLive() {
   const isOpen = S => !!(ed.nb && ed.nb.id === S.id && L.S === S);
   const nbRef = async S => S.nb || (S.nb = await store.getNotebook(S.id));
   const pageRef = async (S, id) => (isOpen(S) && lay.pages.find(p => p.id === id)) || await store.getPage(id);
-  const tick = S => (S.rec.hlc = Math.max(sNow(), S.rec.hlc + 1));
+  const tick = (S, o) => (S.rec.hlc = Math.max(sNow(), S.rec.hlc + 1, (o ? o[0] : 0) + 1)); // (o = what the change replaces: always newer than that)
   function hash(s) { // 53-bit string hash (cyrb53)
     let a = 0xdeadbeef, b = 0x41c6ce57;
     for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
@@ -6559,7 +6559,7 @@ function makeLive() {
      before the page was written), missing strokes were not erased by anyone: they are fetched again instead of being removed everywhere. */
   function diffPage(S, pg, cold) {
     const st = pstate(S, pg.id), e = st.e, known = st.upd > 0, stale = cold && known && (pg.upd || 0) < st.upd;
-    const stamp = o => { if (!cold) return tick(S); const t = Math.max((o ? o[0] : 0) + 1, Math.min(now(), pg.upd || 1) + L.off); S.rec.hlc = Math.max(S.rec.hlc, t); return t; };
+    const stamp = o => { if (!cold) return tick(S, o); const t = Math.max((o ? o[0] : 0) + 1, Math.min(now(), pg.upd || 1) + L.off); S.rec.hlc = Math.max(S.rec.hlc, t); return t; };
     const put = (key, sig, val) => { const o = e[key]; if (o && o[1] === sig) return; const t = stamp(o); e[key] = [t, sig, 1]; emit(S, [pg.id, key, t, val()]); };
     const here = new Set();
     for (const id of nameStrokes(pg)) here.add('s' + id);
@@ -6577,16 +6577,16 @@ function makeLive() {
       const t = stamp(o); e[key] = [t, '', 1]; emit(S, [pg.id, key, t, null]);
     }
     const r = S.rec.root['p' + pg.id];
-    if (r && r[1] && r[1] !== pageSig(pg, r[3])) { const t = tick(S); S.rec.root['p' + pg.id] = [t, pageSig(pg, r[3]), 1, r[3]]; emit(S, ['', 'p' + pg.id, t, pageVal(pg, r[3])]); }
+    if (r && r[1] && r[1] !== pageSig(pg, r[3])) { const t = tick(S, r); S.rec.root['p' + pg.id] = [t, pageSig(pg, r[3]), 1, r[3]]; emit(S, ['', 'p' + pg.id, t, pageVal(pg, r[3])]); }
     if (st.upd !== pg.upd) { st.upd = pg.upd || 1; touch(S, pg.id); }
   }
   async function diffNb(S, nb) {
     const R = S.rec.root;
-    if (nb.deleted) { if (R.m && R.m[1]) { const t = tick(S); R.m = [t, '', 1]; forgetPages(S); emit(S, ['', 'm', t, null]); } return; }
-    if (!R.m || R.m[1] !== nbSig(nb)) { const t = tick(S); R.m = [t, nbSig(nb), 1]; emit(S, ['', 'm', t, nbVal(nb)]); }
+    if (nb.deleted) { if (R.m && R.m[1]) { const t = tick(S, R.m); R.m = [t, '', 1]; forgetPages(S); emit(S, ['', 'm', t, null]); } return; }
+    if (!R.m || R.m[1] !== nbSig(nb)) { const t = tick(S, R.m); R.m = [t, nbSig(nb), 1]; emit(S, ['', 'm', t, nbVal(nb)]); }
     const recs = new Map(); for (const id of nb.pageIds) { const r = R['p' + id]; if (!r || !r[1]) { const p = await pageRef(S, id); if (p) recs.set(id, p); } }
     const ids = nb.pageIds.slice(), set = new Set(ids);
-    for (const k in R) if (k[0] === 'p' && R[k][1] && !set.has(k.slice(1))) { const t = tick(S); R[k] = [t, '', 1]; S.pst.delete(k.slice(1)); touch(S, k.slice(1)); emit(S, ['', k, t, null]); }
+    for (const k in R) if (k[0] === 'p' && R[k][1] && !set.has(k.slice(1))) { const t = tick(S, R[k]); R[k] = [t, '', 1]; S.pst.delete(k.slice(1)); touch(S, k.slice(1)); emit(S, ['', k, t, null]); }
     // pages keep a position number; only pages that really moved (not in the longest run already in order) get a new one
     const pos = ids.map(id => { const r = R['p' + id]; return r && r[1] ? r[3] : null; });
     const tails = [], back = new Array(ids.length).fill(-1);
@@ -6603,7 +6603,7 @@ function makeLive() {
     for (let i = 0; i < ids.length; i++) {
       const k = 'p' + ids[i], r = R[k]; if (r && r[1] && r[3] === np[i]) continue;
       const p = recs.get(ids[i]) || await pageRef(S, ids[i]); if (!p) continue;
-      const t = tick(S); R[k] = [t, pageSig(p, np[i]), 1, np[i]]; emit(S, ['', k, t, pageVal(p, np[i])]);
+      const t = tick(S, r); R[k] = [t, pageSig(p, np[i]), 1, np[i]]; emit(S, ['', k, t, pageVal(p, np[i])]);
       if ((!r || !r[1]) && S.cold) diffPage(S, p); // (a new page brings its content along)
     }
   }
@@ -6805,8 +6805,32 @@ function makeLive() {
     catch (e) { if (e && e.status === 404) folders_.delete(S.email); throw e; }
   }
   const media = async (S, id) => (await gfetch(S.email, GAPI + '/files/' + encodeURIComponent(id) + '?alt=media', { cache:'no-store' })).text();
-  // (Drive's time, once per device, before anything gets a stamp: a device with a wrong clock must not win or lose every time)
-  async function clock(S) { if (L.clk) return; const id = await create(S, 'mynote-clock', { mynoteKind:'clock' }, '0'); gTrash(S.email, id).catch(() => {}); }
+  // Drive's time, asked once each time the app starts and again if this device's clock was moved while it runs: a device with a wrong clock must not
+  // win or lose every time. It is the time Drive writes on one tiny file of this device.
+  const clockOk = () => !!L.clk && Math.abs((now() - L.clk[0]) - (performance.now() - L.clk[1])) < 60e3;
+  async function clock(S) {
+    if (!clockOk()) {
+      const m = lsGet(CLKF_KEY, {}); let f = null;
+      if (m[S.email]) { try { f = await (await gfetch(S.email, GUP + '/' + encodeURIComponent(m[S.email]) + '?uploadType=media&fields=modifiedTime', { method:'PATCH', headers:{ 'Content-Type':'application/json' }, body:'0' })).json(); } catch (e) { if (e.status !== 404) throw e; } }
+      if (f) setClock(f.modifiedTime); else { m[S.email] = await create(S, 'mynote-clock', { mynoteKind:'clock', mynoteDev:liveDev.id }, '0'); lsSet(CLKF_KEY, m); }
+      L.clkN++; S.pushAt = S.foundAt = S.beatAt = S.retryAt = S.pdfAt = 0; S.hot = now(); clearTimeout(S.kickT); S.kickT = 0; // (waits counted with the old clock no longer mean anything)
+    }
+    if (S.rec.hlc > sNow() + 300e3) { S.rec.hlc = sNow(); touch(S); } // (it had run ahead while the clock was wrong)
+  }
+  // Changes stamped more than a day ahead were refused by the other devices: they get a stamp of now, in the same order, and are sent again
+  async function restamp(S) {
+    if (S.clkN === L.clkN || S.pushing) return; const r = S.rec, lim = sNow() + DAY - 600e3, l = [];
+    for (const k in r.root) if (r.root[k][2] && r.root[k][0] > lim) l.push([r.root[k], '']);
+    for (const [pid, st] of S.pst) for (const k in st.e) if (st.e[k][2] && st.e[k][0] > lim) l.push([st.e[k], pid]);
+    if (l.length) {
+      S.pushing = true;
+      try {
+        for (const [o, pid] of l.sort((a, b) => a[0][0] - b[0][0])) { o[0] = tick(S); touch(S, pid); }
+        const n = r.out.length, ops = await snapshot(S, false); r.out = ops.concat(r.out.slice(n)); r.headOps = []; r.trim = true; S.headDirty = true; touch(S); // (trim: the parts with the wrong stamps go when the notebook is closed)
+      } finally { S.pushing = false; }
+    }
+    S.clkN = L.clkN;
+  }
   // Old parts go to Drive's trash, never deleted for good, and only files that Drive itself says are this device's parts of this notebook
   async function trashSeals(S, old) {
     const l = (await find(S.email, 'mynoteSeal', S.id)).filter(f => old.includes(f.id) && (f.properties || {}).mynoteDev === liveDev.id);
@@ -6841,7 +6865,7 @@ function makeLive() {
         if (r.headId) {
           try { await gfetch(S.email, GUP + '/' + encodeURIComponent(r.headId) + '?uploadType=media&fields=id,modifiedTime', { method:'PATCH', headers:{ 'Content-Type':'application/json' }, body:text }).then(x => x.json()).then(f => setClock(f.modifiedTime)); S.beatAt = now(); }
           catch (e) { if (e.status !== 404) throw e; await lostFiles(S); return; }
-        } else { r.headId = await create(S, 'mynote-head-' + S.id, { mynoteKind:'head', mynoteHead:S.id, mynoteDev:liveDev.id }, text); r.headAt = now(); }
+        } else { r.headId = await create(S, 'mynote-head-' + S.id, { mynoteKind:'head', mynoteHead:S.id, mynoteDev:liveDev.id }, text); r.headAt = sNow(); }
         if (r.headOps !== ops) { const sealed = !ops.length; r.headOps = ops; if (!sealed) r.out.splice(0, n); }
         touch(S);
       } catch (e) { S.headDirty = S.headDirty || wasDirty || !r.out.length; throw e; }
@@ -6850,7 +6874,7 @@ function makeLive() {
     finally { S.pushing = false; if ((S.again || r.out.length || S.headDirty) && !S.dead) kick(S); }
   }
   // this device's files were deleted from Drive by hand: send everything again
-  async function lostFiles(S) { const r = S.rec; r.headId = ''; r.headOps = []; r.seals = []; r.pdfUp = {}; S.pdfCheck = true; r.out = await snapshot(S, true); touch(S); }
+  async function lostFiles(S) { const r = S.rec; r.headId = ''; r.headOps = []; r.seals = []; r.pdfUp = {}; S.pdfCheck = true; const n = r.out.length, ops = await snapshot(S, true); r.out = ops.concat(r.out.slice(n)); touch(S); }
   // the current notebook as ops, with their original stamps. all = everything; otherwise only what this device wrote last
   async function snapshot(S, all) {
     const out = [], R = S.rec.root, nb = await nbRef(S);
@@ -6868,14 +6892,14 @@ function makeLive() {
   }
   // many old files: replace this device's own ones with one fresh copy of what still counts
   async function compact(S) {
-    const r = S.rec; if (!r.joined || S.pushing || r.out.length || (r.seals.length <= 16 && !S.trim)) return;
+    const r = S.rec; if (!r.joined || S.pushing || r.out.length || (r.seals.length <= 16 && !S.trim && !r.trim)) return;
     S.pushing = true;
     try {
       for (const p of S.pages) await store.putPage(p);
       const old = r.seals.slice(), ops = await snapshot(S, false); if (r.out.length) return;
       r.seals = []; try { await seal(S, ops); } catch (e) { r.seals = old; throw e; }
       r.headOps = []; S.headDirty = true; S.pushing = false; await push(S);
-      if (!S.headDirty && !S.err) { S.trim = false; await trashSeals(S, old); }
+      if (!S.headDirty && !S.err) { await trashSeals(S, old); S.trim = r.trim = false; touch(S); }
     } catch (e) { console.warn('live compact', e); } finally { S.pushing = false; }
   }
   async function readHead(S, id, text) {
@@ -6915,12 +6939,12 @@ function makeLive() {
     const H = S.rec.heads, text = await media(S, f.id), sum = hash(text);
     if (H[f.id] && H[f.id].sum === sum) { if (f.md5) H[f.id].md5 = f.md5; return; }
     await readHead(S, f.id, text); if (S.dead) return;
-    const fresh = !H[f.id]; H[f.id] = { sum, md5:f.md5 || '', dev:f.dev || '', at:f.at || now() }; if (!fresh && !f.md5) { S.hot = now(); H[f.id].at = now(); }
+    const fresh = !H[f.id]; H[f.id] = { sum, md5:f.md5 || '', dev:f.dev || '', at:f.at || sNow() }; if (!fresh && !f.md5) { S.hot = now(); H[f.id].at = sNow(); }
     touch(S);
   }
   async function discover(S) {
     await syncFolder(S.email); const r = S.rec, l = await find(S.email, 'mynoteHead', S.id); S.foundAt = now(); for (const f of l) L.srv = Math.max(L.srv, Date.parse(f.modifiedTime) || 0);
-    if (r.headId && !l.some(f => f.id === r.headId) && now() - (r.headAt || 0) > 180e3 && r.joined) { await syncFolder(S.email, true); await lostFiles(S); }
+    if (r.headId && !l.some(f => f.id === r.headId) && sNow() - (r.headAt || 0) > 180e3 && r.joined) { await syncFolder(S.email, true); await lostFiles(S); }
     for (const id in r.heads) if (!l.some(f => f.id === id)) delete r.heads[id];
     for (const f of l) {
       const dev = (f.properties || {}).mynoteDev || '', at = Date.parse(f.modifiedTime) || 0;
@@ -6937,14 +6961,15 @@ function makeLive() {
       const r = S.rec; await clock(S);
       if (!r.joined) {
         setState(S, 'wait'); await discover(S); if (S.dead) return;
-        await coldDiff(S); r.joined = true; S.cold = true; S.headDirty = true; S.pdfCheck = true; touch(S);
+        await coldDiff(S); r.joined = true; S.cold = true; S.clkN = L.clkN; S.headDirty = true; S.pdfCheck = true; touch(S);
       } else {
         if (!S.cold) { S.cold = true; await coldDiff(S); }
+        await restamp(S);
         if (S.reread) { r.heads = {}; r.seen = {}; S.ownRead = false; S.foundAt = 0; await applyOps(S, r.out.slice(), true); }
         const linked = [...S.rtc.values()].some(c => c.ch && c.ch.readyState === 'open');
         if (!S.foundAt || now() - S.foundAt > (linked ? 30e3 : 8000)) await discover(S);
         else {
-          const others = Object.entries(r.heads).filter(([id, h]) => h.dev !== liveDev.id && now() - (h.at || 0) < 864e5);
+          const others = Object.entries(r.heads).filter(([id, h]) => h.dev !== liveDev.id && sNow() - (h.at || 0) < DAY);
           await Promise.all(others.map(([id, h]) => readFile(S, { id, dev:h.dev }).catch(e => { if (e && e.status === 404) delete r.heads[id]; else throw e; })));
         }
         S.reread = false;
@@ -7055,7 +7080,7 @@ function makeLive() {
     S.kickT = setTimeout(() => { S.kickT = 0; push(S); }, Math.max(0, (S.pushAt || 0) + gap - now()));
   }
   function delay(S) {
-    if (S.err) return Math.max(1000, S.retryAt - now());
+    if (S.err) return Math.min(60e3, Math.max(1000, S.retryAt - now()));
     if (peers(S).length) return 5000;
     if (S.startAt && now() - S.startAt < 20e3) return 1000;
     const q = now() - S.hot; return q < 120e3 ? 700 : q < 600e3 ? 2500 : 5000;
@@ -7124,7 +7149,7 @@ function makeLive() {
 
   /* ---- bookshelf: notebooks changed on (or made by) another device while nothing is open here ---- */
   async function sweep(force) {
-    if (L.sweeping || !liveOn() || !idb || document.visibilityState === 'hidden' || navigator.onLine === false || (!force && now() - L.sweepAt < 12e3)) return;
+    if (L.sweeping || !liveOn() || !idb || document.visibilityState === 'hidden' || navigator.onLine === false || (!force && Math.abs(now() - L.sweepAt) < 12e3)) return;
     L.sweeping = true; L.sweepAt = now(); let did = false;
     const run = async () => {
       for (const id of Object.keys(lsGet(PEND_KEY, {}))) { const nb = await store.getNotebook(id); if (nb) await shelfChange(nb).catch(e => console.warn('live', e)); else pend(id, false); }
@@ -7167,7 +7192,7 @@ function makeLive() {
     const S = await start(nb.id, nb.drive.email); nb = await store.getNotebook(nb.id); let left = false;
     try {
       if (nb && S.rec.joined && !(ed.nb && ed.nb.id === nb.id)) {
-        await diffNb(S, nb);
+        left = true; await clock(S); await diffNb(S, nb); await restamp(S); left = false;
         if (S.rec.out.length || nb.deleted && lsGet(PEND_KEY, {})[nb.id]) {
           left = true; pend(S.id, true); S.ownRead = true; if (nb.deleted) S.trim = true; clearTimeout(S.kickT); S.kickT = 0; await push(S); if (S.trim) await compact(S);
           if (nb.deleted && !S.err && !S.rec.out.length) await trashPdfs(S, nb);
