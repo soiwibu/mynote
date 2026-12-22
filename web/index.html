@@ -7013,10 +7013,10 @@ function makeLive() {
     for (const id of ids) if (!used.has(id)) for (const f of await find(S.email, 'mynotePdf', id)) if ((f.parents || []).includes(dir)) await gTrash(S.email, f.id);
   }
   async function seal(S, ops) {
-    let part = [], n = 0;
-    const put = async () => { if (part.length) S.rec.seals.push(await create(S, 'mynote-seal-' + S.id, { mynoteSeal:S.id, mynoteDev:liveDev.id }, '[' + part.join(',') + ']')); part = []; n = 0; };
+    let part = [], n = 0; const made = []; // (the list is looked up after the upload: it can be replaced meanwhile)
+    const put = async () => { if (part.length) { const id = await create(S, 'mynote-seal-' + S.id, { mynoteSeal:S.id, mynoteDev:liveDev.id }, '[' + part.join(',') + ']'); S.rec.seals.push(id); made.push(id); } part = []; n = 0; };
     for (const s of ops) { if (n && n + s.length > FILE_MAX) await put(); part.push(s); n += s.length; }
-    await put();
+    await put(); return made;
   }
   const size = a => { let n = 0; for (const s of a) n += s.length + 1; return n; };
   // only the last change of each thing has to travel (typing makes one per key)
@@ -7025,7 +7025,7 @@ function makeLive() {
   // The head got long: its ops move to a sealed file in the background, while new changes keep going out at once. Until that file is there the head still has them.
   function sealSoon(S) {
     if (S.sealing || S.dead) return; const ops = S.rec.headOps.slice();
-    S.sealing = seal(S, ops).then(() => { S.sealed = new Set([...(S.sealed || []), ...ops]); touch(S); }).catch(e => { console.warn('live seal', e); if (limited(e)) slower(S); }).finally(() => { S.sealing = null; });
+    S.sealing = seal(S, ops).then(made => { if (!made.every(id => S.rec.seals.includes(id))) return; S.sealed = new Set([...(S.sealed || []), ...ops]); touch(S); }).catch(e => { console.warn('live seal', e); if (limited(e)) slower(S); }).finally(() => { S.sealing = null; });
   }
   async function push(S) {
     if (S.pushing || !S.rec.joined || !S.ownRead) { S.again = true; return; }
@@ -7120,7 +7120,8 @@ function makeLive() {
   const drawWhere = () => document.querySelectorAll('[data-live]').forEach(c => mark(c, c.dataset.live));
   // several reads of one file can be under way at once: they are handled one after another, and an answer older than one already handled is dropped
   async function readFile(S, f) {
-    const q = ++S.asked, text = await media(S, f.id);
+    const q = ++S.asked, had = f.listed && S.pre && S.pre.get(f.id); if (had) S.pre.delete(f.id);
+    let text = had ? await had : null; if (text === null) text = await media(S, f.id); else f = { ...f, md5:'' }; // (downloaded ahead: it may be older than the list says, so the next list looks again)
     return (S.readP = (S.readP || Promise.resolve()).catch(() => {}).then(async () => {
       if (S.dead || q < (S.read.get(f.id) || 0)) return; S.read.set(f.id, q);
       const H = S.rec.heads, sum = hash(text);
@@ -7156,16 +7157,16 @@ function makeLive() {
       const dev = (f.properties || {}).mynoteDev || '', at = Date.parse(f.modifiedTime) || 0;
       if (dev === liveDev.id && !r.headId) r.headId = f.id;
       const own = f.id === r.headId; if (own && S.ownRead) continue;
-      if (!r.heads[f.id] || !r.heads[f.id].md5 || r.heads[f.id].md5 !== f.md5Checksum || (!S.met.has(f.id) && sNow() - at < HERE_MS)) await readFile(S, { id:f.id, md5:f.md5Checksum, dev, at });
+      if (!r.heads[f.id] || !r.heads[f.id].md5 || r.heads[f.id].md5 !== f.md5Checksum || (!S.met.has(f.id) && sNow() - at < HERE_MS)) await readFile(S, { id:f.id, md5:f.md5Checksum, dev, at, listed:true });
       if (own) { S.ownRead = true; delete r.heads[f.id]; } else if (r.heads[f.id]) r.heads[f.id].at = Math.max(r.heads[f.id].at || 0, at);
     }
-    S.ownRead = true;
+    S.ownRead = true; S.pre = null;
   }
-  // opening a notebook synced before: its known files are read right away, not after Drive's list of files has come
+  // Opening a notebook synced before: its known files are downloaded while the folder check and Drive's list are on their way. Nothing in them is looked at
+  // until discover() has found the folder private and the file in the list of the person's own private files; otherwise the text is thrown away.
   function early(S) {
-    const r = S.rec;
-    if (r.headId && !S.ownRead) readFile(S, { id:r.headId, dev:liveDev.id }).then(() => { if (S.dead) return; S.ownRead = true; delete r.heads[r.headId]; kick(S); }).catch(() => {});
-    for (const [id, h] of Object.entries(r.heads)) if (id !== r.headId && h.dev !== liveDev.id && sNow() - (h.at || 0) < DAY) readFile(S, { id, dev:h.dev }).catch(() => {});
+    const r = S.rec, ids = Object.entries(r.heads).filter(([id, h]) => h.dev !== liveDev.id && sNow() - (h.at || 0) < DAY).map(x => x[0]); if (r.headId && !S.ownRead) ids.push(r.headId);
+    S.pre = new Map(ids.map(id => [id, media(S, id).catch(() => null)]));
   }
   async function pull(S) {
     if (S.pulling || S.dead) return; S.pulling = true;
@@ -7178,7 +7179,7 @@ function makeLive() {
         if (!S.cold) { S.cold = true; await coldDiff(S); }
         await restamp(S);
         if (S.reread) { r.heads = {}; r.seen = {}; S.took.clear(); S.ownRead = false; S.foundAt = 0; await applyOps(S, r.out.slice(), true); }
-        if (!S.foundAt) early(S);
+        if (!S.foundAt && !S.err) early(S);
         if (!S.foundAt || now() - S.foundAt > (far(S).length ? 4000 : peers(S).length ? 30e3 : 2400)) await discover(S);
         else {
           const others = Object.entries(r.heads).filter(([id, h]) => h.dev !== liveDev.id && sNow() - (h.at || 0) < DAY);
@@ -7189,7 +7190,7 @@ function makeLive() {
       ok(S); kick(S);
       if (S.pdfCheck && now() - (S.pdfAt || 0) > 10e3) { S.pdfCheck = false; S.pdfAt = now(); pdfs(S).catch(e => { S.pdfCheck = true; console.warn('live pdf', e); }); }
     } catch (e) { fail(S, e); }
-    finally { S.pulling = false; }
+    finally { S.pulling = false; S.pre = null; }
   }
   /* original PDF files: uploaded once by the device that has them, fetched once by the others */
   async function pdfs(S) {
