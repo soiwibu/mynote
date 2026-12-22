@@ -1,0 +1,64 @@
+name: Build Mac app
+on:
+  push:
+    branches: [main]
+    paths: ['mac/**', '.github/workflows/mac.yml']
+  pull_request:
+    paths: ['mac/**', '.github/workflows/mac.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dmg:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mac
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      # One build time for the file names (MyNote-Mac-2026-12-22_1430.dmg) and the version the app shows, like the Android app.
+      - name: Stamp build
+        run: |
+          echo "MAC_NAME=MyNote-Mac-$(TZ=America/Vancouver date +%Y-%m-%d_%H%M)" >> "$GITHUB_ENV"
+          STAMP="$(TZ=America/Vancouver date '+%Y-%m-%d %H:%M')" node -e '
+            const fs = require("fs"), n = Number(process.env.GITHUB_RUN_NUMBER);
+            const c = JSON.parse(fs.readFileSync("config.json")); c.build = n; c.name = `${n} · ${process.env.STAMP}`; fs.writeFileSync("config.json", JSON.stringify(c));
+            const p = JSON.parse(fs.readFileSync("package.json")); p.version = `1.0.${n}`; fs.writeFileSync("package.json", JSON.stringify(p, null, 2));'
+      - run: npm ci
+      - run: npm test
+      - name: Build .dmg and .zip
+        run: npm run dist
+        env:
+          CSC_FOR_PULL_REQUEST: 'true' # sign pull request builds too (ad hoc, no certificate or secret involved), so they are tested as they ship
+      # Installs from the .dmg the way a person does, opens the real app and checks that it loads, then tries the self-update swap.
+      - name: Try the app
+        run: node test/mac-smoke.mjs "dist/$MAC_NAME.dmg" "dist/$MAC_NAME.zip"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: MyNote-Mac-test
+          path: |
+            mac/dist/smoke*.png
+            mac/dist/${{ env.MAC_NAME }}.dmg
+            mac/dist/${{ env.MAC_NAME }}.zip
+  # Only builds from main become a public download. The write permission lives in this job alone, which runs none of the
+  # build tools. "--latest=false" keeps the newest Android release as GitHub's "latest", where the Android app looks for updates.
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: dmg
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh run download "$GITHUB_RUN_ID" --name MyNote-Mac-test --dir out
+      - run: >
+          gh release create "mac-v$GITHUB_RUN_NUMBER" out/*.dmg out/*.zip
+          --target "$GITHUB_SHA" --latest=false --title "MyNote cho Mac $GITHUB_RUN_NUMBER"
+          --notes "Tải tệp .dmg bên dưới, mở ra rồi kéo MyNote vào Applications. Tệp .zip là để app tự cập nhật."
