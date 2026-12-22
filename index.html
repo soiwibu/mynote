@@ -7,8 +7,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' data: blob: https://www.googleapis.com https://accounts.google.com https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://accounts.google.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <script>
-// iPhone, iPad (which calls itself a Mac, but has a touch screen): tapping a small text field must not zoom the whole page in, because pinching it back out is off here
-if (/iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) document.querySelector('meta[name=viewport]').content += ',maximum-scale=1';
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // (an iPad's Safari says it is a Mac)
+// tapping a small text field must not zoom the whole page in, because pinching it back out is off here
+if (IOS) document.querySelector('meta[name=viewport]').content += ',maximum-scale=1';
 </script>
 <meta name="theme-color" content="#ECEEF2">
 <script>try{var _t=(JSON.parse(localStorage.getItem("somuc.prefs"))||{}).theme;if(_t==="light"||_t==="dark")document.documentElement.setAttribute("data-theme",_t)}catch(e){}</script>
@@ -3006,7 +3007,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-22 o';
+const APP_BUILD = '2026-12-22 p';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -3015,7 +3016,6 @@ function revertPalmMove() {
   stopAnim(); ed.tx = sn.tx; ed.ty = sn.ty; if (ed.s !== sn.s) { ed.s = sn.s; scheduleRez(); } applyTransform();
 }
 // a resting hand has a much bigger contact than a fingertip. Not on iPhone / iPad: Safari reports much bigger contacts for an ordinary fingertip, so a finger was taken for a palm and could not draw (there the pen check above keeps the hand out)
-const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 function isPalm(e) { return !IOS && Math.max(e.width || 0, e.height || 0) >= 40; }
 function dropTouchGestures() {
   if (!gesture.touches.size) return;
@@ -4332,7 +4332,7 @@ async function addAccount() {
   gacc.tokens.set(email, t); saveTokens(); gacc.needLogin.delete(email);
   const a = { email, name:p.name || email, pic:/^https:\/\//.test(p.picture || '') ? p.picture : '' };
   const i = gacc.list.findIndex(x => x.email === email); if (i >= 0) gacc.list[i] = a; else gacc.list.push(a);
-  saveAccounts(); updateDriveChip(); renderLibrary();
+  saveAccounts(); updateDriveChip(); renderLibrary(); if (live) live.favSoon(300);
   return a;
 }
 function removeAccount(email) {
@@ -4351,6 +4351,7 @@ async function getToken(email, interactive) {
   else { if (!interactive) throw { code:'need_login', email }; nt = await webToken(email); }
   gacc.tokens.set(email, nt); saveTokens();
   if (gacc.needLogin.delete(email)) updateDriveChip();
+  if (interactive && live) live.favSoon(300);
   return nt.token;
 }
 
@@ -5192,10 +5193,12 @@ function cloudFileCard(f, parentId) {
   ]));
 }
 /* Favourites ("Mục hay truy cập"): app-only shortcuts to Drive folders and files, shown at the top of the Cloud tab.
-   Kept in this device's localStorage only (account, id, name, path); nothing is written to Drive. */
+   Kept in this device's localStorage (account, id, name, path). The list of each Gmail also goes to that Gmail's own Drive, so the
+   person's other devices show the same Favourites (favSync in makeLive); the starred files themselves are never touched. */
 const ICON_STAR = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg>';
 const cloudFavs = () => { const l = lsGet('mynote.cloudFavs', []); return Array.isArray(l) ? l : []; };
-const saveFavs = l => lsSet('mynote.cloudFavs', l);
+const saveFavs = l => { lsSet('mynote.cloudFavs', l); if (live) live.favSoon(1200); };
+const favLook = () => { if (live) live.favSoon(0, 10e3); }; // Favourites are on screen: another device may have starred something
 const isFav = (email, id) => cloudFavs().some(x => x.email === email && x.id === id);
 const plainStack = st => fullStack(st).map(x => ({ id:x.id, name:x.name, ...(x.virtual ? { virtual:true } : {}) }));
 // the saved Drive path of a favourite, turned into a stack that starts at its last folder
@@ -5334,6 +5337,7 @@ function renderCloud(host) {
     const rf = el('button', { class:'icon-btn sm cloud-refresh', type:'button', 'aria-label':'Làm mới', onclick:() => { cloudNav.cache.clear(); renderLibrary(); } }); rf.innerHTML = ICON_REFRESH; acts.append(rf);
   }
   if (!cloudNav.email) {
+    favLook();
     if (!favs.length) shelf.append(el('p', { class:'shelf-empty', text:'Bấm ⋯ ở một thư mục hay file trên Drive › “Thêm vào Mục hay truy cập” để ghim nó ra đây, lần sau bấm một cái là vào liền.' }));
     // one group per Gmail, in the user's account order (Gmails no longer connected go last); ▲▼ on each header moves it
     const pos = e => { const i = gacc.list.findIndex(a => a.email === e); return i < 0 ? 1e9 : i; };
@@ -5802,6 +5806,7 @@ async function offCacheFile(email, f, keep) {
   }
 }
 async function syncOffline() {
+  if (IOS) return; // (iPhone / iPad: the starred files are many and big, often on mobile data, and Safari clears them after a while; there they open straight from Drive)
   if (offState.running) { offState.again = true; return; }
   if (!navigator.onLine || !gacc.list.length) return;
   offState.running = true; offState.err = ''; offStatus();
@@ -5851,7 +5856,7 @@ async function offPurge(email) {
   for (const st of [ 'files', 'lists', 'thumbs' ]) for (const k of await offKeys(st)) if (String(k).startsWith(email + '|')) await offDel(st, k);
 }
 function offStatus() {
-  const n = document.querySelector('.cloud-off'); if (!n) return;
+  const n = document.querySelector('.cloud-off'); if (!n || IOS) return;
   n.textContent = offState.running ? 'Đang tải Mục hay truy cập về máy…' : !navigator.onLine ? 'Đang không có mạng · mở từ bản trên máy' : offState.at ? 'Có sẵn ngoài mạng · cập nhật lúc ' + new Date(offState.at).toLocaleTimeString(LANG === 'en' ? 'en-US' : 'vi-VN', { hour:'2-digit', minute:'2-digit' }) : '';
 }
 let offTimer = 0;
@@ -6637,8 +6642,7 @@ function deviceDefaultName() {
   const ua = navigator.userAgent || '';
   const m = /Android [\d.]+; ([^;)]+?)(?: Build\/[^;)]*)?(?:; wv)?\)/.exec(ua);
   if (/Android/.test(ua)) return m && m[1].trim().length > 1 ? m[1].trim().slice(0, 40) : 'Android';
-  if (/iP(hone|od)/.test(ua)) return 'iPhone';
-  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad'; // (an iPad's Safari says it is a Mac)
+  if (IOS) return /iP(hone|od)/.test(ua) ? 'iPhone' : 'iPad';
   const br = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
   const os = /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Máy';
   return br ? os + ' · ' + br : os;
@@ -7512,6 +7516,82 @@ function makeLive() {
   window.addEventListener('online', () => { const S = L.S; if (S) { S.err = 0; S.foundAt = 0; loop(S); } });
   window.addEventListener('offline', () => { if (L.S) setState(L.S, 'offline'); });
 
+  /* ---- Favourites (Mục hay truy cập): the same list on every device ----
+     Each Gmail's Favourites are one small private file in the sync folder of that Gmail's Drive: [id, stamp, value or 0 when unstarred, place in the list].
+     A device compares its list with what it last synced (FAVST_KEY), stamps what changed, takes in what is newer in the file and writes the file only when it
+     knows something newer. Every device keeps the whole state, so when two write at once the one that got overwritten puts its part back on its next look. */
+  const FAVST_KEY = 'mynote.favState', FAV_KEEP = 180 * DAY, favRead = new Map(), favQ = { t:0, at:0, busy:false, next:0 };
+  const favIdOk = s => typeof s === 'string' && /^[\w-]{5,200}$/.test(s), favTxt = (s, n) => typeof s === 'string' ? s.slice(0, n) : '';
+  const favVal = x => ({ name:favTxt(x.name, 300) || '?', mimeType:favTxt(x.mimeType, 150), size:/^\d{1,16}$/.test(x.size) ? String(x.size) : '', parentId:favIdOk(x.parentId) ? x.parentId : null,
+    stack:(Array.isArray(x.stack) ? x.stack : []).filter(y => y && typeof y.id === 'string' && /^[\w-]{1,200}$/.test(y.id)).slice(0, 60).map(y => ({ id:y.id, name:favTxt(y.name, 300), ...(y.virtual ? { virtual:true } : {}) })), at:Number.isFinite(x.at) ? x.at : 0 });
+  const favSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const favNewer = (a, b) => { if (a[0] !== b[0]) return a[0] - b[0]; const p = JSON.stringify(a), q = JSON.stringify(b); return p < q ? -1 : p > q ? 1 : 0; };
+  const favPut = (m, id, e) => { const o = m.get(id); if (!o || favNewer(e, o) > 0) m.set(id, e); }; // the newest change of an item wins
+  function favRows(rows, m = new Map()) { // (nothing in the file is trusted: rows that are not well formed are left out)
+    if (Array.isArray(rows)) for (const r of rows) if (Array.isArray(r) && favIdOk(r[0]) && Number.isFinite(r[1]) && r[1] >= 0 && r[1] < sNow() + DAY && Number.isFinite(r[3])) favPut(m, r[0], [r[1], r[2] && typeof r[2] === 'object' ? favVal(r[2]) : 0, r[3]]);
+    return m;
+  }
+  async function favSync(email) {
+    const A = { email, rec:{ hlc:0 } }, isMine = x => x && x.email === email && favIdOk(x.id);
+    let files = (await find(email, 'mynoteKind', 'favs')).filter(f => f.mimeType === 'application/json').sort((a, b) => a.createdTime < b.createdTime ? -1 : 1);
+    if (!files.length && !cloudFavs().some(isMine) && !(lsGet(FAVST_KEY, {})[email])) return; // (nothing starred anywhere: leave this Drive alone)
+    const dir = await syncFolder(email); files = files.filter(f => (f.parents || []).includes(dir)); // (the tag alone is not enough: someone a file was once shared with could have put it on)
+    await clock(A);
+    const remote = new Map();
+    for (const f of files) {
+      let c = favRead.get(f.id);
+      if (!c || !f.md5Checksum || c[0] !== f.md5Checksum) { const text = await media(A, f.id); let j = null; try { j = JSON.parse(text); } catch {} c = [f.md5Checksum, j && j.app === 'mynote' ? j.favs : null]; favRead.set(f.id, c); }
+      favRows(c[1], remote);
+    }
+    // from here to the end of the block nothing waits, so the list can't change in between
+    const l = cloudFavs(), seen = new Set(), mine = l.filter(x => isMine(x) && !seen.has(x.id) && seen.add(x.id)), all = lsGet(FAVST_KEY, {}), was = Array.isArray(all[email]) ? favRows(all[email]) : null;
+    let hi = sNow(); for (const m of [remote, was || []]) for (const [, e] of m) hi = Math.max(hi, e[0] + 1);
+    const st = was || new Map(remote);
+    if (!was) { // first time on this device: both lists are put together, what is only here goes after what is already there
+      let last = 0; for (const [, e] of st) if (e[1]) last = Math.max(last, e[2]);
+      for (const x of mine) { const o = st.get(x.id), v = favVal(x), at = Math.min(Math.max(0, v.at) || 1, hi); if (!o || (!o[1] && at > o[0])) st.set(x.id, [at, v, ++last]); }
+    } else {
+      for (const [id, e] of st) if (e[1] && !seen.has(id)) st.set(id, [hi++, 0, 0]);
+      let prev = 0, prevId = ''; // (same place on two devices: the id decides, as in the sort below, so nobody has to renumber)
+      for (const x of mine) {
+        const e = st.get(x.id), v = favVal(x), pos = e && e[1] && (e[2] > prev || e[2] === prev && x.id > prevId) ? e[2] : prev + 1;
+        if (!e || pos !== e[2] || !favSame(v, e[1])) st.set(x.id, [hi++, v, pos]);
+        prev = pos; prevId = x.id;
+      }
+      for (const [id, e] of remote) favPut(st, id, e);
+    }
+    for (const [id, e] of st) if (!e[1] && e[0] < sNow() - FAV_KEEP) st.delete(id);
+    const now_ = [...st].filter(([, e]) => e[1]).sort((a, b) => a[1][2] - b[1][2] || (a[0] < b[0] ? -1 : 1)).map(([id, e]) => ({ email, id, ...e[1] }));
+    const changed = !favSame(now_, mine.map(x => ({ email, id:x.id, ...favVal(x) })));
+    if (changed) {
+      const next = l.filter(x => !isMine(x)).concat(now_); lsSet('mynote.cloudFavs', next);
+      if (!favSame(cloudFavs(), next)) throw new Error('favourites not saved'); // (storage full: keep the old state, or the next look would take the missing ones for unstarred)
+    }
+    const rows = [...st].map(([id, e]) => [id, ...e]); all[email] = rows; lsSet(FAVST_KEY, all);
+    if (changed) { winRedraw(); offSoon(1500); }
+    // Drive gets the list when this device knows something the file does not
+    if (files.length < 2 && ![...st].some(([id, e]) => !remote.has(id) || favNewer(e, remote.get(id)) > 0)) return;
+    await syncFolder(email, true); // (stops here when the folder has been shared with someone)
+    const text = JSON.stringify({ v:1, app:'mynote', favs:rows });
+    if (files.length) { const f = await (await gfetch(email, GUP + '/' + encodeURIComponent(files[0].id) + '?uploadType=media&fields=id,modifiedTime', { method:'PATCH', headers:{ 'Content-Type':'application/json' }, body:text })).json(); setClock(f.modifiedTime); }
+    else await create(A, 'mynote-favs', { mynoteKind:'favs' }, text);
+    for (const f of files.slice(1)) await gTrash(email, f.id).catch(() => {}); // (two devices made the file at the same moment: one is enough)
+    favQ.next = favQ.next || 3000; // (one more look, in case another device wrote over it at the same moment)
+  }
+  async function favRun() {
+    clearTimeout(favQ.t); favQ.t = 0; if (favQ.busy) { favQ.next = 1000; return; }
+    if (!liveOn() || !gacc.list.length || navigator.onLine === false) return;
+    favQ.busy = true; favQ.at = now();
+    const run = async () => { for (const a of gacc.list.slice()) try { await favSync(a.email); } catch (e) { if (!(e && ['need_login', 'canceled', 'offline', 'sync_shared'].includes(e.code))) console.warn('favourites', e); } };
+    try { if (hasLocks) await navigator.locks.request('mynote-favs', run); else await run(); } catch (e) { console.warn('favourites', e); }
+    finally { const ms = favQ.next; favQ.busy = false; favQ.next = 0; if (ms) favSoon(ms); }
+  }
+  // looks in ms; with `rest`, only when the last look was longer ago than that
+  function favSoon(ms, rest) { if (rest && Math.abs(now() - favQ.at) < rest) return; clearTimeout(favQ.t); favQ.t = setTimeout(favRun, ms); }
+  favSoon(3500); setInterval(() => { if (!ed.nb && document.visibilityState !== 'hidden') favSoon(0, 45e3); }, 60e3);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { if (favQ.t) favRun(); } else if (!ed.nb) favSoon(200, 10e3); });
+  window.addEventListener('online', () => favSoon(1500));
+
   /* ---- the little button in the editor's top bar, and its sheet ---- */
   const btn = $('#liveBtn'), whoEl = btn.querySelector('b');
   const TXT = { wait:'Đang nối với Drive…', send:'Đang gửi…', ok:'Đã đồng bộ', offline:'Mất mạng. Có mạng lại sẽ tự gửi tiếp.', login:'Cần đăng nhập lại Google để đồng bộ tiếp.', err:'Đồng bộ đang trục trặc, sẽ tự thử lại.' };
@@ -7541,7 +7621,7 @@ function makeLive() {
     if (!nb) return; if (ed.nb && ed.nb.id === nb.id) { poke('nb'); return; }
     clearTimeout(nbT.get(nb.id)); nbT.set(nb.id, setTimeout(() => { nbT.delete(nb.id); shelfChange(nb).catch(e => console.warn('live', e)); }, 1200));
   }
-  return { mark, attach, detach, poke, saved, nbSaved, ink, inkEnd, rub, drag, dragEnd, over, sheet, sweep, shelfChange, L, diffPage, applyOps, peers };
+  return { mark, attach, detach, poke, saved, nbSaved, ink, inkEnd, rub, drag, dragEnd, over, sheet, sweep, shelfChange, favSoon, favRun, L, diffPage, applyOps, peers };
 }
 try { live = makeLive(); } catch (e) { console.warn('live sync off', e); live = null; } // (if this part ever fails to start, the app itself still opens)
 
