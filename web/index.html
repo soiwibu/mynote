@@ -5531,7 +5531,7 @@ function pdfWant() {
     if (has < base) ask(pg, base, seen ? 0 : 1, off + (seen ? (has ? 5e5 : 0) : (P[i] > mid) === (lay.dir > 0) ? 0 : 5e5));
     else if (seen && has < full && !docMoving) ask(pg, full, 2, live ? 0 : 1 + off);
   }
-  if (!best && a >= 0 && !docMoving && !gesture.drawing) {
+  if (!best && a >= 0 && (!docMoving || lay.hz) && !gesture.drawing) { // (turning pages sideways: also between two flicks, so quick page turning keeps finding pages ready)
     const ahead = base * base * 1.5 * 4 < PDF_KEEP_PX ? 2 : 1;
     for (let j = 1; j <= ahead && !best; j++) {
       const pg = lay.pages[lay.dir > 0 ? b + j : a - j]; if (!pg || !pg.bg) continue;
