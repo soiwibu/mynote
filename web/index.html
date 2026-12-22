@@ -2151,7 +2151,7 @@ function resizeCanvases() {
   for (const c of [inkC, liveC]) { c.width = cw; c.height = ch; Object.assign(c.style, css); }
   inkC.style.mixBlendMode = inkLo.style.mixBlendMode = ed.page.bg ? 'multiply' : 'normal';
   pageEl.classList.add('tiled');
-  redrawInk(!loStale);
+  redrawInk(!loStale); if (live) live.over();
   return true;
 }
 let rezT = null;
@@ -2233,9 +2233,9 @@ function redrawInk(tileOnly) {
   if (!ed.page) return;
   inkX.setTransform(1,0,0,1,0,0); inkX.clearRect(0, 0, inkC.width, inkC.height);
   inkT(inkX);
-  const hid = ed.hidden, strokes = ed.page.strokes;
+  const hid = ed.hidden, away = live && live.L.hid, strokes = ed.page.strokes; // (away: being dragged on another device right now, drawn on the layer above)
   const vx0 = ed.ox, vy0 = ed.oy, vx1 = ed.ox + inkC.width / ed.k, vy1 = ed.oy + inkC.height / ed.k;
-  drawStrokes(inkX, strokes, s => { if (hid && hid.has(s)) return false; const b = s.bb; return !(b && (b[2] < vx0 || b[0] > vx1 || b[3] < vy0 || b[1] > vy1)); });
+  drawStrokes(inkX, strokes, s => { if (hid && hid.has(s) || away && away.has(s)) return false; const b = s.bb; return !(b && (b[2] < vx0 || b[0] > vx1 || b[3] < vy0 || b[1] > vy1)); });
   // the soft whole-page copy only shows while the page moves, so it is redrawn a moment later (or right when a move starts),
   // not on every undo / erase / highlight: the on-screen ink above is all that has to be ready at once
   codeInk();
@@ -2848,7 +2848,7 @@ function beginStroke(e) {
   const s = { t: t === 'hl' ? 'hl' : 'pen', c: st.c, w, arr:[pt.x, pt.y, pr], sp:pr };
   gesture.drawing = { id:e.pointerId, s, type:e.pointerType, startT:performance.now(), drawn:1, hx:e.clientX, hy:e.clientY, hold:0, snapped:null };
   armHold();
-  liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); inkT(liveX);
+  liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); if (live) live.over(); inkT(liveX);
   if (s.t === 'pen') { liveX.fillStyle = s.c; liveX.beginPath(); liveX.arc(pt.x, pt.y, penWidth(w, pr)/2, 0, Math.PI*2); liveX.fill(); codeLive({ p:s.arr, w, c:s.c }); }
   else renderLiveHL();
 }
@@ -2863,14 +2863,14 @@ function trySnapShape(d) {
 function renderLiveFull() {
   const d = gesture.drawing, s = d.s;
   if (s.t !== 'pen') { renderLiveHL(); return; }
-  liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); inkT(liveX);
+  liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); if (live) live.over(); inkT(liveX);
   codeInk(); strokePen(liveX, { p:s.arr, w:s.w, c:s.c }); d.drawn = s.arr.length / 3;
 }
 function extendStroke(e) {
   const d = gesture.drawing, s = d.s, a = s.arr;
   if (d.snapped) {
     // after snapping, a straight line keeps following the pen; other shapes stay put until the pen lifts
-    if (d.snapped.kind === 'line') { const pt = toPage(e); d.snapped.b = [pt.x, pt.y]; s.arr = shapePoints(d.snapped, d.pr); renderLiveFull(); }
+    if (d.snapped.kind === 'line') { const pt = toPage(e); d.snapped.b = [pt.x, pt.y]; s.arr = shapePoints(d.snapped, d.pr); renderLiveFull(); if (live) live.ink(d); }
     return;
   }
   if (Math.hypot(e.clientX - d.hx, e.clientY - d.hy) > 5) { d.hx = e.clientX; d.hy = e.clientY; armHold(); }
@@ -2890,13 +2890,14 @@ function extendStroke(e) {
   } else { if (!d.raf) d.raf = requestAnimationFrame(() => { d.raf = 0; renderLiveHL(); }); }
 }
 function renderLiveHL() {
-  const s = gesture.drawing.s; liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); inkT(liveX);
+  const s = gesture.drawing.s; liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height); if (live) live.over(); inkT(liveX);
   liveX.save(); liveX.globalAlpha = 0.55; liveX.strokeStyle = s.c; liveX.lineWidth = s.w; liveX.lineCap = 'round'; liveX.lineJoin = 'round'; hlPath(liveX, s.arr); liveX.stroke(); liveX.restore(); codeInk();
 }
 function endStroke(cancel) {
   const d = gesture.drawing; if (!d) return; gesture.drawing = null; if (d.raf) cancelAnimationFrame(d.raf); clearTimeout(d.hold);
   liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0,0,liveC.width,liveC.height);
-  if (cancel) { codeInk(); if (live) live.inkEnd(true, d); return; }
+  if (live) { live.inkEnd(cancel, d); live.over(); }
+  if (cancel) { codeInk(); return; }
   const s = d.s; const p = new Float32Array(s.arr);
   const stroke = { t:s.t, c:s.c, w:s.w, p, bb:bbox(p, s.w) };
   ed.page.strokes.push(stroke);
@@ -2926,7 +2927,7 @@ function eraseAt(pt) {
     }
     if (touched) { g.items.push({ stroke:s, index:i }); strokes.splice(i, 1); hit = true; }
   }
-  g.last = pt;
+  g.last = pt; if (hit && live) live.rub();
   if (hit && !g.raf) g.raf = requestAnimationFrame(() => { g.raf = 0; redrawInk(true); }); // (while erasing only the on-screen tile is repainted; the soft whole-page copy is redone once when the eraser lifts, see endErase)
 }
 function showRing(e, on) {
@@ -2957,7 +2958,7 @@ function erasePartAt(pt, r) {
     for (let j = 0; j <= n; j++) { if (j < n && keep[j]) { if (st < 0) st = j; } else if (st >= 0) { if (j - st >= 2) { const q = p.slice(st*3, j*3); pieces.push({ t:s.t, c:s.c, w:s.w, p:q, bb:bbox(q, s.w) }); } st = -1; } }
     strokes.splice(i, 1, ...pieces); hit = true; g.changed = true;
   }
-  g.last = pt;
+  g.last = pt; if (hit && live) live.rub();
   if (hit && !g.raf) g.raf = requestAnimationFrame(() => { g.raf = 0; redrawInk(true); }); // (while erasing only the on-screen tile is repainted; the soft whole-page copy is redone once when the eraser lifts, see endErase)
 }
 function beginErase(e) { const part = tset.eraser.mode === 'part'; gesture.erase = { id:e.pointerId, type:e.pointerType, items:[], last:null, part, before: part ? takeSnap() : null, changed:false }; eraseAt(toPage(e)); showRing(e, true); }
@@ -2968,15 +2969,15 @@ function endErase() {
 }
 function cancelErase() {
   const g = gesture.erase; if (!g) return; gesture.erase = null; showRing(null, false); if (g.raf) cancelAnimationFrame(g.raf);
-  if (g.part) { if (g.changed) restoreSnap(g.before); return; }
+  if (g.part) { if (g.changed) { restoreSnap(g.before); if (live) live.poke(); } return; }
   for (const it of g.items.sort((a, b) => a.index - b.index)) ed.page.strokes.splice(it.index, 0, it.stroke);
-  redrawInk();
+  redrawInk(); if (live && g.items.length) live.poke();
 }
 
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-22 k';
+const APP_BUILD = '2026-12-22 l';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -3475,7 +3476,7 @@ function renderSelLive() {
     if (g.over) for (const n of codesEl.children) { const t = n._code.t, L = codeLayout(t), m = sel.texts.has(t.id) ? k : 1, x = m === 1 && !sel.texts.has(t.id) ? t.x : t.x * k + ex, y = m === 1 && !sel.texts.has(t.id) ? t.y : t.y * k + ey; selOverX.setTransform(ed.s * selOver.width / stageSize().w, 0, 0, ed.s * selOver.width / stageSize().w, ed.tx * selOver.width / stageSize().w, ed.ty * selOver.width / stageSize().w); selOverX.clearRect(x, y, L.w * t.s * m, L.h * t.s * m); }
   }
   for (const im of ed.page.images) if (sel.images.has(im.id)) { const n = imgsEl.querySelector(`[data-id="${im.id}"]`); if (n) Object.assign(n.style, { left:(im.x * k + ex) + 'px', top:(im.y * k + ey) + 'px', width:(im.w * k) + 'px', height:(im.h * k) + 'px' }); }
-  const b = g.bb; sel.live = [b[0] * k + ex, b[1] * k + ey, b[2] * k + ex, b[3] * k + ey]; placeSelUI();
+  const b = g.bb; sel.live = [b[0] * k + ex, b[1] * k + ey, b[2] * k + ex, b[3] * k + ey]; placeSelUI(); if (live) live.drag(g, k, ex, ey);
 }
 function endSelDrag(cancel) {
   const g = gesture.sel; if (!g) return; gesture.sel = null; if (g.raf) cancelAnimationFrame(g.raf);
@@ -3483,6 +3484,7 @@ function endSelDrag(cancel) {
   ed.hidden = null; if (sel) sel.live = null;
   if (g.over) { selOver.hidden = true; selOverX.setTransform(1, 0, 0, 1, 0, 0); selOverX.clearRect(0, 0, selOver.width, selOver.height); pageEl.classList.remove('selmv'); }
   const moved = Math.abs(g.dx) > 0.01 || Math.abs(g.dy) > 0.01 || Math.abs(g.k - 1) > 0.001;
+  if (live) { live.dragEnd(g, !cancel && moved && !!sel); live.over(); }
   if (cancel || !moved || !sel) { redrawInk(); renderTexts(); renderImages(); placeSelUI(); return; }
   const { k, ex, ey } = selXform(g);
   if (g.mode === 'move' && lay.pages.length > 1) { const tj = pageUnderSel(g, k, ex, ey); if (tj !== ed.idx && selMoveToPage(tj, k, ex, ey)) return; } // dropped on another page: the content moves there
@@ -6600,11 +6602,11 @@ function deviceDefaultName() {
 const deviceName = () => (lsGet(DEV_KEY, liveDev) || liveDev).name || deviceDefaultName();
 
 function makeLive() {
-  const SEAL_AT = 32 * 1024, FILE_MAX = 1.5e6, RTC_MAX = 60 * 1024;
+  const SEAL_AT = 24 * 1024, HEAD_MAX = 200 * 1024, FILE_MAX = 1.5e6, RTC_MAX = 60 * 1024;
   const CLK_KEY = 'mynote.liveclock', PEND_KEY = 'mynote.livepend', CLKF_KEY = 'mynote.liveclockfile', clk0 = lsGet(CLK_KEY, null);
   const L = { S:null, bg:null, attachN:0, sweeping:false, sweepAt:0, off:Number.isFinite(clk0) ? clk0 : 0, clk:null, clkN:0, srv:0, where:new Map() };
   const HERE_MS = 150e3, DAY = 864e5, sNow = () => now() + L.off; // (Drive's clock, so two devices with different clocks agree on who is here now and which change is newer)
-  const setClock = t => { t = Date.parse(t); if (!t) return; L.off = Math.round(t - now()); L.clk = [now(), performance.now()]; L.srv = Math.max(L.srv, t); lsSet(CLK_KEY, L.off); };
+  const setClock = t => { t = Date.parse(t); if (!t) return; if (!clockOk()) L.clkN++; L.off = Math.round(t - now()); L.clk = [now(), performance.now()]; L.srv = Math.max(L.srv, t); lsSet(CLK_KEY, L.off); };
 
   /* ---- what was last synced, kept on this device (its own database, so a problem here can never touch the notes) ---- */
   let dbP = null;
@@ -6620,7 +6622,7 @@ function makeLive() {
     let rec = a.result;
     if (rec && rec.email !== email) { await dropState(nbId); rec = null; } // (the notebook moved to another Gmail: start over there)
     const S = { id:nbId, email, rec:rec || { id:nbId, email, joined:false, hlc:0, headId:'', headOps:[], seals:[], out:[], heads:{}, seen:{}, root:{}, pdfUp:{} },
-      pst:new Map(), devs:new Map(), pages:new Set(), stDirty:new Set(), saveT:0, sess:'', rtc:new Map(), sig:{}, headDirty:false, status:'wait', hot:0, err:0, nbDirty:false, dead:false };
+      pst:new Map(), devs:new Map(), pages:new Set(), stDirty:new Set(), saveT:0, sess:'', rtc:new Map(), sig:{}, headDirty:false, status:'wait', hot:0, act:0, slow:1, slowAt:0, took:new Map(), met:new Set(), fly:new Map(), asked:0, read:new Map(), err:0, nbDirty:false, dead:false };
     if (rec) for (const p of b.result) S.pst.set(p.id, p);
     return S;
   }
@@ -6673,7 +6675,7 @@ function makeLive() {
   /* ---- local changes -> ops ---- */
   function emit(S, op) {
     const s = JSON.stringify(op); S.rec.out.push(s); touch(S, op[0]);
-    (S.fresh = S.fresh || []).push(s);
+    (S.fresh = S.fresh || []).push(s); S.act = now();
     if (!S.freshT) S.freshT = setTimeout(() => { S.freshT = 0; const f = S.fresh; S.fresh = []; rtcSendOps(S, f); kick(S); }, 0);
   }
   // gives every stroke an id and a place in the drawing order. Ids of old strokes come from their content, so two devices that already
@@ -6929,15 +6931,17 @@ function makeLive() {
   const folders_ = new Map();
   function syncFolder(email, again) {
     let c = folders_.get(email); if (!c) folders_.set(email, c = { id:'', at:0, p:null });
-    if (c.p) return c.p; if (c.id && !again && now() - c.at < 30e3) return Promise.resolve(c.id);
-    return c.p = (async () => {
+    const age = Math.abs(now() - c.at);
+    if (c.id && !again && age < 30e3) { if (age > 12e3 && !c.p) look().catch(() => {}); return Promise.resolve(c.id); } // (looked at again in the background, so writing never waits for it)
+    return c.p || look();
+    function look() { return c.p = (async () => {
       if (c.id) { const f = await info(email, c.id); if (f && !f.trashed && priv(f)) { c.at = now(); return c.id; } c.id = ''; }
       const all = (await findAll(email, 'mynoteKind', 'folder')).filter(f => f.mimeType === FOLDER_MIME).sort((a, b) => a.createdTime < b.createdTime ? -1 : 1), mine = all.filter(priv);
       if (all.length && !mine.length) throw { code:'sync_shared', name:all[0].name };
       if (mine.length) c.id = mine[0].id;
       else c.id = (await (await gfetch(email, GAPI + '/files?fields=id', { method:'POST', headers:{ 'Content-Type':'application/json; charset=UTF-8' }, body:JSON.stringify({ name:'MyNote đồng bộ (đừng xoá)', mimeType:FOLDER_MIME, properties:{ mynoteKind:'folder' } }) })).json()).id;
       c.at = now(); return c.id;
-    })().finally(() => { c.p = null; });
+    })().finally(() => { c.p = null; }); }
   }
   async function create(S, name, props, text) {
     const b = 'mynote' + uid(), meta = { name, mimeType:'application/json', parents:[await syncFolder(S.email)], properties:props };
@@ -6954,8 +6958,8 @@ function makeLive() {
       const m = lsGet(CLKF_KEY, {}); let f = null;
       if (m[S.email]) { try { f = await (await gfetch(S.email, GUP + '/' + encodeURIComponent(m[S.email]) + '?uploadType=media&fields=modifiedTime', { method:'PATCH', headers:{ 'Content-Type':'application/json' }, body:'0' })).json(); } catch (e) { if (e.status !== 404) throw e; } }
       if (f) setClock(f.modifiedTime); else { m[S.email] = await create(S, 'mynote-clock', { mynoteKind:'clock', mynoteDev:liveDev.id }, '0'); lsSet(CLKF_KEY, m); }
-      L.clkN++; S.pushAt = S.foundAt = S.beatAt = S.retryAt = S.pdfAt = 0; S.hot = now(); clearTimeout(S.kickT); S.kickT = 0; // (waits counted with the old clock no longer mean anything)
     }
+    if (S.waitN !== L.clkN) { if (S.waitN !== undefined) { S.pushAt = S.foundAt = S.beatAt = S.retryAt = S.pdfAt = 0; S.hot = now(); clearTimeout(S.kickT); S.kickT = 0; } S.waitN = L.clkN; } // (waits counted with the old clock no longer mean anything)
     if (S.rec.hlc > sNow() + 300e3) { S.rec.hlc = sNow(); touch(S); } // (it had run ahead while the clock was wrong)
   }
   // Changes stamped more than a day ahead were refused by the other devices: they get a stamp of now, in the same order, and are sent again
@@ -6991,6 +6995,14 @@ function makeLive() {
     await put();
   }
   const size = a => { let n = 0; for (const s of a) n += s.length + 1; return n; };
+  // only the last change of each thing has to travel (typing makes one per key)
+  const opKey = s => { let q = 0, i = 0; for (; i < s.length; i++) if (s[i] === '"' && ++q === 4) break; return s.slice(0, i); }; // (ids and keys hold no quotes, see okId)
+  function slim(ops) { const last = new Map(); ops.forEach((s, i) => last.set(opKey(s), i)); return last.size === ops.length ? ops : ops.filter((s, i) => last.get(opKey(s)) === i); }
+  // The head got long: its ops move to a sealed file in the background, while new changes keep going out at once. Until that file is there the head still has them.
+  function sealSoon(S) {
+    if (S.sealing || S.dead) return; const ops = S.rec.headOps.slice();
+    S.sealing = seal(S, ops).then(() => { S.sealed = new Set([...(S.sealed || []), ...ops]); touch(S); }).catch(e => { console.warn('live seal', e); if (limited(e)) slower(S); }).finally(() => { S.sealing = null; });
+  }
   async function push(S) {
     if (S.pushing || !S.rec.joined || !S.ownRead) { S.again = true; return; }
     S.pushing = true; S.again = false; const r = S.rec;
@@ -6998,9 +7010,11 @@ function makeLive() {
       if (!r.out.length && !S.headDirty) return;
       await syncFolder(S.email);
       S.pushAt = now(); setState(S, 'send');
-      const n = r.out.length; let ops = r.headOps.concat(r.out.slice(0, n)); const wasDirty = S.headDirty; S.headDirty = false;
+      if (S.rtcP) await Promise.race([S.rtcP, new Promise(res => setTimeout(res, 400))]); // (the handshake goes along)
+      if (S.sealed) { const d = S.sealed; S.sealed = null; r.headOps = r.headOps.filter(s => !d.has(s)); }
+      const n = r.out.length; let ops = slim(r.headOps.concat(r.out.slice(0, n))); const wasDirty = S.headDirty; S.headDirty = false;
       try {
-        if (size(ops) > SEAL_AT) { await seal(S, ops); ops = []; r.headOps = []; r.out.splice(0, n); touch(S); }
+        if (size(ops) > HEAD_MAX) { await seal(S, ops); ops = []; r.headOps = []; r.out.splice(0, n); touch(S); }
         const head = { v:1, app:'mynote', nb:S.id, dev:liveDev.id, name:deviceName(), sess:S.sess, at:S.sess ? sNow() : 0, sig:S.sig, bk:dstate(S.id).pdfId || '', seals:r.seals };
         const text = JSON.stringify(head).slice(0, -1) + ',"ops":[' + ops.join(',') + ']}';
         if (r.headId) {
@@ -7008,8 +7022,9 @@ function makeLive() {
           catch (e) { if (e.status !== 404) throw e; await lostFiles(S); return; }
         } else { r.headId = await create(S, 'mynote-head-' + S.id, { mynoteKind:'head', mynoteHead:S.id, mynoteDev:liveDev.id }, text); r.headAt = sNow(); }
         if (r.headOps !== ops) { const sealed = !ops.length; r.headOps = ops; if (!sealed) r.out.splice(0, n); }
-        touch(S);
+        touch(S); if (size(r.headOps) > SEAL_AT) sealSoon(S);
       } catch (e) { S.headDirty = S.headDirty || wasDirty || !r.out.length; throw e; }
+      if (S.slow > 1 && now() - S.slowAt > 30e3) { S.slow /= 2; S.slowAt = now(); }
       ok(S);
     } catch (e) { fail(S, e); }
     finally { S.pushing = false; if ((S.again || r.out.length || S.headDirty) && !S.dead) kick(S); }
@@ -7033,7 +7048,7 @@ function makeLive() {
   }
   // many old files: replace this device's own ones with one fresh copy of what still counts
   async function compact(S) {
-    const r = S.rec; if (!r.joined || S.pushing || r.out.length || (r.seals.length <= 16 && !S.trim && !r.trim)) return;
+    const r = S.rec; if (S.sealing) await S.sealing; if (!r.joined || S.pushing || r.out.length || (r.seals.length <= 16 && !S.trim && !r.trim)) return;
     S.pushing = true;
     try {
       for (const p of S.pages) await store.putPage(p);
@@ -7046,13 +7061,15 @@ function makeLive() {
   async function readHead(S, id, text) {
     let h; try { h = JSON.parse(text); } catch { return; }
     if (!h || h.v !== 1 || h.nb !== S.id || typeof h.dev !== 'string' || !Array.isArray(h.ops) || !Array.isArray(h.seals)) return;
-    const own = h.dev === liveDev.id; if (own && id === S.rec.headId) { S.rec.headOps = h.ops.map(o => JSON.stringify(o)); S.rec.seals = h.seals.filter(okId); } // (what is really on Drive counts, in case the app was killed right after an upload)
+    const own = h.dev === liveDev.id; if (own && id === S.rec.headId && !S.ownRead) { S.rec.headOps = h.ops.map(o => JSON.stringify(o)); S.rec.seals = h.seals.filter(okId); } // (what is really on Drive counts, in case the app was killed right after an upload)
     const seals = h.seals.filter(x => okId(x) && !S.rec.seen[x]);
     for (let i = 0; i < seals.length; i += 4) {
       const got = await Promise.all(seals.slice(i, i + 4).map(x => media(S, x).then(t => { try { return JSON.parse(t); } catch { return null; } }).catch(e => { if (e && e.status === 404) return null; throw e; })));
       for (let j = 0; j < got.length; j++) { if (Array.isArray(got[j])) await applyOps(S, got[j], own); S.rec.seen[seals[i + j]] = 1; }
     }
-    await applyOps(S, h.ops, own); touch(S);
+    // (the head repeats its newest ops every time: those taken in before are not looked at again)
+    const took = S.took.get(id) || new Set(), name = o => Array.isArray(o) ? o[0] + ' ' + o[1] + ' ' + o[2] : '', next = new Set(h.ops.map(name));
+    await applyOps(S, h.ops.filter(o => !took.has(name(o))), own); S.took.set(id, next); touch(S);
     if (own) return;
     const d = S.devs.get(h.dev) || {}, was = isHere(S, h.dev); S.devs.set(h.dev, Object.assign(d, seenAt(h)));
     if (!was && isHere(S, h.dev) && L.S === S) toast(d.name + ' vừa mở sổ này.');
@@ -7067,7 +7084,8 @@ function makeLive() {
   /* who has a notebook open right now: the head says so, and is renewed every minute while the notebook is on screen */
   const seenAt = h => { const o = { name:String(h.name || '').slice(0, 40) || 'Máy khác', sess:typeof h.sess === 'string' ? h.sess : '', at:num(h.at, 0, 9e15) ? h.at : 0 }; let w = L.where.get(h.nb); if (!w) L.where.set(h.nb, w = new Map()); w.set(h.dev, o); return o; };
   const fresh = d => !!(d && d.sess && sNow() - d.at < HERE_MS);
-  const linkedTo = (S, dev) => { const c = S && S.rtc.get(dev); return !!(c && c.ch && c.ch.readyState === 'open'); };
+  const linkedTo = (S, dev) => { const c = S && S.rtc.get(dev); return !!(c && c.ch && c.ch.readyState === 'open' && c.pc.connectionState !== 'disconnected'); };
+  const far = S => [...S.devs].filter(([id, d]) => fresh(d) && !linkedTo(S, id)).map(x => x[0]); // (here, but only reachable through Drive)
   const isHere = (S, dev) => linkedTo(S, dev) || fresh(S.devs.get(dev));
   const namesAt = nbId => [...(L.where.get(nbId) || new Map()).values()].filter(fresh).map(d => d.name);
   function mark(card, nbId) {
@@ -7076,13 +7094,36 @@ function makeLive() {
     card.append(el('span', { class:'nb-live', translate:'no', title:t + ' đang mở' }, [ el('i'), el('span', { text:t }) ])); return card; // (green dot + device name = open there now)
   }
   const drawWhere = () => document.querySelectorAll('[data-live]').forEach(c => mark(c, c.dataset.live));
+  // several reads of one file can be under way at once: they are handled one after another, and an answer older than one already handled is dropped
   async function readFile(S, f) {
-    const H = S.rec.heads, text = await media(S, f.id), sum = hash(text);
-    if (H[f.id] && H[f.id].sum === sum) { if (f.md5) H[f.id].md5 = f.md5; return; }
-    await readHead(S, f.id, text); if (S.dead) return;
-    const fresh = !H[f.id]; H[f.id] = { sum, md5:f.md5 || '', dev:f.dev || '', at:f.at || sNow() }; if (!fresh && !f.md5) { S.hot = now(); H[f.id].at = sNow(); }
-    touch(S);
+    const q = ++S.asked, text = await media(S, f.id);
+    return (S.readP = (S.readP || Promise.resolve()).catch(() => {}).then(async () => {
+      if (S.dead || q < (S.read.get(f.id) || 0)) return; S.read.set(f.id, q);
+      const H = S.rec.heads, sum = hash(text);
+      const met = S.met.has(f.id); S.met.add(f.id); // (the first look after opening always counts, even with nothing new in it: it says who is here)
+      if (met && H[f.id] && H[f.id].sum === sum) { if (f.md5) H[f.id].md5 = f.md5; return; }
+      await readHead(S, f.id, text); if (S.dead) return;
+      const fresh = !H[f.id] || H[f.id].sum === sum; H[f.id] = { sum, md5:f.md5 || '', dev:f.dev || '', at:f.at || sNow() }; if (!fresh && !f.md5) { S.hot = now(); H[f.id].at = sNow(); }
+      touch(S);
+    }));
   }
+  /* Another device is in this notebook and there is no direct link to it: Drive can't tell us about a change, so its file is asked for again and again, the next
+     question going out before the last answer is back. What is left is Drive's own time to store and hand out the file.
+     Google allows 325,000 units a minute per person; a read is 200, so 4 a second for one other device is 48,000. */
+  function quick(S) {
+    clearTimeout(S.quickT); if (S.dead || L.S !== S) return;
+    const devs = far(S), idle = now() - Math.max(S.hot, S.act, S.startAt);
+    const every = !devs.length || !S.rec.joined || !S.cold || !S.ownRead || S.err || document.visibilityState === 'hidden' || navigator.onLine === false ? 0
+      : (idle < 20e3 ? 250 : idle < 120e3 ? 500 : 1000) * devs.length * S.slow;
+    S.quickT = setTimeout(() => quick(S), every || 500); if (!every) return;
+    for (const [id, h] of Object.entries(S.rec.heads)) {
+      if (!devs.includes(h.dev) || (S.fly.get(id) || 0) >= 4) continue;
+      S.fly.set(id, (S.fly.get(id) || 0) + 1);
+      readFile(S, { id, dev:h.dev }).catch(e => { if (limited(e)) slower(S); else if (e && e.status === 404) delete S.rec.heads[id]; }).finally(() => S.fly.set(id, S.fly.get(id) - 1));
+    }
+  }
+  const limited = e => !!e && (e.status === 429 || (e.status === 403 && /rate|quota/i.test(e.message || '')));
+  const slower = S => { S.slow = Math.min(8, S.slow * 2); S.slowAt = now(); };
   async function discover(S) {
     await syncFolder(S.email); const r = S.rec, l = await find(S.email, 'mynoteHead', S.id); S.foundAt = now(); for (const f of l) L.srv = Math.max(L.srv, Date.parse(f.modifiedTime) || 0);
     if (r.headId && !l.some(f => f.id === r.headId) && sNow() - (r.headAt || 0) > 180e3 && r.joined) { await syncFolder(S.email, true); await lostFiles(S); }
@@ -7091,10 +7132,16 @@ function makeLive() {
       const dev = (f.properties || {}).mynoteDev || '', at = Date.parse(f.modifiedTime) || 0;
       if (dev === liveDev.id && !r.headId) r.headId = f.id;
       const own = f.id === r.headId; if (own && S.ownRead) continue;
-      if (!r.heads[f.id] || !r.heads[f.id].md5 || r.heads[f.id].md5 !== f.md5Checksum) await readFile(S, { id:f.id, md5:f.md5Checksum, dev, at });
+      if (!r.heads[f.id] || !r.heads[f.id].md5 || r.heads[f.id].md5 !== f.md5Checksum || (!S.met.has(f.id) && sNow() - at < HERE_MS)) await readFile(S, { id:f.id, md5:f.md5Checksum, dev, at });
       if (own) { S.ownRead = true; delete r.heads[f.id]; } else if (r.heads[f.id]) r.heads[f.id].at = Math.max(r.heads[f.id].at || 0, at);
     }
     S.ownRead = true;
+  }
+  // opening a notebook synced before: its known files are read right away, not after Drive's list of files has come
+  function early(S) {
+    const r = S.rec;
+    if (r.headId && !S.ownRead) readFile(S, { id:r.headId, dev:liveDev.id }).then(() => { if (S.dead) return; S.ownRead = true; delete r.heads[r.headId]; kick(S); }).catch(() => {});
+    for (const [id, h] of Object.entries(r.heads)) if (id !== r.headId && h.dev !== liveDev.id && sNow() - (h.at || 0) < DAY) readFile(S, { id, dev:h.dev }).catch(() => {});
   }
   async function pull(S) {
     if (S.pulling || S.dead) return; S.pulling = true;
@@ -7106,9 +7153,9 @@ function makeLive() {
       } else {
         if (!S.cold) { S.cold = true; await coldDiff(S); }
         await restamp(S);
-        if (S.reread) { r.heads = {}; r.seen = {}; S.ownRead = false; S.foundAt = 0; await applyOps(S, r.out.slice(), true); }
-        const linked = [...S.rtc.values()].some(c => c.ch && c.ch.readyState === 'open');
-        if (!S.foundAt || now() - S.foundAt > (linked ? 30e3 : 8000)) await discover(S);
+        if (S.reread) { r.heads = {}; r.seen = {}; S.took.clear(); S.ownRead = false; S.foundAt = 0; await applyOps(S, r.out.slice(), true); }
+        if (!S.foundAt) early(S);
+        if (!S.foundAt || now() - S.foundAt > (far(S).length ? 4000 : peers(S).length ? 30e3 : 2400)) await discover(S);
         else {
           const others = Object.entries(r.heads).filter(([id, h]) => h.dev !== liveDev.id && sNow() - (h.at || 0) < DAY);
           await Promise.all(others.map(([id, h]) => readFile(S, { id, dev:h.dev }).catch(e => { if (e && e.status === 404) delete r.heads[id]; else throw e; })));
@@ -7154,15 +7201,20 @@ function makeLive() {
     return c;
   }
   // the link dropped (Wi-Fi change, the other device slept): shake hands again under a new session name
-  function rtcLost(S, dev, c) { const was = c.up; rtcClose(S, dev); delete S.sig[dev]; if (was && !S.dead && S.sess) { S.sess = uid(); S.headDirty = true; S.foundAt = 0; kick(S); loopSoon(S); } }
+  function rtcLost(S, dev, c) { const was = c.up; settle(S, c, c.pv || [], c.mv); rtcClose(S, dev); delete S.sig[dev]; if (was && !S.dead && S.sess) { S.sess = uid(); S.headDirty = true; S.foundAt = 0; kick(S); loopSoon(S); } }
   function rtcChannel(S, dev, c, ch) {
     c.ch = ch;
-    ch.onopen = () => { clearTimeout(c.to); c.up = true; delete S.sig[dev]; S.headDirty = true; kick(S); setState(S); }; // (the handshake is taken off Drive right away)
+    ch.onopen = () => { clearTimeout(c.to); c.up = true; delete S.sig[dev]; S.headDirty = true; S.linkAt = now(); S.foundAt = 0; kick(S); loopSoon(S); setState(S); }; // (the handshake is taken off Drive right away; what was written while linking up is fetched from Drive once more)
     ch.onclose = () => { if (S.rtc.get(dev) === c) rtcLost(S, dev, c); };
     ch.onmessage = e => {
       if (typeof e.data !== 'string' || e.data.length > 4 * RTC_MAX || S.dead) return; let m; try { m = JSON.parse(e.data); } catch { return; }
       if (!m) return; S.hot = now();
-      if (m.k === 'o' && Array.isArray(m.o) && S.cold && S.rec.joined) applyOps(S, m.o).catch(() => {}); else if (m.k === 'l' || m.k === 'x') preview(S, dev, m);
+      if (m.k === 'b') { // (a big one, in pieces)
+        if (m.j === 0) c.big = { n:m.n, a:[] }; const b = c.big; if (!b || !num(b.n, 1, 300) || m.n !== b.n || m.j !== b.a.length || typeof m.d !== 'string') { c.big = null; return; }
+        b.a.push(m.d); if (b.a.length < b.n) return; c.big = null; m = { k:'o', o:[b.a.join('')] };
+      }
+      if (m.k === 'o' && Array.isArray(m.o) && S.cold && S.rec.joined) { const shown = (c.pv || []).filter(p => p.done), mv = c.mv && c.mv.done ? c.mv : null; applyOps(S, m.o).catch(() => {}).then(() => settle(S, c, shown, mv)); }
+      else if ('lxunm'.includes(m.k) && typeof m.k === 'string') preview(S, dev, m);
     };
   }
   const gathered = pc => new Promise(res => { if (pc.iceGatheringState === 'complete') return res(); const t = setTimeout(res, 1500); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } }); });
@@ -7172,18 +7224,19 @@ function makeLive() {
     if (!h.sess) { if (cur) rtcClose(S, dev); return; }
     const sg = h.sig && typeof h.sig === 'object' ? h.sig[liveDev.id] : null, toMe = sg && sg.to === S.sess && typeof sg.sdp === 'string' && sg.sdp.length < 20000;
     try {
-      if (liveDev.id < dev) {
-        if (!cur || cur.to_ !== h.sess) {
-          if (S.devs.get(dev).tried === h.sess + S.sess) return; S.devs.get(dev).tried = h.sess + S.sess;
-          const c = rtcNew(S, dev, h.sess); rtcChannel(S, dev, c, c.pc.createDataChannel('mynote'));
-          c.to = setTimeout(() => { if (S.rtc.get(dev) === c && !c.up) { rtcClose(S, dev); delete S.sig[dev]; } }, 60e3);
-          await c.pc.setLocalDescription(await c.pc.createOffer()); await gathered(c.pc); if (S.rtc.get(dev) !== c) return;
-          S.sig[dev] = { to:h.sess, from:S.sess, type:'offer', sdp:lanSdp(c.pc.localDescription.sdp) }; S.headDirty = true; kick(S);
-        } else if (toMe && sg.type === 'answer' && cur.pc.signalingState === 'have-local-offer') await cur.pc.setRemoteDescription({ type:'answer', sdp:lanSdp(sg.sdp) });
-      } else if (toMe && sg.type === 'offer' && !(cur && cur.offer === sg.sdp)) {
+      // Whoever just came in and finds the other device there offers at once, so the link needs one round through Drive less. If both offer, the one from the smaller id counts.
+      if (toMe && sg.type === 'answer') { if (cur && cur.mine && cur.to_ === h.sess && cur.pc.signalingState === 'have-local-offer') await cur.pc.setRemoteDescription({ type:'answer', sdp:lanSdp(sg.sdp) }); }
+      else if (toMe && sg.type === 'offer') {
+        if (cur && (cur.offer === sg.sdp || cur.to_ === h.sess && (cur.up || cur.mine && liveDev.id < dev))) return;
         const c = rtcNew(S, dev, h.sess); c.offer = sg.sdp; c.pc.ondatachannel = e => rtcChannel(S, dev, c, e.channel);
         await c.pc.setRemoteDescription({ type:'offer', sdp:lanSdp(sg.sdp) }); await c.pc.setLocalDescription(await c.pc.createAnswer()); await gathered(c.pc); if (S.rtc.get(dev) !== c) return;
         S.sig[dev] = { to:h.sess, from:S.sess, type:'answer', sdp:lanSdp(c.pc.localDescription.sdp) }; S.headDirty = true; kick(S);
+      } else if ((!cur || cur.to_ !== h.sess) && (liveDev.id < dev || now() - S.startAt < 30e3) && fresh(S.devs.get(dev))) {
+        if (S.devs.get(dev).tried === h.sess + S.sess) return; S.devs.get(dev).tried = h.sess + S.sess;
+        const c = rtcNew(S, dev, h.sess); c.mine = true; rtcChannel(S, dev, c, c.pc.createDataChannel('mynote'));
+        c.to = setTimeout(() => { if (S.rtc.get(dev) === c && !c.up) { rtcClose(S, dev); delete S.sig[dev]; } }, 60e3);
+        const made = (async () => { await c.pc.setLocalDescription(await c.pc.createOffer()); await gathered(c.pc); if (S.rtc.get(dev) === c) { S.sig[dev] = { to:h.sess, from:S.sess, type:'offer', sdp:lanSdp(c.pc.localDescription.sdp) }; S.headDirty = true; kick(S); } })();
+        S.rtcP = made.catch(() => {}).then(() => { S.rtcP = null; }); await made;
       }
     } catch (e) { console.warn('live rtc', e); rtcClose(S, dev); }
   }
@@ -7192,39 +7245,102 @@ function makeLive() {
   function rtcSendOps(S, ops) {
     if (!peers(S).length) return; let part = [], n = 0;
     const put = () => { if (part.length) send(S, '{"k":"o","o":[' + part.join(',') + ']}'); part = []; n = 0; };
-    for (const s of ops) { if (s.length > RTC_MAX) continue; if (n + s.length > RTC_MAX) put(); part.push(s); n += s.length; } // (big pictures go through Drive)
+    for (const s of ops) {
+      if (s.length > RTC_MAX) { put(); const m = Math.ceil(s.length / RTC_MAX); if (m <= 300) for (let j = 0; j < m; j++) send(S, JSON.stringify({ k:'b', n:m, j, d:s.slice(j * RTC_MAX, (j + 1) * RTC_MAX) })); continue; } // (a picture: in pieces)
+      if (n + s.length > RTC_MAX) put(); part.push(s); n += s.length;
+    }
     put();
   }
-  /* the stroke being written right now, sent a few points at a time */
+  /* What a hand is doing right now, shown on the other device before it is done: a stroke being written (k:l, a few points at a time, u = pen up, x = dropped),
+     erasing (sent as real changes while it goes on) and a lassoed selection being dragged (k:m, n = let go). None of it is stored; the real change follows. */
+  const round = a => a.map((v, i) => i % 3 === 2 ? Math.round(v * 1000) / 1000 : Math.round(v * 8) / 8);
   function ink(d) {
     const S = L.S; if (!S || !ed.page || !peers(S).length) return;
-    if (d.snapped) { if (d.liveN) { d.liveN = 0; send(S, '{"k":"x"}'); } return; }
-    if (d.s.t !== 'pen' || (d.liveAt && performance.now() - d.liveAt < 24)) return;
-    const a = d.s.arr, n = a.length / 3, from = d.liveN || 0; if (n <= from) return;
-    d.liveAt = performance.now(); d.liveN = n;
-    send(S, JSON.stringify({ k:'l', g:ed.page.id, c:d.s.c, w:d.s.w, f:from, p:a.slice(from * 3).map((v, i) => i % 3 === 2 ? Math.round(v * 1000) / 1000 : Math.round(v * 8) / 8) }));
+    const a = d.s.arr, n = a.length / 3, snap = !!d.snapped, first = snap && !d.liveSnap; // (a recognised shape replaces what was drawn so far)
+    if (!first && d.liveAt && performance.now() - d.liveAt < 14) return;
+    const from = snap ? 0 : d.liveN || 0; if (n <= from) return;
+    d.liveAt = performance.now(); d.liveSnap = snap; d.liveN = n;
+    send(S, JSON.stringify({ k:'l', g:ed.page.id, t:d.s.t, c:d.s.c, w:d.s.w, f:from, r:snap ? 1 : 0, p:round(a.slice(from * 3)) }));
   }
-  function inkEnd(cancel, d) { const S = L.S; if (S && cancel && d.liveN) send(S, '{"k":"x"}'); }
+  function inkEnd(cancel, d) { const S = L.S; if (S && d.liveN) send(S, cancel ? '{"k":"x"}' : '{"k":"u"}'); }
+  let rubT = 0;
+  function rub() {
+    const S = L.S; if (rubT || !S || !peers(S).length) return;
+    rubT = setTimeout(() => { rubT = 0; if (gesture.erase && L.S === S && S.rec.joined && S.cold && isOpen(S) && ed.page) diffPage(S, ed.page); }, 60);
+  }
+  function drag(g, k, ex, ey) {
+    const S = L.S; if (!S || !sel || !ed.page || !peers(S).length || g.liveNo || (g.liveAt && performance.now() - g.liveAt < 14)) return;
+    const m = { k:'m', g:ed.page.id, m:[k, ex, ey] };
+    if (!g.liveAt) { if (sel.strokes.size + sel.texts.size + sel.images.size > 800) { g.liveNo = true; return; } nameStrokes(ed.page); m.s = [...sel.strokes].map(s => s.id); m.t = [...sel.texts]; m.i = [...sel.images]; }
+    g.liveAt = performance.now(); send(S, JSON.stringify(m));
+  }
+  function dragEnd(g, moved) { const S = L.S; if (S && g.liveAt) send(S, JSON.stringify({ k:'n', d:moved ? 1 : 0 })); }
+  const allPv = () => { const o = [], S = L.S; if (S) for (const c of S.rtc.values()) if (c.pv) o.push(...c.pv); return o; };
+  const drawPv = (x, p, from) => { if (p.t === 'hl') strokeHL(x, { p:p.a, c:p.c, w:p.w }); else strokePen(x, { p:p.a, c:p.c, w:p.w }, from); };
+  // drawn on the layer of the stroke being written (called again each time that layer is wiped)
+  function over() {
+    const S = L.S; if (!S || !ed.page || !S.rtc.size) return;
+    for (const p of allPv()) if (p.g === ed.page.id) { inkT(liveX); drawPv(liveX, p); }
+    for (const c of S.rtc.values()) { const v = c.mv; if (!v || v.g !== ed.page.id || !v.s.size) continue; const [k, ex, ey] = v.m; liveX.setTransform(ed.k * k, 0, 0, ed.k * k, ed.k * (ex - ed.ox), ed.k * (ey - ed.oy)); drawStrokes(liveX, ed.page.strokes, s => v.s.has(s)); }
+    inkT(liveX);
+  }
+  let overT = 0;
+  function redoOver() { if (!overT) overT = requestAnimationFrame(() => { overT = 0; if (!ed.page || gesture.sel || gesture.lasso) return; if (gesture.drawing) { renderLiveFull(); return; } liveX.setTransform(1,0,0,1,0,0); liveX.clearRect(0, 0, liveC.width, liveC.height); over(); }); }
+  // the same on a page that is in view but not the one being written on here
+  function sheetPv(id, p, from) {
+    const sh = lay.sheets.get(id); if (!sh || ed.page && ed.page.id === id) return; const l = allPv().filter(q => q.g === id);
+    if (!l.length) { if (sh.pvc) { sh.pvc.width = sh.pvc.height = 0; sh.pvc.remove(); sh.pvc = null; } return; }
+    const W = sh.W || sheetW(), H = Math.round(pgH(sh.pg) * W / PAGE_W), k = W / PAGE_W; let cv = sh.pvc, all = !p || p.t === 'hl';
+    if (!cv) { cv = sh.pvc = el('canvas', { style:'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none' + (sh.pg.bg ? ';mix-blend-mode:multiply' : '') }); sh.el.append(cv); }
+    const x = cv.getContext('2d'); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; all = true; }
+    if (all) { x.setTransform(1,0,0,1,0,0); x.clearRect(0, 0, W, H); } x.setTransform(k,0,0,k,0,0); if (all) for (const q of l) drawPv(x, q); else drawPv(x, p, from);
+  }
+  function setHid(S) { const h = new Set(); for (const c of S.rtc.values()) if (c.mv && ed.page && c.mv.g === ed.page.id) for (const s of c.mv.s) h.add(s); L.hid = h.size ? h : null; }
+  function moveNodes(v, on) {
+    if (!ed.page || ed.page.id !== v.g) return; const [k, ex, ey] = v.m, put = (n, x, y) => { if (n) { n.style.transformOrigin = on ? '0 0' : ''; n.style.transform = on ? `translate(${x * k + ex - x}px,${y * k + ey - y}px) scale(${k})` : ''; } };
+    for (const t of ed.page.texts) if (v.t.has(t.id)) put(textNode(t.id), t.x, t.y);
+    for (const i of ed.page.images) if (v.i.has(i.id)) put([...imgsEl.children].find(n => n.dataset.id === i.id), i.x, i.y);
+  }
+  // the real change has arrived (or nothing will): take away what was only shown
+  function settle(S, c, pvs, mv) {
+    if (pvs.length && c.pv) { const ids = new Set(pvs.map(p => p.g)); c.pv = c.pv.filter(p => !pvs.includes(p)); if (L.S !== S) return; if (ed.page && ids.has(ed.page.id)) redoOver(); setTimeout(() => { for (const id of ids) sheetPv(id); }, 60); }
+    if (mv && c.mv === mv) { c.mv = null; if (L.S !== S) return; const left = ed.page && ed.page.id === mv.g && ed.page.strokes.some(s => mv.s.has(s)); setHid(S); moveNodes(mv, false); if (left && !busyHand()) redrawInk(); redoOver(); }
+  }
   function preview(S, dev, m) {
-    const c = S.rtc.get(dev); if (!c || !isOpen(S) || !ed.page) return;
-    if (m.k === 'x') { c.pv = null; if (!busyHand()) redrawInk(); return; }
-    if (m.g !== ed.page.id || !okCol(m.c) || !num(m.w, 0.1, 200) || !Array.isArray(m.p) || m.p.length % 3 || !m.p.every(v => num(v, -1e4, 2e4))) return;
-    if (!m.f) c.pv = { g:m.g, a:[] }; const pv = c.pv; if (!pv || pv.g !== m.g || pv.a.length !== m.f * 3) return;
-    pv.a.push(...m.p); inkT(inkX); strokePen(inkX, { p:pv.a, c:m.c, w:m.w }, Math.max(0, m.f - 1));
+    const c = S.rtc.get(dev); if (!c || !isOpen(S) || !ed.page) return; const pv = c.pv || (c.pv = []), cur = pv.length && !pv[pv.length - 1].done ? pv[pv.length - 1] : null;
+    if (m.k === 'x') { if (cur) settle(S, c, [cur]); return; }
+    if (m.k === 'u') { if (cur) { cur.done = true; setTimeout(() => settle(S, c, [cur]), 15e3); } return; } // (the change itself never came this way: Drive will bring it)
+    if (m.k === 'n') { const v = c.mv; if (v) { if (!m.d) settle(S, c, [], v); else { v.done = true; setTimeout(() => settle(S, c, [], v), 15e3); } } return; }
+    if (m.k === 'm') {
+      if (!Array.isArray(m.m) || !num(m.m[0], 0.001, 100) || !num(m.m[1], -1e6, 1e6) || !num(m.m[2], -1e6, 1e6) || m.g !== ed.page.id) return;
+      if (m.s) {
+        if (![m.s, m.t, m.i].every(a => Array.isArray(a) && a.length <= 800 && a.every(okId))) return;
+        const ids = new Set(m.s); if (c.mv) moveNodes(c.mv, false); c.mv = { g:m.g, s:new Set(ed.page.strokes.filter(s => ids.has(s.id))), t:new Set(m.t), i:new Set(m.i), m:m.m }; setHid(S); redrawInk(true);
+      }
+      const v = c.mv; if (!v || v.done || v.g !== m.g) return; v.m = m.m; moveNodes(v, true); if (v.s.size) redoOver(); return;
+    }
+    if (!okId(m.g) || !okCol(m.c) || !num(m.w, 0.1, 200) || !num(m.f, 0, 2e4) || !Array.isArray(m.p) || m.p.length % 3 || !m.p.every(v => num(v, -1e4, 2e4))) return;
+    let p = cur;
+    if (!m.f && !(m.r && cur)) { if (cur) cur.done = true; if (pv.length > 60) pv.shift(); p = { g:m.g, t:m.t === 'hl' ? 'hl' : 'pen', a:[] }; pv.push(p); }
+    if (!p || p.g !== m.g) return; if (m.r) p.a = []; if (p.a.length !== m.f * 3) return;
+    p.c = m.c; p.w = m.w; p.a.push(...m.p); const from = Math.max(0, m.f - 1);
+    if (p.g !== ed.page.id) sheetPv(p.g, m.r ? null : p, from); else if (p.t === 'hl' || m.r) redoOver(); else if (!gesture.sel && !gesture.lasso) { inkT(liveX); drawPv(liveX, p, from); }
   }
 
   /* ---- rhythm ---- */
   function kick(S) {
-    if (S.dead || !S.rec.joined || S.kickT || navigator.onLine === false || S.err && now() < S.retryAt) return;
-    // linked directly: the other device already has it, so Drive can be told a little less often
-    const gap = S.headDirty ? 300 : peers(S).length ? 4000 : 900;
-    S.kickT = setTimeout(() => { S.kickT = 0; push(S); }, Math.max(0, (S.pushAt || 0) + gap - now()));
+    if (S.dead || !S.rec.joined || navigator.onLine === false || S.err && now() < S.retryAt) return;
+    // Someone is waiting for it through Drive: out it goes, one upload right after the other. Linked directly the other device already has it, so Drive can be told less often.
+    const gap = (S.headDirty ? 300 : far(S).length ? 300 : peers(S).length ? 4000 : 900) * S.slow, due = (S.pushAt || 0) + gap;
+    if (S.kickT) { if (due >= S.kickDue - 20) return; clearTimeout(S.kickT); }
+    S.kickDue = due; S.kickT = setTimeout(() => { S.kickT = 0; push(S); }, Math.max(0, due - now()));
   }
   function delay(S) {
     if (S.err) return Math.min(60e3, Math.max(1000, S.retryAt - now()));
-    if (peers(S).length) return 5000;
+    if (far(S).length) return 4000; // (quick() does the reading)
+    if (peers(S).length) return now() - (S.linkAt || 0) < 15e3 ? 2000 : 8000;
     if (S.startAt && now() - S.startAt < 20e3) return 1000;
-    const q = now() - S.hot; return q < 120e3 ? 700 : q < 600e3 ? 2500 : 5000;
+    const q = now() - Math.max(S.hot, S.act); return q < 300e3 ? 1000 : q < 1200e3 ? 2500 : 5000;
   }
   function loop(S) {
     clearTimeout(S.loopT); if (S.dead || L.S !== S) return;
@@ -7235,7 +7351,7 @@ function makeLive() {
   const loopSoon = S => { clearTimeout(S.loopT); S.loopT = setTimeout(() => loop(S), 50); };
   function ok(S) { S.err = 0; setState(S, S.rec.out.length ? 'send' : 'ok'); }
   function fail(S, e) {
-    const c = e && e.code; S.err++; S.retryAt = now() + Math.min(60e3, 1500 * Math.pow(2, Math.min(S.err, 6)));
+    const c = e && e.code; S.err++; S.retryAt = now() + Math.min(60e3, 1500 * Math.pow(2, Math.min(S.err, 6))); if (limited(e)) slower(S);
     if (c === 'need_login' || c === 'canceled') { S.retryAt = now() + 30e3; setState(S, 'login'); }
     else if (c === 'offline') setState(S, 'offline'); else { console.warn('live', e); S.errText = e && e.code ? gErrText(e) : ''; setState(S, 'err'); }
     if (c === 'sync_shared' && !L.told) { L.told = true; toast(gErrText(e)); }
@@ -7259,7 +7375,7 @@ function makeLive() {
     const S = await start(nb.id, nb.drive.email);
     if (my !== L.attachN || ed.nb !== nb) { S.release(); return; }
     L.S = S; S.nb = nb; S.sess = uid(); S.headDirty = true; S.startAt = now(); drawBtn();
-    loop(S);
+    loop(S); quick(S);
   }
   // notebooks closed or deleted with something not sent yet (no network, say): the shelf sends it later
   const pend = (id, on) => { const p = lsGet(PEND_KEY, {}); if (!!p[id] === !!on) return; if (on) p[id] = 1; else delete p[id]; lsSet(PEND_KEY, p); };
@@ -7283,7 +7399,7 @@ function makeLive() {
       const pgs = [...pokePg]; pokePg.clear();
       for (const p of pgs) if (p === ed.page || (lay.pages.includes(p) && S.rec.root['p' + p.id] && S.rec.root['p' + p.id][1])) diffPage(S, p);
       if (nbToo) { const nb = ed.nb; S.applyP = (S.applyP || Promise.resolve()).then(() => S.dead ? 0 : diffNb(S, nb)).catch(e => console.warn('live', e)); }
-    }, peers(S).length ? 0 : 120);
+    }, peers(S).length || far(S).length ? 0 : 120);
   }
   // a page that is not the one on screen was saved (content moved to another page, paper changed, pages added)
   function saved(pg) { const S = L.S; if (S && S.rec.joined && S.cold && pg && pg.nb === S.id && isOpen(S) && pg !== ed.page && S.rec.root['p' + pg.id] && S.rec.root['p' + pg.id][1]) diffPage(S, pg); else poke(); }
@@ -7380,7 +7496,7 @@ function makeLive() {
     if (!nb) return; if (ed.nb && ed.nb.id === nb.id) { poke('nb'); return; }
     clearTimeout(nbT.get(nb.id)); nbT.set(nb.id, setTimeout(() => { nbT.delete(nb.id); shelfChange(nb).catch(e => console.warn('live', e)); }, 1200));
   }
-  return { mark, attach, detach, poke, saved, nbSaved, ink, inkEnd, sheet, sweep, shelfChange, L, diffPage, applyOps, peers };
+  return { mark, attach, detach, poke, saved, nbSaved, ink, inkEnd, rub, drag, dragEnd, over, sheet, sweep, shelfChange, L, diffPage, applyOps, peers };
 }
 try { live = makeLive(); } catch (e) { console.warn('live sync off', e); live = null; } // (if this part ever fails to start, the app itself still opens)
 
