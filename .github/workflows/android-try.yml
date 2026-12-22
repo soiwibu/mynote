@@ -28,11 +28,12 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           (yes || true) | sdkmanager --install emulator platform-tools "system-images;android-34;google_apis;x86_64" > /dev/null
           echo no | avdmanager create avd -n t -k "system-images;android-34;google_apis;x86_64" -d pixel_tablet
-          nohup emulator -avd t -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim -memory 4096 > /tmp/emu.log 2>&1 &
-          adb wait-for-device
-          for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
+          nohup emulator -avd t -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim -memory 4096 -partition-size 4096 > /tmp/emu.log 2>&1 &
+          timeout 90 adb wait-for-device || { cat /tmp/emu.log; df -h; exit 1; }
+          for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done; tail -5 /tmp/emu.log
           adb shell dumpsys package com.google.android.webview | grep versionName | head -1
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node --experimental-websocket android/try/try.mjs /tmp/old.apk /tmp/new.apk
       - if: always()
