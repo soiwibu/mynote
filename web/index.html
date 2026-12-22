@@ -398,7 +398,7 @@ select.input{appearance:auto;padding-right:10px}
 .page canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 .page canvas.ink{mix-blend-mode:multiply}
 .page canvas.inklo{display:none}
-#doc.mv .page.tiled canvas#ink{visibility:hidden} /* while moving/zooming only the whole-page copy shows: two ink layers stacked made strokes look darker */
+#doc.mv .page.tiled.lo canvas#ink{visibility:hidden} /* while moving/zooming only the whole-page copy shows: two ink layers stacked made strokes look darker */
 #doc:not(.mv) .page.tiled canvas#ink,#doc:not(.mv) .page.tiled canvas#live,#doc:not(.mv) canvas.inktile{image-rendering:pixelated}
 .pgsheet canvas.inktile{position:absolute;inset:auto;display:block}
 #doc:not(.mv) .pgsheet.tiled canvas.sheetcv{visibility:hidden}
@@ -1810,9 +1810,12 @@ function applyTransform() {
   docEl.style.transform = `translate(${ed.tx - left * ed.s}px,${ed.ty - top * ed.s}px) scale(${ed.s})`;
   // while the pages are moving, keep them on their own GPU layer so each frame is just a move, not a repaint of every page;
   // a moment after they stop, the layer is dropped again so paper lines and typed text get redrawn sharp at the new zoom
-  if (!docMoving) { docMoving = true; docEl.classList.add('mv'); if (ed.tiled) { if (ed.loDirty) drawLo(); inkLo.style.display = 'block'; } }
+  if (!docMoving) { docMoving = true; docEl.classList.add('mv'); }
+  syncLo();
   clearTimeout(docMoveT); docMoveT = setTimeout(settleDoc, 350);
-  placeSelUI(); queueSheets(); placePull();
+  placeSelUI(); placePull();
+  // (a big jump in one frame can land past the pages already laid out: lay them out right now, not one frame late)
+  const [v0, v1] = docSpan(); if (lay.sheets.size && Math.abs(v0 - lay.at) > (v1 - v0) * 0.5) { cancelAnimationFrame(sheetRaf); updateSheets(); } else queueSheets();
   schedulePdfTile();
 }
 let docMoving = false, docMoveT = 0;
@@ -1821,7 +1824,7 @@ function settleDoc() {
   docMoving = false;
   try { if (gesture.drawing) ed.rezLater = true; else resizeCanvases(); } catch (e) { console.warn('ink tile', e); }
   try { renderSheetTiles(); } catch (e) { console.warn('sheet tile', e); }
-  docEl.classList.remove('mv'); inkLo.style.display = 'none';
+  docEl.classList.remove('mv'); syncLo(); queuePdf();
 }
 /* ---------------- Continuous pages ----------------
    All pages sit in one long column (#doc). Only the live page (#page) is editable; the other pages near the screen are
@@ -1829,7 +1832,7 @@ function settleDoc() {
    Putting the pen on another page makes that page live. Pulling past the last page adds a new one. */
 const docEl = $('#doc'), pullEl = $('#pullAdd');
 const GAP = 28, PULL_MAX = 170, PULL_ADD = 100;
-const lay = { ids:[], pages:[], tops:[], lefts:[], hz:false, H:0, W:0, sheets:new Map(), view:-1, pull:0 };
+const lay = { ids:[], pages:[], tops:[], lefts:[], hz:false, H:0, W:0, sheets:new Map(), view:-1, pull:0, at:0, v0:0, dir:1, tried:new Set() };
 const docOy = () => ed.ty - (lay.tops[ed.idx] || 0) * ed.s;
 const docOx = () => ed.tx - (lay.lefts[ed.idx] || 0) * ed.s;
 // pages run down in one column (default) or across in one row (nb.hz); lpos() = where each page starts along that direction, plen(i) = how long it is
@@ -1860,10 +1863,17 @@ async function doSyncLayout() {
   lay.view = -1; queueSheets();
 }
 async function relayout() { if (!ed.nb) return; await syncLayout(); clampView(); applyTransform(); updateChrome(); }
-function dropSheet(id) { const sh = lay.sheets.get(id); if (!sh) return; sh.dead = true; paintQ.delete(sh); if (sh.cv) sh.cv.width = sh.cv.height = 0; if (sh.tile) sh.tile.width = sh.tile.height = 0; if (sh.pcv) sh.pcv.width = sh.pcv.height = 0; sh.el.remove(); lay.sheets.delete(id); }
+function dropSheet(id) { const sh = lay.sheets.get(id); if (!sh) return; sh.dead = true; paintQ.delete(sh); if (sh.cv) sh.cv.width = sh.cv.height = 0; if (sh.tile) sh.tile.width = sh.tile.height = 0; if (sh.pcv) keepPdf(sh.pg.bg, sh.pcv, sh.bgW); sh.pcv = sh.bgc = null; sh.el.remove(); lay.sheets.delete(id); }
 function clearSheets() { for (const id of [...lay.sheets.keys()]) dropSheet(id); lay.ids = []; lay.pages = []; lay.tops = []; lay.lefts = []; lay.H = 0; lay.W = 0; lay.view = -1; lay.pull = 0; pullEl.hidden = true; }
 const sheetW = () => Math.max(300, Math.min(1400, Math.round(PAGE_W * Math.min(ed.s * (window.devicePixelRatio || 1), 1.4) / 100) * 100));
-function refreshSheetRes() { const W = sheetW(), BW = pdfViewW(); for (const sh of lay.sheets.values()) if (sh.W !== W || (sh.pg.bg && sh.bgW !== BW)) { sh.W = W; paintSoon(sh); } }
+function refreshSheetRes() {
+  const W = sheetW(), BW = pdfViewW();
+  for (const sh of lay.sheets.values()) {
+    if (sh.W !== W) { sh.W = W; paintSoon(sh); }
+    if (sh.pcv && sh.bgW > BW) { sh.bgc = shrinkPdf(sh.pcv, BW); sh.bgW = BW; showSheetPdf(sh); }
+  }
+  queuePdf();
+}
 // last page whose top is at or above doc y
 function pageIndexAt(y) { const P = lpos(); let lo = 0, hi = P.length - 1, r = 0; while (lo <= hi) { const m = (lo + hi) >> 1; if (P[m] <= y) { r = m; lo = m + 1; } else hi = m - 1; } return r; }
 function pageAtClient(cx, cy) {
@@ -1890,7 +1900,10 @@ function updateSheets() {
     keep.add(pg.id); ensureSheet(pg, lay.tops[i], lay.lefts[i] || 0);
   }
   for (const id of [...lay.sheets.keys()]) if (!keep.has(id)) dropSheet(id);
-  const v = viewIndex(); if (v >= 0 && v !== lay.view) { lay.view = v; updatePager(); }
+  lay.at = v0;
+  if (Math.abs(v0 - lay.v0) > 40) { lay.dir = v0 > lay.v0 ? 1 : -1; lay.v0 = v0; } // (which way the reader is going: those pages are drawn first)
+  const v = viewIndex(); if (v >= 0 && v !== lay.view) { lay.view = v; lay.tried.clear(); updatePager(); }
+  queuePdf();
 }
 function ensureSheet(pg, top, left) {
   let sh = lay.sheets.get(pg.id);
@@ -1900,6 +1913,7 @@ function ensureSheet(pg, top, left) {
   if (sh.paperKey !== pk) { sh.paperKey = pk; sh.el.setAttribute('style', pg.bg ? 'background:#fff' : paperCSS(pg.paper || ed.nb.paper, ed.nb.pc)); sh.top = -1; }
   if (sh.top !== top || sh.left !== left) { sh.top = top; sh.left = left; sh.el.style.top = top + 'px'; sh.el.style.left = left + 'px'; sh.el.style.height = pgH(pg) + 'px'; }
   if (!sh.W) { sh.W = sheetW(); paintSoon(sh); }
+  if (pg.bg && !sh.pcv && !(ed.page && ed.page.id === pg.id)) { const cv = takePdf(pg.bg); if (cv) { sh.bgc = cv; sh.bgW = cv._w; showSheetPdf(sh); } } // (seen a moment ago: its picture is back at once)
 }
 const paintQ = new Set(); let paintRaf = 0;
 function paintSoon(sh) { paintQ.add(sh); if (!paintRaf) paintRaf = requestAnimationFrame(runPaint); }
@@ -1908,27 +1922,13 @@ function runPaint() {
   for (const sh of [...paintQ]) { paintQ.delete(sh); if (!sh.dead) paintSheet(sh); if (performance.now() - t0 > 10) break; }
   if (paintQ.size) paintRaf = requestAnimationFrame(runPaint);
 }
-let sheetFont = '', pdfChain = Promise.resolve();
+let sheetFont = '';
 function paintSheet(sh) {
   const pg = sh.pg, W = sh.W || sheetW(), H = Math.round(pgH(pg) * W / PAGE_W), k = W / PAGE_W;
-  // a PDF page sits on its own canvas under the ink, drawn at the screen's real resolution (sharper than the ink snapshot)
-  const BW = pdfViewW(), live = !!(ed.page && pg.id === ed.page.id);
-  // (the live page's PDF picture is drawn by renderPdfBg and handed back to this sheet when another page goes live, so it is never drawn twice)
-  if (pg.bg && sh.bgW !== BW && !sh.bgBusy && !live) {
-    sh.bgBusy = true;
-    pdfChain = pdfChain.then(async () => {
-      if (sh.dead) return;
-      const want = pdfViewW(), isLive = () => !!(ed.page && ed.page.id === pg.id);
-      if (sh.dead || isLive()) { sh.bgBusy = false; return; } // (the live page draws its own picture)
-      try {
-        const cv = sh.pcv && sh.bgW > want ? shrinkPdf(sh.pcv, want) : await renderPdfPage(pg.bg, want);
-        if (sh.dead || isLive()) { cv.width = cv.height = 0; sh.bgBusy = false; return; }
-        sh.bgc = cv; showSheetPdf(sh);
-      } catch (e) { console.warn('pdf sheet', e); }
-      sh.bgW = want; sh.bgBusy = false; if (!sh.dead && sh.bgW !== pdfViewW()) paintSoon(sh);
-    });
-  }
+  // (a PDF page's picture sits on its own canvas under the ink, see queuePdf)
+  const live = !!(ed.page && pg.id === ed.page.id);
   if (live) { if (sh.cv) sh.cv.width = sh.cv.height = 0; dropInkTile(sh); return; } // covered by the live page
+  if (!pg.strokes.length && !pg.texts.length && !pg.images.length) { if (sh.cv) { sh.cv.width = sh.cv.height = 0; sh.cv.remove(); sh.cv = null; } dropInkTile(sh); return; } // nothing written here: no empty layer for the GPU to blend
   if (!sh.imgP && pg.images.length) sh.imgP = preloadImages(pg).then(() => { if (!sh.dead) paintSoon(sh); });
   let cv = sh.cv; if (!cv) { cv = sh.cv = el('canvas', { class:'sheetcv' }); sh.el.append(cv); }
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
@@ -2047,16 +2047,17 @@ function resizeCanvases() {
   }
   const s = ed.s, r = sRect(), { w, h } = stageSize(), H = curH();
   const X = x => (r.left + ed.tx + x * s) * dpr, Y = y => (r.top + ed.ty + y * s) * dpr;
-  const dx0 = Math.floor(Math.max(X(0), r.left * dpr)), dx1 = Math.ceil(Math.min(X(PAGE_W), (r.left + w) * dpr));
-  const dy0 = Math.floor(Math.max(Y(0), r.top * dpr)), dy1 = Math.ceil(Math.min(Y(H), (r.top + h) * dpr));
+  let dx0 = Math.floor(Math.max(X(0), r.left * dpr)), dx1 = Math.ceil(Math.min(X(PAGE_W), (r.left + w) * dpr));
+  let dy0 = Math.floor(Math.max(Y(0), r.top * dpr)), dy1 = Math.ceil(Math.min(Y(H), (r.top + h) * dpr));
   if (dx1 - dx0 < 4 || dy1 - dy0 < 4) return false; // live page is off screen
+  // a page small enough to fit on the screen is drawn whole even while part of it is still sliding in, so its ink moves along with it
+  const whole = PAGE_W * s <= w && H * s <= h;
+  if (whole) { dx0 = Math.floor(X(0)); dx1 = Math.ceil(X(PAGE_W)); dy0 = Math.floor(Y(0)); dy1 = Math.ceil(Y(H)); }
   const cw = dx1 - dx0, ch = dy1 - dy0, x0 = (dx0 / dpr - r.left - ed.tx) / s, y0 = (dy0 / dpr - r.top - ed.ty) / s;
   const key = [want.toFixed(4), x0.toFixed(2), y0.toFixed(2), cw, ch, ed.page.id].join(':');
   if (ed.tiled && key === ed.tileKey) return false;
-  const LW = Math.round(PAGE_W * cap), LH = Math.round(H * cap);
-  let loStale = !ed.tiled || inkLo.width !== LW || inkLo.height !== LH || ed.loPage !== ed.page;
-  if (loStale) { inkLo.width = LW; inkLo.height = LH; }
-  ed.tiled = true; ed.tileKey = key; ed.k = want; ed.ox = x0; ed.oy = y0;
+  const loStale = !ed.tiled || ed.loPage !== ed.page;
+  ed.tiled = true; ed.whole = whole; ed.tileKey = key; ed.k = want; ed.ox = x0; ed.oy = y0;
   const css = { left:x0 + 'px', top:y0 + 'px', width:(cw / want) + 'px', height:(ch / want) + 'px' };
   for (const c of [inkC, liveC]) { c.width = cw; c.height = ch; Object.assign(c.style, css); }
   inkC.style.mixBlendMode = inkLo.style.mixBlendMode = ed.page.bg ? 'multiply' : 'normal';
@@ -2148,11 +2149,20 @@ function redrawInk(tileOnly) {
   drawStrokes(inkX, strokes, s => { if (hid && hid.has(s)) return false; const b = s.bb; return !(b && (b[2] < vx0 || b[0] > vx1 || b[3] < vy0 || b[1] > vy1)); });
   // the soft whole-page copy only shows while the page moves, so it is redrawn a moment later (or right when a move starts),
   // not on every undo / erase / highlight: the on-screen ink above is all that has to be ready at once
-  if (ed.tiled && !tileOnly) { ed.loPage = ed.page; ed.loDirty = true; clearTimeout(ed.loT); ed.loT = setTimeout(drawLo, 300); }
+  if (ed.tiled && !tileOnly) { ed.loPage = ed.page; ed.loDirty = true; if (docMoving) syncLo(); loLater(); }
 }
+// The soft copy is needed while the page moves only if the sharp on-screen ink can't simply move along: it covers just part of the page, or the zoom is changing.
+function syncLo() {
+  const pg = ed.page, on = !!(docMoving && ed.tiled && pg && pg.strokes.length && !(ed.whole && Math.abs(ed.s * (window.devicePixelRatio || 1) - ed.k) < 1e-9));
+  if (on && ed.loDirty) drawLo();
+  if (on !== !!ed.loOn) { ed.loOn = on; pageEl.classList.toggle('lo', on); inkLo.style.display = on ? 'block' : 'none'; }
+}
+function loLater() { clearTimeout(ed.loT); ed.loT = setTimeout(() => { if (gesture.drawing || gesture.erase) loLater(); else drawLo(); }, 300); } // (never in the middle of a stroke)
 function drawLo() { // (its timer lives on ed, so nothing here can be touched before it is declared)
   clearTimeout(ed.loT); if (!ed.loDirty) return; ed.loDirty = false;
-  if (!ed.page || !ed.tiled || !inkLo.width) return;
+  if (!ed.page || !ed.tiled) return;
+  if (!ed.page.strokes.length) { if (inkLo.width) inkLo.width = inkLo.height = 0; return; } // (no ink: no 32 MB picture of nothing)
+  const LH = Math.round(curH() * MAX_BACKING / PAGE_W); if (inkLo.width !== MAX_BACKING || inkLo.height !== LH) { inkLo.width = MAX_BACKING; inkLo.height = LH; }
   const hid = ed.hidden, k = inkLo.width / PAGE_W; inkLoX.setTransform(1,0,0,1,0,0); inkLoX.clearRect(0, 0, inkLo.width, inkLo.height); inkLoX.setTransform(k,0,0,k,0,0);
   drawStrokes(inkLoX, ed.page.strokes, s => !hid || !hid.has(s));
   ed.loPage = ed.page;
@@ -2312,7 +2322,7 @@ function endStroke(cancel) {
   ed.page.strokes.push(stroke);
   if (stroke.t === 'hl') redrawInk(); // highlighters merge into the flat highlight layer, under the pen strokes
   else { inkT(inkX); drawStroke(inkX, stroke);
-    if (ed.tiled) { const k = inkLo.width / PAGE_W; inkLoX.setTransform(k,0,0,k,0,0); drawStroke(inkLoX, stroke); } }
+    if (ed.tiled) { if (inkLo.width && !ed.loDirty) { const k = inkLo.width / PAGE_W; inkLoX.setTransform(k,0,0,k,0,0); drawStroke(inkLoX, stroke); } else { ed.loDirty = true; loLater(); } } }
   if (ed.rezLater) { ed.rezLater = false; scheduleRez(); }
   pushOp({ type:'add', stroke }); markDirty();
 }
@@ -2386,7 +2396,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-22 c';
+const APP_BUILD = '2026-12-22 d';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -5305,14 +5315,15 @@ async function pdfPage(id, n) {
 const pdfThumbs = new Map(); let pdfThumbPx = 0;
 const PDF_THUMB_PX = 12e6; // small page pictures kept for covers and page lists: at most this many pixels in all (about 48 MB)
 // Draws page bg.n of the PDF into a new canvas W pixels wide (white behind it).
-async function renderPdfPage(bg, W, cache) {
+async function renderPdfPage(bg, W, cache, onTask) {
   const key = bg.pdf + ':' + bg.n + ':' + W;
   if (cache && pdfThumbs.has(key)) { const cv = pdfThumbs.get(key); pdfThumbs.delete(key); pdfThumbs.set(key, cv); return cv; }
   const page = await pdfPage(bg.pdf, bg.n);
   const vp = page.getViewport({ scale:W / page.getViewport({ scale:1 }).width });
   const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
   const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
-  await page.render({ canvasContext:c, viewport:vp }).promise;
+  const task = page.render({ canvasContext:c, viewport:vp }); if (onTask) onTask(task);
+  try { await task.promise; } catch (e) { cv.width = cv.height = 0; throw e; }
   if (cache && !pdfThumbs.has(key)) {
     pdfThumbs.set(key, cv); pdfThumbPx += cv.width * cv.height;
     while (pdfThumbs.size > 1 && (pdfThumbs.size > 80 || pdfThumbPx > PDF_THUMB_PX)) { const [k0, c0] = pdfThumbs.entries().next().value; pdfThumbs.delete(k0); pdfThumbPx -= c0.width * c0.height; }
@@ -5320,7 +5331,7 @@ async function renderPdfPage(bg, W, cache) {
   return cv;
 }
 // the PDF page under the ink in the editor; redrawn sharper when zooming in
-let pdfJob = 0, pdfWarned = false;
+let pdfWarned = false;
 const pdfKeyW = c => +String(c._key || '').split(':')[2] || 0;
 // puts canvas cv on the live page as its PDF picture: the canvas element itself goes on screen, no copy of it is made
 function setLivePdf(cv, key) {
@@ -5334,13 +5345,16 @@ function giveBackLivePdf(prev) {
   if (sh && !sh.dead && pdfC.width > 2 && pdfKeyW(pdfC) >= (sh.pcv ? sh.bgW : 0)) {
     const cv = pdfC; pdfC = el('canvas', { class:'pdfbg', hidden:'' }); pdfC.width = pdfC.height = 0; cv.replaceWith(pdfC);
     sh.bgc = cv; sh.bgW = pdfKeyW(cv); cv._key = ''; showSheetPdf(sh);
+  } else if (prev && prev.bg && pdfC.width > 2 && key.startsWith(prev.bg.pdf + ':' + prev.bg.n + ':')) {
+    const cv = pdfC; pdfC = el('canvas', { class:'pdfbg', hidden:'' }); pdfC.width = pdfC.height = 0; cv.replaceWith(pdfC); cv._key = ''; keepPdf(prev.bg, cv, +key.split(':')[2]);
   } else { pdfC.width = pdfC.height = 0; pdfC._key = ''; }
 }
 // the shelf is showing: let go of the editor's big canvases (they are made again when a notebook opens)
 function freeEditorCanvases() {
   hidePdfTile(); pdfC.width = pdfC.height = 0; pdfC._key = ''; pdfC.hidden = true;
+  if (pdfNow) stopPdf(pdfNow); for (const k of [...pdfKept.keys()]) unkeepPdf(k, true);
   for (const c of [inkC, liveC, inkLo]) c.width = c.height = 0;
-  ed.tiled = false; ed.tileKey = ''; ed.loPage = null; ed.loDirty = false; pageEl.classList.remove('tiled'); inkC.style.cssText = liveC.style.cssText = '';
+  ed.tiled = false; ed.tileKey = ''; ed.loPage = null; ed.loDirty = false; pageEl.classList.remove('tiled'); inkC.style.cssText = liveC.style.cssText = ''; syncLo();
 }
 // a smaller copy of a PDF picture (zooming out): a quick resample instead of asking pdf.js to draw the page again
 function shrinkPdf(src, W) {
@@ -5348,32 +5362,112 @@ function shrinkPdf(src, W) {
   const c = cv.getContext('2d', { alpha:false }); c.imageSmoothingQuality = 'high'; c.drawImage(src, 0, 0, cv.width, cv.height);
   return cv;
 }
-async function renderPdfBg() {
-  const pg = ed.page, bg = pg && pg.bg, my = ++pdfJob;
+function renderPdfBg() {
+  const pg = ed.page, bg = pg && pg.bg;
   if (!bg) return;
-  const W = pdfViewW(), id = bg.pdf + ':' + bg.n;
+  const W = pdfViewW(), id = pdfKey(bg);
   schedulePdfTile();
   if (pdfC._key === id + ':' + W) return;
-  if (!(pdfC._key || '').startsWith(id + ':')) {
-    // the page just became live: take over the picture its sheet already shows
+  if (!livePdfW(bg)) {
+    // the page just became live: take over the picture its sheet already shows, or the one kept from last time
     const sh = lay.sheets.get(pg.id);
-    if (sh && sh.pcv && sh.pcv.width > 2) { const cv = sh.pcv, bw = sh.bgW; sh.pcv = sh.bgc = null; sh.bgW = 0; setLivePdf(cv, id + ':' + bw); if (bw === W) return; }
-    else { pdfC.width = 2; pdfC.height = 2; const c = pdfC.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, 2, 2); pdfC._key = ''; }
+    if (sh && sh.pcv && sh.pcv.width > 2) { const cv = sh.pcv, bw = sh.bgW; sh.pcv = sh.bgc = null; sh.bgW = 0; setLivePdf(cv, id + ':' + bw); }
+    else {
+      const cv = takePdf(bg);
+      if (cv) setLivePdf(cv, id + ':' + cv._w);
+      else { pdfC.width = 2; pdfC.height = 2; const c = pdfC.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, 2, 2); pdfC._key = ''; }
+    }
   }
-  if (pdfKeyW(pdfC) > W && pdfC._key.startsWith(id + ':')) { setLivePdf(shrinkPdf(pdfC, W), id + ':' + W); return; }
-  await new Promise(r => setTimeout(r, 0));
-  if (my !== pdfJob) return;
+  if (livePdfW(bg) > W) setLivePdf(shrinkPdf(pdfC, W), id + ':' + W);
+  queuePdf();
+}
+const pdfKey = bg => bg.pdf + ':' + bg.n;
+const livePdfW = bg => (pdfC._key || '').startsWith(pdfKey(bg) + ':') ? pdfKeyW(pdfC) : 0; // how wide the live page's picture is now (0 = none yet)
+// the width that fills the screen with the whole page in view; while zoomed in only the page being looked at gets a bigger picture
+const pdfBaseW = () => Math.min(pdfViewW(), Math.max(400, Math.min(PDF_MAX, Math.ceil(PAGE_W * (ed.fitS || ed.s) * (window.devicePixelRatio || 1) / 100) * 100)));
+
+/* Pictures of PDF pages that just left the screen are kept, so turning back shows the page at once instead of white paper.
+   The newest keep their full size (PDF_KEEP_PX pixels in all); older ones shrink to a small copy, shown until the page is drawn again. */
+const pdfKept = new Map(), PDF_KEEP_PX = 12e6, PDF_SMALL_W = 320, PDF_SMALL_MAX = 40; // 'pdf:n' -> canvas (_w = its width), oldest first
+function unkeepPdf(k, free) { const cv = pdfKept.get(k); pdfKept.delete(k); if (free && cv) cv.width = cv.height = 0; return cv; }
+const takePdf = bg => unkeepPdf(pdfKey(bg));
+function keepPdf(bg, cv, W) {
+  cv.remove(); if (!bg || cv.width <= 2) { cv.width = cv.height = 0; return; }
+  const k = pdfKey(bg), had = pdfKept.get(k), base = pdfBaseW();
+  if (had && had._w >= W) { cv.width = cv.height = 0; return; }
+  if (W > base) { const c = shrinkPdf(cv, base); cv.width = cv.height = 0; cv = c; W = base; }
+  unkeepPdf(k, true); cv._w = W; pdfKept.set(k, cv);
+  const big = [...pdfKept].filter(e => e[1]._w > PDF_SMALL_W); let px = 0; for (const e of big) px += e[1].width * e[1].height;
+  for (let i = 0; i < big.length - 1 && px > PDF_KEEP_PX; i++) { // (the one just added always stays)
+    const old = big[i][1], c = shrinkPdf(old, PDF_SMALL_W); px -= old.width * old.height; old.width = old.height = 0; c._w = PDF_SMALL_W; pdfKept.set(big[i][0], c);
+  }
+  while (pdfKept.size > PDF_SMALL_MAX) unkeepPdf(pdfKept.keys().next().value, true);
+}
+
+/* Whole-page PDF pictures are drawn one at a time, always the most needed one next: a page on screen that has none, then the pages
+   about to slide in (the way the reader is going first), then sharper pictures for a zoomed-in page, then a page or two further ahead. */
+let pdfNow = null, pdfRun = false; const pdfBad = new Map(); // pdfBad: pages that failed -> when (tried again a few seconds later)
+const docSpan = () => { const { w, h } = stageSize(), o = lay.hz ? docOx() : docOy(); return [-o / ed.s, ((lay.hz ? w : h) - o) / ed.s]; };
+function pdfWant() {
+  if (!ed.nb || !ed.page || !lay.pages.length) return null;
+  const full = pdfViewW(), base = pdfBaseW(), [v0, v1] = docSpan(), P = lpos(), mid = (v0 + v1) / 2, pad = (v1 - v0) * 0.6; let best = null;
+  const bad = pg => performance.now() - (pdfBad.get(pdfKey(pg.bg)) ?? -1e9) < 5000;
+  const ask = (pg, W, rank, far) => { const n = rank * 1e6 + far; if ((!best || n < best.n) && !bad(pg)) best = { pg, W, rank, n }; };
+  let a = -1, b = -1;
+  for (let i = pageIndexAt(v0 - pad); i < lay.pages.length && P[i] <= v1 + pad; i++) {
+    const pg = lay.pages[i], z = P[i] + plen(i); if (z < v0 - pad) continue;
+    if (a < 0) a = i; b = i; if (!pg.bg) continue;
+    const live = pg.id === ed.page.id, sh = lay.sheets.get(pg.id); if (!live && !sh) continue;
+    const has = live ? livePdfW(pg.bg) : sh.bgW, seen = z > v0 && P[i] < v1, off = Math.abs((P[i] + z) / 2 - mid);
+    if (has < base) ask(pg, base, seen ? 0 : 1, off + (seen ? (has ? 5e5 : 0) : (P[i] > mid) === (lay.dir > 0) ? 0 : 5e5));
+    else if (seen && has < full && !docMoving) ask(pg, full, 2, live ? 0 : 1 + off);
+  }
+  if (!best && a >= 0 && !docMoving && !gesture.drawing) {
+    const ahead = base * base * 1.5 * 4 < PDF_KEEP_PX ? 2 : 1;
+    for (let j = 1; j <= ahead && !best; j++) {
+      const pg = lay.pages[lay.dir > 0 ? b + j : a - j]; if (!pg || !pg.bg) continue;
+      const k = pdfKey(pg.bg), cv = pdfKept.get(k); if ((cv ? cv._w : 0) < base && !lay.tried.has(k)) ask(pg, base, 3, j);
+    }
+  }
+  return best;
+}
+function stopPdf(d) { d.off = true; if (d.task) d.task.cancel(); }
+function queuePdf() {
+  if (!pdfRun) { if (pdfWant()) { pdfRun = true; setTimeout(runPdf, 0); } return; }
+  // a page nobody is looking at is being drawn while one on screen has nothing to show: drop it and draw that one first
+  if (pdfNow && !pdfNow.off) { const w = pdfWant(); if (w && w.rank === 0 && w.pg.id !== pdfNow.id && !pageSeen(pdfNow.id)) stopPdf(pdfNow); }
+}
+function pageSeen(id) { const i = lay.ids.indexOf(id); if (i < 0) return false; const [v0, v1] = docSpan(), p = lpos()[i]; return p + plen(i) > v0 && p < v1; }
+async function runPdf() {
+  try { for (let w; (w = pdfWant());) await drawPdf(w); } catch (e) { console.warn('pdf queue', e); } finally { pdfNow = null; pdfRun = false; }
+}
+async function drawPdf({ pg, W, rank }) {
+  const d = pdfNow = { id:pg.id, task:null, off:false }; if (rank === 3) lay.tried.add(pdfKey(pg.bg));
+  // (a page that isn't on screen waits while the pen is writing)
+  const hold = go => { if (gesture.drawing && !d.off && !pageSeen(d.id)) setTimeout(hold, 50, go); else go(); };
   try {
-    const cv = await renderPdfPage(bg, W);
-    if (my !== pdfJob || ed.page !== pg) { cv.width = cv.height = 0; return; }
-    setLivePdf(cv, id + ':' + W);
-  } catch (e) { console.warn('pdf page', e); if (!pdfWarned) { pdfWarned = true; toast(e && e.code === 'pdf_missing' ? 'Máy này không còn tệp PDF gốc của trang này (khôi phục bản sao lưu để lấy lại).' : 'Không vẽ được trang PDF này. Kiểm tra mạng (lần đầu cần tải bộ đọc PDF) rồi mở lại.'); } }
+    const cv = await renderPdfPage(pg.bg, W, false, t => { d.task = t; t.onContinue = hold; if (d.off) t.cancel(); });
+    pdfBad.delete(pdfKey(pg.bg)); placePdf(pg, cv, W);
+  } catch (e) {
+    if (d.off) return;
+    console.warn('pdf page', e); pdfBad.set(pdfKey(pg.bg), performance.now());
+    if (!pdfWarned && ed.page && ed.page.id === pg.id) { pdfWarned = true; toast(e && e.code === 'pdf_missing' ? 'Máy này không còn tệp PDF gốc của trang này (khôi phục bản sao lưu để lấy lại).' : 'Không vẽ được trang PDF này. Kiểm tra mạng (lần đầu cần tải bộ đọc PDF) rồi mở lại.'); }
+  }
+}
+// hands a finished picture to wherever the page is by now: the live page, its sheet, or the kept ones
+function placePdf(pg, cv, W) {
+  const sh = lay.sheets.get(pg.id), drop = () => { cv.width = cv.height = 0; };
+  if (!ed.nb) drop();
+  else if (ed.page && ed.page.id === pg.id) { if (livePdfW(pg.bg) < W) setLivePdf(cv, pdfKey(pg.bg) + ':' + W); else drop(); }
+  else if (sh) { if (sh.bgW < W) { sh.bgc = cv; sh.bgW = W; showSheetPdf(sh); } else drop(); }
+  else keepPdf(pg.bg, cv, W);
 }
 
 /* Sharp layer: once the view stops moving, the part of each PDF page that is on screen is drawn again at exactly the
    screen's pixels (1 picture pixel = 1 screen pixel, lined up with the pixel grid), like a PDF reader app does.
    The whole-page picture underneath is only what shows while scrolling or zooming. */
-let tileT = 0, tileJob = 0;
+let tileT = 0, tileJob = 0, tileTask = null;
+function nextTileJob() { if (tileTask) { tileTask.cancel(); tileTask = null; } return ++tileJob; } // (a sharp picture nobody waits for any more stops being drawn)
 function schedulePdfTile() { clearTimeout(tileT); tileT = setTimeout(renderPdfTiles, 140); }
 function dropTile(host) { if (host && host._tile) { host._tile.remove(); host._tile.width = host._tile.height = 0; host._tile = null; host._tileKey = ''; host._tileG = null; } }
 // does the sharp picture g (drawn earlier) already hold the part of the page now on screen, at the same zoom and lined up with the same pixels?
@@ -5382,9 +5476,9 @@ function tileCovers(g, bg, k, x0, y0, cw, ch) {
   const ox = (x0 - g.x0) * k, oy = (y0 - g.y0) * k;
   return Math.abs(ox - Math.round(ox)) < 0.02 && Math.abs(oy - Math.round(oy)) < 0.02 && ox > -0.02 && oy > -0.02 && ox + cw < g.cw + 0.02 && oy + ch < g.ch + 0.02;
 }
-function hidePdfTile() { ++tileJob; clearTimeout(tileT); dropTile(paperEl); }
+function hidePdfTile() { nextTileJob(); clearTimeout(tileT); dropTile(paperEl); }
 async function renderPdfTiles() {
-  const my = ++tileJob;
+  const my = nextTileJob();
   if (!ed.nb || !lay.pages.length) return;
   if (gesture.drawing || gesture.pinch || gesture.erase || gesture.lasso || docMoving) { schedulePdfTile(); return; }
   const dpr = window.devicePixelRatio || 1, s = ed.s, k = s * dpr, r = sRect(), { w, h } = stageSize(), oy = docOy(), ox = docOx();
@@ -5409,17 +5503,18 @@ async function renderPdfTiles() {
   for (const j of jobs) {
     if (my !== tileJob) return;
     try {
-      const page = await pdfPage(j.pg.bg.pdf, j.pg.bg.n);
+      const page = await pdfPage(j.pg.bg.pdf, j.pg.bg.n); if (my !== tileJob) return;
       const vp = page.getViewport({ scale:PAGE_W * k / page.getViewport({ scale:1 }).width, offsetX:-j.x0 * k, offsetY:-j.y0 * k });
       const cv = document.createElement('canvas'); cv.width = j.cw; cv.height = j.ch; cv.className = 'pdftile';
       const c = cv.getContext('2d', { alpha:false }); c.fillStyle = '#fff'; c.fillRect(0, 0, j.cw, j.ch);
-      await page.render({ canvasContext:c, viewport:vp }).promise;
+      const task = tileTask = page.render({ canvasContext:c, viewport:vp });
+      try { await task.promise; } finally { if (tileTask === task) tileTask = null; }
       if (my !== tileJob || !j.host.isConnected || (j.host === paperEl && ed.page !== j.pg)) { cv.width = cv.height = 0; return; }
       Object.assign(cv.style, { left:j.x0 + 'px', top:j.y0 + 'px', width:(j.cw / k) + 'px', height:(j.ch / k) + 'px' });
       const sh = j.host === paperEl ? null : lay.sheets.get(j.pg.id);
       j.host.insertBefore(cv, sh && sh.cv && sh.cv.parentNode === j.host ? sh.cv : null);
       dropTile(j.host); j.host._tile = cv; j.host._tileKey = j.key; j.host._tileG = { pdf:j.pg.bg.pdf, n:j.pg.bg.n, k, x0:j.x0, y0:j.y0, cw:j.cw, ch:j.ch };
-    } catch (e) { console.warn('pdf tile', e); }
+    } catch (e) { if (my !== tileJob) return; console.warn('pdf tile', e); }
   }
 }
 
