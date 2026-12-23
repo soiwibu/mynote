@@ -3040,7 +3040,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-23 c';
+const APP_BUILD = '2026-12-23 d';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -3220,6 +3220,8 @@ function stageDown(e) {
   gesture.mode = 'draw';
 }
 stage.addEventListener('pointerdown', stageDown);
+// (this one comes the moment the pen moves, pointermove only once per frame: the dot other devices see doesn't wait for the frame)
+stage.addEventListener('pointerrawupdate', e => { if (live) live.tip(e); }, { passive:true });
 stage.addEventListener('pointermove', e => {
   // a finger that landed while the pen was near starts working the moment the pen is gone, no need to lift it
   if (e.pointerType === 'touch' && pen.held.has(e.pointerId)) return; // a touch rejected as palm stays rejected until it lifts
@@ -7256,7 +7258,11 @@ function makeLive() {
   function rtcClose(S, dev) { const c = S.rtc.get(dev); if (!c) return; S.rtc.delete(dev); clearTimeout(c.to); if (c.tip) c.tip.el.remove(); try { c.pc.close(); } catch {} setState(S); }
   function rtcNew(S, dev, to) {
     rtcClose(S, dev);
-    const c = { pc:new RTCPeerConnection({ iceServers:[] }), to_:to, ch:null, to:0 }; S.rtc.set(dev, c);
+    const c = { pc:new RTCPeerConnection({ iceServers:[] }), to_:to, ch:null, to:0, tipI:0, tipAt:-1e9 }; S.rtc.set(dev, c);
+    // The pen tip has a channel of its own where a lost packet is simply skipped: on the main one everything after it would wait until it was sent again.
+    // Both sides open it under the same number; a device with an older MyNote doesn't know it, so it is used only after the other side's hello (k:h).
+    c.tch = c.pc.createDataChannel('tip', { negotiated:true, id:1000, ordered:false, maxRetransmits:0 });
+    c.tch.onmessage = e => { if (typeof e.data !== 'string' || e.data.length > 400 || S.dead) return; let m; try { m = JSON.parse(e.data); } catch { return; } if (m && m.k === 'c') preview(S, dev, m); };
     c.pc.onconnectionstatechange = () => { const st = c.pc.connectionState; if (S.rtc.get(dev) === c && (st === 'failed' || st === 'closed')) rtcLost(S, dev, c); };
     return c;
   }
@@ -7264,7 +7270,7 @@ function makeLive() {
   function rtcLost(S, dev, c) { const was = c.up; settle(S, c, c.pv || [], c.mv); rtcClose(S, dev); delete S.sig[dev]; if (was && !S.dead && S.sess) { S.sess = uid(); S.headDirty = true; S.foundAt = 0; kick(S); loopSoon(S); } }
   function rtcChannel(S, dev, c, ch) {
     c.ch = ch;
-    ch.onopen = () => { clearTimeout(c.to); c.up = true; delete S.sig[dev]; S.headDirty = true; S.linkAt = now(); S.foundAt = 0; kick(S); loopSoon(S); setState(S); }; // (the handshake is taken off Drive right away; what was written while linking up is fetched from Drive once more)
+    ch.onopen = () => { clearTimeout(c.to); c.up = true; ch.send('{"k":"h"}'); delete S.sig[dev]; S.headDirty = true; S.linkAt = now(); S.foundAt = 0; kick(S); loopSoon(S); setState(S); }; // (the handshake is taken off Drive right away; what was written while linking up is fetched from Drive once more)
     ch.onclose = () => { if (S.rtc.get(dev) === c) rtcLost(S, dev, c); };
     ch.onmessage = e => {
       if (typeof e.data !== 'string' || e.data.length > 4 * RTC_MAX || S.dead) return; let m; try { m = JSON.parse(e.data); } catch { return; }
@@ -7273,7 +7279,8 @@ function makeLive() {
         if (m.j === 0) c.big = { n:m.n, a:[] }; const b = c.big; if (!b || !num(b.n, 1, 300) || m.n !== b.n || m.j !== b.a.length || typeof m.d !== 'string') { c.big = null; return; }
         b.a.push(m.d); if (b.a.length < b.n) return; c.big = null; m = { k:'o', o:[b.a.join('')] };
       }
-      if (m.k === 'o' && Array.isArray(m.o) && S.cold && S.rec.joined) { const shown = (c.pv || []).filter(p => p.done), mv = c.mv && c.mv.done ? c.mv : null; applyOps(S, m.o).catch(() => {}).then(() => settle(S, c, shown, mv)); }
+      if (m.k === 'h') c.fast = true;
+      else if (m.k === 'o' && Array.isArray(m.o) && S.cold && S.rec.joined) { const shown = (c.pv || []).filter(p => p.done), mv = c.mv && c.mv.done ? c.mv : null; applyOps(S, m.o).catch(() => {}).then(() => settle(S, c, shown, mv)); }
       else if (['l', 'x', 'u', 'n', 'm', 'c'].includes(m.k)) preview(S, dev, m);
     };
   }
@@ -7320,13 +7327,18 @@ function makeLive() {
     d.liveN = n;
     send(S, JSON.stringify({ k:'l', g:ed.page.id, t:d.s.t, c:d.s.c, w:d.s.w, f:from, r:snap ? 1 : 0, p:round(a.slice(from * 3)) }));
   }
-  function inkEnd(cancel, d) { const S = L.S; if (S && d.liveN) send(S, cancel ? '{"k":"x"}' : '{"k":"u"}'); }
-  // Where the pen is while it is not drawing a line (in the air, erasing, selecting); while it draws, the points themselves say so.
-  // A mouse counts only while its button is down, a finger only while it does something other than move the page.
+  function inkEnd(cancel, d) { const S = L.S; if (S && d.liveN) send(S, JSON.stringify({ k:cancel ? 'x' : 'u', i:tipN })); }
+  // Where the pen is, sent the moment it moves (in the air, writing, erasing, selecting). An older MyNote gets it only while no line is drawn: there the line itself says so.
+  // A mouse counts only while its button is down, a finger only while it does something other than move the page. i counts up, so what arrives late is not shown.
+  let tipN = 0, tipL = [0, 0], tipT = 0;
   function tip(e) {
-    const S = L.S, d = gesture.drawing; if (!S || !ed.page || !peers(S).length || (d && !d.snapped)) return;
-    if (!d && !gesture.erase && !gesture.sel && !gesture.lasso && (e.pointerType !== 'pen' || gesture.mode === 'pan')) return;
-    const q = toPage(e), t = ed.tool; send(S, JSON.stringify({ k:'c', g:ed.page.id, p:round([q.x, q.y]), c:t === 'pen' || t === 'hl' ? tset[t].c : '#8A8F98' }));
+    const S = L.S; if (!S || !ed.page || !S.rtc.size) return;
+    const d = gesture.drawing, g = d || gesture.erase || gesture.sel || gesture.lasso, t = ed.tool, at = performance.now();
+    if (g ? g.id !== e.pointerId : e.pointerType !== 'pen' || gesture.mode === 'pan') return;
+    if (e.clientX === tipL[0] && e.clientY === tipL[1] || e.type === 'pointerrawupdate' && at - tipT < 3) return;
+    tipL = [e.clientX, e.clientY]; tipT = at;
+    const q = toPage(e), text = JSON.stringify({ k:'c', i:++tipN, w:d ? 1 : 0, g:ed.page.id, p:round([q.x, q.y]), c:t === 'pen' || t === 'hl' ? tset[t].c : '#8A8F98' });
+    for (const c of peers(S)) try { if (c.fast && c.tch.readyState === 'open') { if (c.tch.bufferedAmount < 2000) c.tch.send(text); } else if (!d || d.snapped) c.ch.send(text); } catch {}
   }
   let rubT = 0;
   function rub() {
@@ -7385,8 +7397,8 @@ function makeLive() {
   const TIP_MS = 1500, okPts = a => Array.isArray(a) && a.every(v => num(v, -1e4, 2e4));
   function preview(S, dev, m) {
     const c = S.rtc.get(dev); if (!c || !isOpen(S) || !ed.page) return; const pv = c.pv || (c.pv = []), cur = pv.length && !pv[pv.length - 1].done ? pv[pv.length - 1] : null;
-    if (m.k === 'c') { if (okId(m.g) && okCol(m.c) && okPts(m.p) && m.p.length === 2) showTip(c, m.g, m.p[0], m.p[1], m.c, TIP_MS); return; }
-    if (m.k === 'x' || m.k === 'u') restTip(c, TIP_MS);
+    if (m.k === 'c') { if (okId(m.g) && okCol(m.c) && okPts(m.p) && m.p.length === 2 && !(num(m.i, 1, 1e12) && m.i <= c.tipI)) { c.tipI = num(m.i, 1, 1e12) ? m.i : c.tipI; c.tipAt = performance.now(); showTip(c, m.g, m.p[0], m.p[1], m.c, m.w ? 0 : TIP_MS); } return; }
+    if (m.k === 'x' || m.k === 'u') { if (num(m.i, 1, 1e12)) c.tipI = Math.max(c.tipI, m.i); restTip(c, TIP_MS); }
     if (m.k === 'x') { if (cur) settle(S, c, [cur]); return; }
     if (m.k === 'u') { if (cur) { cur.done = true; setTimeout(() => settle(S, c, [cur]), 15e3); } return; } // (the change itself never came this way: Drive will bring it)
     if (m.k === 'n') { const v = c.mv; if (v) { if (!m.d) settle(S, c, [], v); else { v.done = true; setTimeout(() => settle(S, c, [], v), 15e3); } } return; }
@@ -7403,7 +7415,7 @@ function makeLive() {
     if (!m.f && !(m.r && cur)) { if (cur) cur.done = true; if (pv.length > 60) pv.shift(); p = { g:m.g, t:m.t === 'hl' ? 'hl' : 'pen', a:[] }; pv.push(p); }
     if (!p || p.g !== m.g) return; if (m.r) p.a = []; if (p.a.length !== m.f * 3) return;
     p.c = m.c; p.w = m.w; p.a.push(...m.p); const from = Math.max(0, m.f - 1), n = m.p.length;
-    if (n && !m.r) showTip(c, p.g, m.p[n - 3], m.p[n - 2], p.c, 0);
+    if (n && !m.r && performance.now() - c.tipAt > 100) showTip(c, p.g, m.p[n - 3], m.p[n - 2], p.c, 0);
     if (p.g !== ed.page.id) sheetPv(p.g, m.r ? null : p, from); else if (p.t === 'hl' || m.r) redoOver(); else if (!gesture.sel && !gesture.lasso) { inkT(liveX); drawPv(liveX, p, from); }
   }
 
