@@ -57,6 +57,9 @@ if (IOS) document.querySelector('meta[name=viewport]').content += ',maximum-scal
   --accent:#3D5AD6; --accent-ink:#FFFFFF; --accent-soft:#E8ECFB; --desk:#E8E3D8; --danger:#C8413A; --shadow:0 1px 2px rgba(60,45,20,.07),0 10px 28px rgba(60,45,20,.11);
   --shadow-sm:0 1px 2px rgba(60,45,20,.06),0 3px 10px rgba(60,45,20,.06); --ink-2:var(--muted);
   --f-display:"Bricolage Grotesque","Be Vietnam Pro",system-ui,sans-serif;
+  /* the Mac app has no title bar: its three round buttons float over the page, so the top keeps this much room (the old bar's height).
+     It is 0 in full screen, on Android, iOS and in a browser. */
+  --tb:env(titlebar-area-height,0px);
   --f-body:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
@@ -773,8 +776,15 @@ input,textarea,[contenteditable="true"],[contenteditable="plaintext-only"],[cont
 .tray:not(.mini) .tray-min{display:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media (max-width:420px){.qc{width:27px;height:27px}.act-btn{width:40px;height:42px}.tool{width:40px;height:42px}.opt-btn{height:42px;padding:0 8px}.brand h1{font-size:30px}.shelf{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 16px}}
+/* Mac app without a title bar (see --tb): each screen's own top part grows by that much, in its own colour */
+.lib{margin-top:var(--tb)} /* (outside the scrolling part, so nothing slides under the round buttons) */
+.ed-top,.ov-head{padding-top:calc(8px + var(--tb))}
+.scrim{padding-top:var(--tb)}
+.out-zone{padding-top:calc(18px + env(safe-area-inset-top,0px) + var(--tb))}
+.win-drag{position:fixed;top:0;left:0;right:0;height:var(--tb);z-index:100;-webkit-app-region:drag;app-region:drag} /* see-through: moves the window, double-click zooms it */
 </style>
 
+<div class="win-drag" aria-hidden="true"></div>
 <div class="app" id="app">
   <section class="view lib" id="libView" aria-label="Thư viện sổ tay">
     <div class="lib-inner">
@@ -3030,7 +3040,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-23 a';
+const APP_BUILD = '2026-12-23 c';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
