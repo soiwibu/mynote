@@ -1675,9 +1675,15 @@ function tbApply(id) {
 }
 function hist() { const id = ed.page.id; if (!ed.history.has(id)) ed.history.set(id, { undo:[], redo:[] }); return ed.history.get(id); }
 
+const opening = []; // (notebooks on their way to the screen: ed.nb is only set at the end)
 async function openNotebook(id) {
-  const nb = await store.getNotebook(id); if (!nb) return; // (one notebook, not the whole shelf, so switching tabs stays quick)
+  for (let m; m = live && live.moving.get(id);) await m; // (being moved into another notebook right now, see unify: a moment)
+  opening.push(id); try { return await openNotebookNow(id); } finally { opening.splice(opening.indexOf(id), 1); }
+}
+async function openNotebookNow(id) {
+  let nb = await store.getNotebook(id); if (!nb) return; if (nb.deleted) return nb.to && nb.to !== id ? openNotebook(nb.to) : undefined; // (one notebook, not the whole shelf, so switching tabs stays quick)
   if (!(await holdNb(id))) { toast(BUSY_MSG(nb.title)); return; }
+  if (win.ch && !(ed.nb && ed.nb.id === id)) { nb = await store.getNotebook(id) || nb; if (nb.deleted) { releaseNb(id); return nb.to && nb.to !== id ? openNotebook(nb.to) : undefined; } } // (another window may have changed it until a moment ago)
   // a notebook made from a PDF: start loading the PDF reader and the file now, while the pages are being laid out
   if (nb.pdfs && nb.pdfs.length) loadPdfJs().then(() => { for (const p of nb.pdfs) pdfDoc(p).catch(() => {}); }).catch(() => {});
   if (ed.nb && ed.nb.id !== id) { await flushSave(); if (live) await live.detach(); releaseNb(ed.nb.id); }
@@ -3041,7 +3047,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-23 e';
+const APP_BUILD = '2026-12-23 f';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -4807,7 +4813,7 @@ function cloudBack() {
   else if (cloudNav.stack.length) cloudNav.stack.pop(); else cloudNav.email = null;
   renderLibrary(); return true;
 }
-const localNbForFile = f => notebooks.find(n => (f.properties && f.properties.mynoteNb === n.id) || dstate(n.id).pdfId === f.id || n.id === 'g' + f.id) || null;
+const localNbForFile = f => notebooks.find(n => n.id === 'g' + f.id) || notebooks.find(n => (f.properties && f.properties.mynoteNb === n.id) || dstate(n.id).pdfId === f.id) || null;
 // point a local notebook at an existing Drive file without re-uploading it
 async function relinkNb(nb, drive, fileId) {
   const fresh = (await store.allNotebooks()).find(n => n.id === nb.id) || nb;
@@ -6663,7 +6669,7 @@ const deviceName = () => (lsGet(DEV_KEY, liveDev) || liveDev).name || deviceDefa
 function makeLive() {
   const SEAL_AT = 24 * 1024, HEAD_MAX = 200 * 1024, FILE_MAX = 1.5e6, RTC_MAX = 60 * 1024;
   const CLK_KEY = 'mynote.liveclock', PEND_KEY = 'mynote.livepend', CLKF_KEY = 'mynote.liveclockfile', clk0 = lsGet(CLK_KEY, null);
-  const L = { S:null, bg:null, attachN:0, sweeping:false, sweepAt:0, off:Number.isFinite(clk0) ? clk0 : 0, clk:null, clkN:0, srv:0, where:new Map() };
+  const L = { S:null, bg:null, attachN:0, sweeping:false, sweepAt:0, off:Number.isFinite(clk0) ? clk0 : 0, clk:null, clkN:0, srv:0, where:new Map(), moving:new Map() };
   const HERE_MS = 150e3, DAY = 864e5, sNow = () => now() + L.off; // (Drive's clock, so two devices with different clocks agree on who is here now and which change is newer)
   const setClock = t => { t = Date.parse(t); if (!t) return; if (!clockOk()) L.clkN++; L.off = Math.round(t - now()); L.clk = [now(), performance.now()]; L.srv = Math.max(L.srv, t); lsSet(CLK_KEY, L.off); };
 
@@ -6691,7 +6697,8 @@ function makeLive() {
     os.index('nb').getAllKeys(nbId).onsuccess = e => { for (const k of e.target.result) os.delete(k); };
     await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error); });
   }
-  function saveSoon(S, ms) { if (!S.saveT) S.saveT = setTimeout(() => { S.saveT = 0; flush(S); }, ms || 700); }
+  // (dead: its lock is given back and someone else may hold a newer state by now; a late PDF upload must not write the old one over it)
+  function saveSoon(S, ms) { if (!S.saveT && !S.dead) S.saveT = setTimeout(() => { S.saveT = 0; flush(S); }, ms || 700); }
   // notes first, then what was synced (both op list and stamps in one go), so a crash in between can only cause a harmless re-send
   function flush(S) { return (S.flushP = (S.flushP || Promise.resolve()).then(() => flushNow(S)).catch(e => console.warn('live save', e))); }
   async function flushNow(S) {
@@ -6783,6 +6790,7 @@ function makeLive() {
     if (st.upd !== pg.upd) { st.upd = pg.upd || 1; touch(S, pg.id); }
   }
   async function diffNb(S, nb) {
+    if (S.rec.to) return; // (moved into another notebook, see unify: its closing here is not a deletion)
     const R = S.rec.root;
     if (nb.deleted) { if (R.m && R.m[1]) { const t = tick(S, R.m); R.m = [t, '', 1]; forgetPages(S); emit(S, ['', 'm', t, null]); } return; }
     if (!R.m || R.m[1] !== nbSig(nb)) { const t = tick(S, R.m); R.m = [t, nbSig(nb), 1]; emit(S, ['', 'm', t, nbVal(nb)]); }
@@ -6813,6 +6821,8 @@ function makeLive() {
   // everything of the notebook that is not synced yet (opening it, or the first time it is synced at all)
   async function coldDiff(S) {
     const nb = await nbRef(S); if (!nb) return;
+    // a page that was synced but never got saved here (storage was full): forget what is known of it, so it is fetched again
+    if (!nb.deleted) for (const id of nb.pageIds) if (S.pst.has(id) && !await pageRef(S, id)) { S.pst.delete(id); delete S.rec.root['p' + id]; touch(S, id); S.reread = true; }
     await diffNb(S, nb); if (nb.deleted) return;
     const all = isOpen(S) && lay.pages.length ? lay.pages : (await store.getPages(nb.pageIds)).filter(Boolean);
     let t0 = performance.now();
@@ -6862,6 +6872,7 @@ function makeLive() {
   const busyHand = () => !!(gesture.drawing || gesture.erase || gesture.lasso || gesture.sel);
   function applyOps(S, raws, mine) { return (S.applyP = (S.applyP || Promise.resolve()).then(() => applyNow(S, raws, mine)).catch(e => { console.warn('live apply', e); throw e; })); }
   async function applyNow(S, raws, mine) {
+    if (S.rec.to) return 0;
     const R = S.rec.root, newer = (o, x) => !o || x.ts > o[0] || (x.ts === o[0] && x.sig > o[1]);
     const ent = x => x.pid ? (S.pst.get(x.pid) || { e:{} }).e[x.key] : R[x.key];
     const lim = Math.max(sNow(), L.srv) + DAY, take = r => { const x = readOp(r); return x && x.ts <= lim && newer(ent(x), x) ? x : null; }; // (a stamp from the future would win for ever: refused)
@@ -6878,6 +6889,8 @@ function makeLive() {
       S.nb = nb; S.created = true; dstate(S.id).lastBackup = nb.upd; dstate(S.id).fmt = 'pdf3'; saveDstate();
     }
     if (m && !m.v && !S.rec.joined && (nb.upd || 0) + L.off > m.ts) { R.m = [m.ts, '', 0]; touch(S); ops = ops.filter(x => x !== m); rootOps.splice(rootOps.indexOf(m), 1); } // (deleted elsewhere earlier, but opened or restored here since: it stays)
+    // (deleted by someone who may not have seen yet what unify just brought in: it stays, once, and goes out again whole)
+    else if (m && !m.v && S.rec.took && newer(R.m, m) && m.ts < S.rec.took + 600e3) { await keepAll(S, m); ops = ops.filter(x => x !== m); rootOps.splice(rootOps.indexOf(m), 1); }
     else if (m && !m.v && newer(R.m, m)) { R.m = [m.ts, '', 0]; S.rec.hlc = Math.max(S.rec.hlc, m.ts); touch(S); await removeHere(S, nb); return ops.length; }
     const pids = new Set(pageOps.map(x => x.pid)); for (const x of rootOps) if (x.k === 'p' && x.v) pids.add(x.id);
     const recs = new Map(); for (const id of pids) { const p = await pageRef(S, id); if (p) recs.set(id, p); }
@@ -7076,7 +7089,7 @@ function makeLive() {
       const n = r.out.length; let ops = slim(r.headOps.concat(r.out.slice(0, n))); const wasDirty = S.headDirty; S.headDirty = false;
       try {
         if (size(ops) > HEAD_MAX) { await seal(S, ops); ops = []; r.headOps = []; r.out.splice(0, n); touch(S); }
-        const head = { v:1, app:'mynote', nb:S.id, dev:liveDev.id, name:deviceName(), sess:S.sess, at:S.sess ? sNow() : 0, sig:S.sig, bk:dstate(S.id).pdfId || '', seals:r.seals };
+        const head = { v:1, app:'mynote', nb:S.id, dev:liveDev.id, name:deviceName(), sess:S.sess, at:S.sess ? sNow() : 0, sig:S.sig, bk:dstate(S.id).pdfId || '', to:S.rec.to, seals:r.seals };
         const text = JSON.stringify(head).slice(0, -1) + ',"ops":[' + ops.join(',') + ']}';
         if (r.headId) {
           try { await rewrite(S.email, r.headId, text); S.beatAt = now(); }
@@ -7092,10 +7105,10 @@ function makeLive() {
   }
   // this device's files were deleted from Drive by hand: send everything again
   async function lostFiles(S) { const r = S.rec; r.headId = ''; r.headOps = []; r.seals = []; r.pdfUp = {}; S.pdfCheck = true; const n = r.out.length, ops = await snapshot(S, true); r.out = ops.concat(r.out.slice(n)); touch(S); }
-  // the current notebook as ops, with their original stamps. all = everything; otherwise only what this device wrote last
+  // the current notebook as ops, with their original stamps. all = everything (true: from now on this device's own; 'copy': only read out); otherwise only what this device wrote last
   async function snapshot(S, all) {
     const out = [], R = S.rec.root, nb = await nbRef(S);
-    const add = (pid, key, o, val) => { if (all) o[2] = 1; if (o[2]) out.push(JSON.stringify([pid, key, o[0], val])); };
+    const add = (pid, key, o, val) => { if (all === true) o[2] = 1; if (all || o[2]) out.push(JSON.stringify([pid, key, o[0], val])); };
     if (R.m) add('', 'm', R.m, R.m[1] && nb ? nbVal(nb) : null);
     for (const [pid, st] of S.pst) {
       const p = await pageRef(S, pid); if (!p) continue;
@@ -7132,6 +7145,7 @@ function makeLive() {
     const took = S.took.get(id) || new Set(), name = o => Array.isArray(o) ? o[0] + ' ' + o[1] + ' ' + o[2] : '', next = new Set(h.ops.map(name));
     await applyOps(S, h.ops.filter(o => !took.has(name(o))), own); S.took.set(id, next); touch(S);
     if (own) return;
+    if (okId(h.to) && h.to[0] === 'g' && h.to !== S.id) { S.twin = h.to; if (dstate(S.id).twin !== h.to) { dstate(S.id).twin = h.to; saveDstate(); } }
     const d = S.devs.get(h.dev) || {}, was = isHere(S, h.dev); S.devs.set(h.dev, Object.assign(d, seenAt(h)));
     if (!was && isHere(S, h.dev) && L.S === S) toast(d.name + ' vừa mở sổ này.');
     drawBtn();
@@ -7198,6 +7212,8 @@ function makeLive() {
       if (own) { S.ownRead = true; delete r.heads[f.id]; } else if (r.heads[f.id]) r.heads[f.id].at = Math.max(r.heads[f.id].at || 0, at);
     }
     S.ownRead = true; S.pre = null;
+    // the same PDF opened elsewhere straight from Drive is notebook 'g' + its file id there
+    const g = 'g' + (dstate(S.id).pdfId || ''); if (!S.twin && okId(g) && g.length > 1 && g !== S.id && now() - (S.twinAt || 0) > 10e3) { S.twinAt = now(); if ((await find(S.email, 'mynoteHead', g)).length) S.twin = g; }
   }
   // Opening a notebook synced before: its known files are downloaded while the folder check and Drive's list are on their way. Nothing in them is looked at
   // until discover() has found the folder private and the file in the list of the person's own private files; otherwise the text is thrown away.
@@ -7209,6 +7225,7 @@ function makeLive() {
     if (S.pulling || S.dead) return; S.pulling = true;
     try {
       const r = S.rec; await clock(S);
+      if (r.to) { const nb = await nbRef(S); if (!nb || nb.deleted) return; r.to = ''; touch(S); } // (restored here since from an old backup: it counts again)
       if (!r.joined) {
         setState(S, 'wait'); await discover(S); if (S.dead) return;
         await coldDiff(S); r.joined = true; S.cold = true; S.clkN = L.clkN; S.headDirty = true; S.pdfCheck = true; touch(S);
@@ -7224,11 +7241,118 @@ function makeLive() {
         }
         S.reread = false;
       }
-      ok(S); kick(S);
+      ok(S); kick(S); if (S.twin && L.S === S) unify(S).catch(e => console.warn('live twin', e));
       if (S.pdfCheck && now() - (S.pdfAt || 0) > 10e3) { S.pdfCheck = false; S.pdfAt = now(); pdfs(S).catch(e => { S.pdfCheck = true; console.warn('live pdf', e); }); }
     } catch (e) { fail(S, e); }
     finally { S.pulling = false; S.pre = null; }
   }
+  /* ---- one PDF, two notebooks ----
+     A PDF from Drive opened before syncing existed got a random notebook id; opened today it is 'g' + file id on every device. Whoever has the old one moves it
+     into the new one: every change goes over with its own stamp, so it doesn't matter which device does it, in what order or how often. The old one is closed here only
+     once all of it is in the new one, and its head on Drive then says where it went (to), so other devices move their copy too. Nothing is deleted on Drive. */
+  async function unify(A) {
+    const to = A.twin; if (A.uni || A.dead || !A.rec.joined || !A.cold || now() - (A.uniAt || 0) < 15e3) return; A.uni = true; A.uniAt = now();
+    const open = L.S === A, here = L.S && L.S.id === to ? L.S : null; let B = here;
+    try {
+      if (here ? !(here.rec.joined && here.cold) : await nbBusy(to)) return;
+      if (!here) { B = await start(to, A.email); await pull(B); clearTimeout(B.kickT); B.kickT = 0; }
+      const nb = await nbRef(B); if (B.err || !B.rec.joined || !B.cold || !nb || nb.deleted || !eligible(nb) || nb.drive.email !== A.email) return; // (deleted elsewhere: the old one stays as it is)
+      await pdfs(B); for (const id of nb.pdfs || []) if (!await store.getPdf(id)) return; // (its PDF is still being uploaded: next time)
+      if (open) for (let t = now(); t > now() - 1200 || busyHand() || document.activeElement && document.activeElement.isContentEditable || codeNow;) { if (L.S !== A || A.dead) return; if (busyHand()) t = now(); await new Promise(r => setTimeout(r, 200)); if (A.act > t) t = A.act; }
+      // From the last look at the old one until it is closed nobody may open either of them, in this window or another. Opened a moment ago: next time.
+      const shut = [...(open ? [] : [A.id]), ...(here ? [] : [to])], onScreen = id => ed.nb && ed.nb.id === id || opening.includes(id) || L.moving.has(id), held = [];
+      if (shut.some(onScreen) || (open || here) && L.S !== (open ? A : B)) return;
+      let done, pg = null; const wait = new Promise(res => done = res); for (const id of shut) L.moving.set(id, wait);
+      try {
+        for (const id of shut) { if (win.held.has(id) || !await holdNb(id)) return; held.push(id); }
+        if (!open) { await reload(A); await coldDiff(A); if (A.reread) return; } if (!here) await reload(B);
+        const b = await nbRef(B), at = b && !b.deleted && await carry(A, B); if (!at) return;
+        if (open) { pg = ed.page && at.get(ed.page.id); const i = b.pageIds.indexOf(pg); if (i >= 0) { b.lastIdx = i; await store.putNotebook(b); } }
+        else if (!await retire(A, B, at)) return;
+      } finally { for (const id of shut) L.moving.delete(id); held.forEach(releaseNb); done(); }
+      if (!open) { await closeTab(A.id); winRedraw(); clearTimeout(A.kickT); A.kickT = 0; await push(A); pend(A.id, A.err || A.headDirty); return; }
+      await stop(B); B = null; if (L.S !== A || busyHand()) return;
+      await openNotebook(to); toast('Đã gộp với bản đang mở trên máy khác.');
+      setTimeout(() => twins(true).catch(e => console.warn('live twin', e)), 3000); // (takes along what was written in the last moment, then closes the old one)
+    } finally { A.uni = false; if (B && !here) await stop(B); }
+  }
+  // what is saved on this device, in case it was opened and written in (here or in another window) since this session read it. A page whose last save failed is only in memory: that one stays
+  async function reload(S) {
+    await flush(S); S.nb = null; const nb = await nbRef(S); if (!nb) return;
+    for (const id of nb.pageIds) { const m = mem.pages.get(id), d = m && await idbReq('pages', 'readonly', s => s.get(id)); if (d && (d.upd || 0) > (m.upd || 0)) mem.pages.delete(id); }
+  }
+  // Is all of A really in B as it is stored on this device (not just in memory: the storage can be full)?
+  async function stored(A, B, at) {
+    const b = await idbReq('notebooks', 'readonly', s => s.get(B.id)), R = B.rec.root; if (!b || b.deleted) return false;
+    const gone = id => R['p' + id] && !R['p' + id][1], has = new Map();
+    for (const id of new Set(at.values())) {
+      if (gone(id)) continue; const p = b.pageIds.includes(id) && await idbReq('pages', 'readonly', s => s.get(id)); if (!p || (p.upd || 0) < pstate(B, id).upd) return false; // (or only an older version of it got saved)
+      has.set(id, new Set([...p.strokes.map(x => 's' + x.id), ...(p.texts || []).map(x => 't' + x.id), ...(p.images || []).filter(x => x.src).map(x => 'i' + x.id)]));
+    }
+    for (const s of await snapshot(A, 'copy')) {
+      const o = JSON.parse(s), id = at.get(o[0]); if (!id || gone(id) || o[1][0] === 'b' || o[3] === null) continue;
+      const e = pstate(B, id).e[o[1]]; if (!e || e[1] && !has.get(id).has(o[1])) return false; // (e without a value: erased there since)
+    }
+    return true;
+  }
+  // (the file on Drive could have been replaced in between: then page 3 is not the same page 3, and the old pages come along as pages of their own)
+  async function sameFile(a, b) {
+    const x = a && await store.getPdf(a), y = await store.getPdf(b); if (!x || !y) return !!a; const p = new Uint8Array(x.data), q = new Uint8Array(y.data);
+    return p.length === q.length && p.every((v, i) => v === q[i]);
+  }
+  // everything in A that B doesn't have yet. Returns which page of B each page of A is, or null when something did not get across
+  async function carry(A, B) {
+    if (isOpen(A) && ed.page) diffPage(A, ed.page);
+    const a = await nbRef(A), b = await nbRef(B), R = B.rec.root, pdf = await sameFile((a.pdfs || [])[0], B.id) ? (a.pdfs || [])[0] : null, at = new Map(), root = [], taken = new Set(a.pageIds.filter(id => R['p' + id]));
+    let prev = null, n = 0;
+    for (const id of a.pageIds) {
+      const p = await pageRef(A, id); if (!p) return null;
+      const same = pdf && p.bg && p.bg.pdf === pdf ? B.id + '-' + p.bg.n : '', q = same && !taken.has(id) && !taken.has(same) && b.pageIds.includes(same) ? await pageRef(B, same) : null;
+      if (q && q.bg && q.bg.n === p.bg.n && Math.abs((q.h || 0) - (p.h || 0)) < 3) { at.set(id, same); taken.add(same); prev = same; n = 0; continue; }
+      at.set(id, id); const r = R['p' + id]; if (r) { if (r[1]) { prev = id; n = 0; } continue; } // (came along before, or was deleted there since)
+      const i = prev ? b.pageIds.indexOf(prev) : -1, x = i < 0 ? null : R['p' + prev][3], nx = R['p' + b.pageIds[i + 1]], y = nx && nx[1] ? nx[3] : null; n++;
+      const pos = x === null ? (y === null ? 0 : y - 1024 / n) : y === null ? x + 1024 * n : y - (y - x) / (n + 1);
+      root.push(JSON.stringify(['', 'p' + id, (A.rec.root['p' + id] || [1])[0], pageVal(p, pos)]));
+    }
+    const own = o => o[0] ? (B.pst.get(o[0]) || { e:{} }).e[o[1]] : R[o[1]], gone = id => R['p' + id] && !R['p' + id][1], news = root.slice();
+    for (const s of await snapshot(A, 'copy')) { const o = JSON.parse(s); if (!o[0] || !at.has(o[0])) continue; o[0] = at.get(o[0]); const e = own(o); if (!gone(o[0]) && (!e || e[0] < o[2])) news.push(JSON.stringify(o)); }
+    if (!news.length) return at;
+    await applyOps(B, news, true);
+    const went = news.filter(s => { const o = JSON.parse(s), e = own(o); return e && e[0] === o[2]; }); B.rec.out.push(...went); B.rec.hlc = Math.max(B.rec.hlc, A.rec.hlc); touch(B); pend(B.id, true);
+    if (!b.folder && a.folder) b.folder = a.folder; const st = dstate(B.id); if (!st.pdfId) st.pdfId = dstate(A.id).pdfId; st.lastBackup = 0; saveDstate(); B.nbDirty = true; B.rec.took = sNow();
+    await flush(B); if (L.S === B) kick(B);
+    return news.every(s => { const o = JSON.parse(s), e = own(o); return gone(o[0]) || e && e[0] >= o[2]; }) ? at : null;
+  }
+  async function keepAll(S, m) {
+    const R = S.rec.root, nb = await nbRef(S); S.rec.took = 0; S.rec.hlc = Math.max(S.rec.hlc, m.ts);
+    R.m = [tick(S, R.m), nbSig(nb), 1]; for (const k in R) if (k[0] === 'p' && R[k][1]) R[k][0] = tick(S, R[k]);
+    S.rec.out.push(...await snapshot(S, true)); touch(S); kick(S);
+  }
+  // each step is read back before the next one, and the old pages go last
+  async function retire(A, B, at) {
+    await flush(B); if (!await stored(A, B, at)) { console.warn('live twin: not all of it is stored, the old one stays'); return false; }
+    const a = await nbRef(A), ids = a.pageIds.slice(), old = a.pdfs, keep = new Set(at.values());
+    A.rec.to = B.id; A.headDirty = true; touch(A); await flush(A);
+    const d = await db(), rec = await new Promise((res, rej) => { const q = d.transaction('nb').objectStore('nb').get(A.id); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    if (!rec || rec.to !== B.id) { A.rec.to = ''; A.headDirty = false; return false; }
+    const shut = { ...a, deleted:true, to:B.id, upd:now(), pageIds:[] };
+    try { await idbReq('notebooks', 'readwrite', s => s.put(shut)); } catch (e) { A.rec.to = ''; touch(A); await flush(A); throw e; }
+    A.nb = shut; mem.notebooks.set(A.id, shut); notebooks = notebooks.filter(n => n.id !== A.id);
+    for (const id of ids) if (!keep.has(id)) await store.delPage(id);
+    dropUnusedPdfs(old).catch(() => {}); return true;
+  }
+  // the old notebooks that are not open right now
+  let twinsAt = 0;
+  async function twins(soon) {
+    if (!liveOn() || !idb || navigator.onLine === false || !soon && now() - twinsAt < 60e3) return; twinsAt = now();
+    const all = await store.allNotebooks(), by = new Map(all.map(n => [n.id, n]));
+    for (const n of all) {
+      const told = dstate(n.id).twin, g = told || 'g' + (dstate(n.id).pdfId || ''), m = by.get(g); if (n.deleted || g === n.id || (m ? m.deleted : !told) || !eligible(n) || ed.nb && ed.nb.id === n.id || await nbBusy(n.id)) continue;
+      for (let i = 0; i < 50 && L.S && L.S.id === g && !(L.S.rec.joined && L.S.cold); i++) await new Promise(r => setTimeout(r, 200));
+      const S = await start(n.id, n.drive.email); try { S.twin = g; await pull(S); if (!S.err) await unify(S); } finally { clearTimeout(S.kickT); await stop(S); }
+    }
+  }
+
   /* original PDF files: uploaded once by the device that has them, fetched once by the others */
   async function pdfs(S) {
     const nb = await nbRef(S); if (!nb || S.pdfBusy) return; S.pdfBusy = true;
@@ -7512,26 +7636,28 @@ function makeLive() {
         for (const id in done) if (done[id][2] === a.email && !l.some(f => f.id === id)) { delete done[id]; doneCh = true; }
         for (const [id, fs] of by) {
           if (ed.nb && ed.nb.id === id) continue;
-          let need = false; const now_ = [];
+          let need = false, moved = false; const now_ = [];
           for (const f of fs) {
             const d = done[f.id]; if (d && d[0] === f.md5Checksum && (sNow() - Date.parse(f.modifiedTime) > HERE_MS || L.where.has(id))) continue;
             let h; try { h = JSON.parse(await media({ email:a.email }, f.id)); } catch { continue; }
             if (!h || h.nb !== id || typeof h.dev !== 'string') continue;
-            seenAt(h); const fp = hash(JSON.stringify([h.seals, h.ops])); now_.push([f.id, [f.md5Checksum, fp, a.email]]); if (!d || d[1] !== fp) need = true;
+            if (okId(h.to)) moved = true; seenAt(h); const fp = hash(JSON.stringify([h.seals, h.ops].concat(h.to || []))); now_.push([f.id, [f.md5Checksum, fp, a.email]]); if (!d || d[1] !== fp) need = true;
           }
           drawWhere(); if (!now_.length) continue;
           const keep = () => { for (const [k, v] of now_) done[k] = v; doneCh = true; };
           if (!need) { keep(); continue; }
           if (await nbBusy(id)) continue;
-          const nb = await store.getNotebook(id); if (nb && !nb.deleted && (!eligible(nb) || nb.drive.email !== a.email)) { keep(); continue; }
+          const nb = await store.getNotebook(id); if (!nb && moved || nb && !nb.deleted && (!eligible(nb) || nb.drive.email !== a.email)) { keep(); continue; } // (moved: see unify, nothing to fetch any more)
           const S = await start(id, a.email);
           try {
+            if (S.rec.to && (!nb || nb.deleted)) { keep(); continue; }
             if (nb && nb.deleted && !S.rec.joined) { keep(); continue; }
-            await pull(S); if (!S.err) { keep(); if (S.hot) did = true; clearTimeout(S.kickT); S.kickT = 0; if (S.rec.out.length) await push(S); if (S.trim) await compact(S); }
+            await pull(S); if (!S.err) { keep(); if (S.hot) did = true; clearTimeout(S.kickT); S.kickT = 0; if (S.rec.out.length) await push(S); if (S.trim) await compact(S); if (S.twin) await unify(S); }
           } finally { await stop(S); }
         }
         if (doneCh) lsSet(SEEN_KEY, done);
       }
+      await twins();
     };
     try { if (hasLocks) await navigator.locks.request('mynote-sweep', { ifAvailable:true }, l => l ? run() : null); else await run(); }
     catch (e) { console.warn('live sweep', e); } finally { L.sweeping = false; }
@@ -7543,7 +7669,8 @@ function makeLive() {
     if (await nbBusy(nb.id)) return;
     const S = await start(nb.id, nb.drive.email); nb = await store.getNotebook(nb.id); let left = false;
     try {
-      if (nb && S.rec.joined && !(ed.nb && ed.nb.id === nb.id)) {
+      if (nb && S.rec.to && nb.deleted) { if (lsGet(PEND_KEY, {})[nb.id]) { S.ownRead = true; S.headDirty = true; await push(S); left = !!S.err; } }
+      else if (nb && S.rec.joined && !(ed.nb && ed.nb.id === nb.id)) {
         left = true; await clock(S); await diffNb(S, nb); await restamp(S); left = false;
         if (S.rec.out.length || nb.deleted && lsGet(PEND_KEY, {})[nb.id]) {
           left = true; pend(S.id, true); S.ownRead = true; if (nb.deleted) S.trim = true; clearTimeout(S.kickT); S.kickT = 0; await push(S); if (S.trim) await compact(S);
@@ -7667,7 +7794,7 @@ function makeLive() {
     if (!nb) return; if (ed.nb && ed.nb.id === nb.id) { poke('nb'); return; }
     clearTimeout(nbT.get(nb.id)); nbT.set(nb.id, setTimeout(() => { nbT.delete(nb.id); shelfChange(nb).catch(e => console.warn('live', e)); }, 1200));
   }
-  return { mark, attach, detach, poke, saved, nbSaved, ink, inkEnd, rub, drag, dragEnd, over, tip, tips, sheet, sweep, shelfChange, favSoon, favRun, L, diffPage, applyOps, peers };
+  return { moving:L.moving, mark, attach, detach, poke, saved, nbSaved, ink, inkEnd, rub, drag, dragEnd, over, tip, tips, sheet, sweep, shelfChange, favSoon, favRun, L, diffPage, applyOps, peers };
 }
 try { live = makeLive(); } catch (e) { console.warn('live sync off', e); live = null; } // (if this part ever fails to start, the app itself still opens)
 
