@@ -1810,7 +1810,7 @@ function showPage(i) {
   if (prev !== pg) giveBackLivePdf(prev);
   pdfC.hidden = !pg.bg;
   hidePdfTile();
-  renderTexts(); renderImages();
+  renderTexts(true); renderImages();
   applyTransform(); if (!resizeCanvases()) redrawInk(); updateChrome(); // (resizeCanvases already repaints the ink when it changes anything)
   if (prev && prev !== pg) { const sh = lay.sheets.get(prev.id); if (sh) paintSheet(sh); }
 }
@@ -2581,13 +2581,13 @@ function codeEl(t) {
       api.L = L;
     },
     /* strokes over the box. g = a selection being dragged ({ k, ex, ey, box:true when this box moves along }). A layer with nothing on it is kept at 1 x 1 pixel, so a page full of boxes costs no memory for ink that isn't there */
-    ink(pg, live, g) {
+    ink(pg, live, g, only) {
       const L = codeLayout(t); let x = t.x, y = t.y, s = t.s; if (g && g.box) { x = x * g.k + g.ex; y = y * g.k + g.ey; s *= g.k; }
       const W = L.w * s, H = L.h * s, k = Math.min(ed.s * (window.devicePixelRatio || 1), 2600 / Math.max(W, H)), cw = Math.max(1, Math.round(W * k)), ch = Math.max(1, Math.round(H * k)), r = api.r = [x, y, x + W, y + H];
       const hid = live === undefined ? null : ed.hidden, hits = (b, q) => !b || !(b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]), list = pg.strokes.filter(q => hits(q.bb, r) && !(hid && hid.has(q)));
       let mv = []; if (g) { const q = [(r[0] - g.ex) / g.k, (r[1] - g.ey) / g.k, (r[2] - g.ex) / g.k, (r[3] - g.ey) / g.k]; mv = pg.strokes.filter(o => sel.strokes.has(o) && hits(o.bb, q)); }
       if (live && hits(live.bb, r)) list.push(live); api.on = !!live && list.includes(live);
-      for (const cv of [hl, pen]) {
+      for (const cv of only ? [only.t === 'hl' ? hl : pen] : [hl, pen]) {
         const mine = q => (q.t === 'hl') === (cv === hl), A = list.filter(mine), B = mv.filter(mine);
         if (!A.length && !B.length) { if (cv.width > 1) cv.width = cv.height = 1; continue; }
         if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
@@ -2598,8 +2598,11 @@ function codeEl(t) {
   box._code = api; return api;
 }
 const liveStroke = () => { const d = gesture.drawing; return d ? { t:d.s.t, c:d.s.c, w:d.s.w, p:d.s.arr, bb:bbox(d.s.arr, d.s.w) } : null; };
-// redraws the strokes over every box of the page being written on
-function codeInk(g) { if (!codesEl.childElementCount || !ed.page) return; for (const n of codesEl.children) n._code.ink(ed.page, liveStroke(), g && { ...g, box:sel && sel.texts.has(n._code.t.id) }); }
+// redraws the strokes over every box of the page being written on. only = the one stroke that changed: boxes it doesn't cross, and the layer of the other kind of ink, already show the right thing
+function codeInk(g, only) {
+  if (!codesEl.childElementCount || !ed.page) return; const s = liveStroke(), b = only && only.bb;
+  for (const n of codesEl.children) { const a = n._code, r = a.r; if (b && r && !a.on && (b[2] < r[0] || b[0] > r[2] || b[3] < r[1] || b[1] > r[3])) continue; a.ink(ed.page, s, g && { ...g, box:sel && sel.texts.has(a.t.id) }, only); }
+}
 // the stroke being written, from point `from` on (nothing is cleared, so it costs no more than on the page itself; a box it has not reached yet costs nothing)
 function codeLive(s, from) {
   for (const n of codesEl.children) {
@@ -2625,11 +2628,11 @@ function follow(n, e, mv, up) {
   try { n.setPointerCapture(e.pointerId); } catch {}
   n.addEventListener('pointermove', move); for (const k of ends) n.addEventListener(k, end); return end;
 }
-function makeCodeBox(t) {
+function makeCodeBox(t, later) {
   const api = codeEl(t), box = api.box, ta = el('textarea', { class:'cb-ta', spellcheck:'false', autocapitalize:'off', autocorrect:'off', autocomplete:'off', wrap:'soft', 'aria-label':'Ô code' });
   api.ta = ta; ta.value = t.txt; box.append(ta); let before = null, prev = t.txt, busy = false;
   const clean = v => v.replace(/[\u201c\u201d\u201e]/g, '"').replace(/[\u2018\u2019]/g, "'").replace(/\u00a0/g, ' '); // (same length: phones like to put curly quotes)
-  api.onsize = L => { ta.style.cssText = `left:${L.x}em;top:${codeY(0)}em;width:${L.cols * L.cw + .02}em;height:${L.vis * CB.lh}em`; if (ed.page) api.ink(ed.page, liveStroke()); };
+  api.onsize = L => { ta.style.cssText = `left:${L.x}em;top:${codeY(0)}em;width:${L.cols * L.cw + .02}em;height:${L.vis * CB.lh}em`; if (ed.page && !later) api.ink(ed.page, liveStroke()); };
   api.caret = i => { const L = codeLayout(t); let r = L.rows.length - 1; while (r > 0 && L.rows[r].at > i) r--; return { r, c:i - L.rows[r].at }; };
   api.at = (px, py) => { const L = codeLayout(t), r = Math.floor(((py - t.y) / t.s - codeY(0)) / CB.lh); if (r < 0) return 0; if (r >= L.rows.length) return ta.value.length; const row = L.rows[r], len = row.runs.reduce((a, q) => a + q[1].length, 0); return row.at + Math.max(0, Math.min(len, Math.round(((px - t.x) / t.s - L.x) / L.cw))); };
   api.line = () => { const on = codeNow === api; api.cur.hidden = !on; if (on) api.cur.style.top = codeY(api.caret(ta.selectionStart).r) + 'em'; };
@@ -2705,7 +2708,7 @@ function makeCodeBox(t) {
   };
   api.resize = s => { t.s = s; t.cols = Math.min(t.cols, codeFit(t)); api.sync(); api.touch(); };
   api.del = () => { const was = before || { ...t }; before = null; codeNow = null; removeText(t, was.txt ? was : null); placeCodeBar(); };
-  api.size = null; api.refresh(); api.line(); return box; // (size: so that the typing layer gets its place too)
+  api.size = null; api.refresh(); later = false; api.line(); return box; // (size: so that the typing layer gets its place too)
 }
 function addCodeAt(x, y) {
   const s = TOOLS.code.sizes[tset.code.s] || 20, l = tset.code.lang, t = { id:uid(), x:0, y:0, s, c:'#D8E1F0', txt:'', code:LANGS[l] ? l : 'code', auto:LANGS[l] ? 0 : 1, cols:40, rows:4, fix:0 };
@@ -2792,9 +2795,9 @@ const headOff = () => { const h = gesture.head; if (h) { gesture.head = null; h.
 const blurText = () => { const a = document.activeElement; if (a && (a.isContentEditable || a.classList.contains('cb-ta'))) a.blur(); };
 
 /* ---------------- Text boxes ---------------- */
-function renderTexts() {
+function renderTexts(later) { // (later: the ink is redrawn right after this anyway)
   textsEl.textContent = ''; codesEl.textContent = '';
-  for (const t of ed.page.texts) if (isCode(t)) codesEl.append(makeCodeBox(t)); else textsEl.append(makeTextBox(t));
+  for (const t of ed.page.texts) if (isCode(t)) codesEl.append(makeCodeBox(t, later)); else textsEl.append(makeTextBox(t));
 }
 function makeTextBox(t) {
   const box = el('div', { class:'tb', 'data-id':t.id, style:`left:${t.x}px;top:${t.y}px;font-size:${t.s}px;color:${t.c};max-width:${PAGE_W - t.x - 16}px` });
@@ -2953,7 +2956,7 @@ function extendStroke(e) {
 }
 function renderLiveHL() {
   const s = gesture.drawing.s; wipeLive();
-  liveX.save(); liveX.globalAlpha = 0.55; liveX.strokeStyle = s.c; liveX.lineWidth = s.w; liveX.lineCap = 'round'; liveX.lineJoin = 'round'; hlPath(liveX, s.arr); liveX.stroke(); liveX.restore(); codeInk();
+  liveX.save(); liveX.globalAlpha = 0.55; liveX.strokeStyle = s.c; liveX.lineWidth = s.w; liveX.lineCap = 'round'; liveX.lineJoin = 'round'; hlPath(liveX, s.arr); liveX.stroke(); liveX.restore(); codeInk(null, liveStroke());
 }
 function endStroke(cancel) {
   const d = gesture.drawing; if (!d) return; gesture.drawing = null; if (d.raf) cancelAnimationFrame(d.raf); clearTimeout(d.hold);
@@ -2964,7 +2967,7 @@ function endStroke(cancel) {
   ed.page.strokes.push(stroke);
   if (stroke.t === 'hl') redrawInk(); // highlighters merge into the flat highlight layer, under the pen strokes
   else { inkT(inkX); drawStroke(inkX, stroke);
-    if (ed.tiled) { if (inkLo.width && !ed.loDirty) { const k = inkLo.width / PAGE_W; inkLoX.setTransform(k,0,0,k,0,0); drawStroke(inkLoX, stroke); ed.loN++; } else { ed.loDirty = true; loLater(); } } codeInk(); }
+    if (ed.tiled) { if (inkLo.width && !ed.loDirty) { const k = inkLo.width / PAGE_W; inkLoX.setTransform(k,0,0,k,0,0); drawStroke(inkLoX, stroke); ed.loN++; } else { ed.loDirty = true; loLater(); } } codeInk(null, stroke); }
   if (ed.rezLater) { ed.rezLater = false; scheduleRez(); }
   pushOp({ type:'add', stroke }); markDirty();
 }
