@@ -7265,7 +7265,7 @@ function makeLive() {
       let done, pg = null; const wait = new Promise(res => done = res); for (const id of shut) L.moving.set(id, wait);
       try {
         for (const id of shut) { if (win.held.has(id) || !await holdNb(id)) return; held.push(id); }
-        if (!open) { await reload(A); await coldDiff(A); } if (!here) await reload(B);
+        if (!open) { await reload(A); await coldDiff(A); if (A.reread) return; } if (!here) await reload(B);
         const b = await nbRef(B), at = b && !b.deleted && await carry(A, B); if (!at) return;
         if (open) { pg = ed.page && at.get(ed.page.id); const i = b.pageIds.indexOf(pg); if (i >= 0) { b.lastIdx = i; await store.putNotebook(b); } }
         else if (!await retire(A, B, at)) return;
@@ -7286,7 +7286,7 @@ function makeLive() {
     const b = await idbReq('notebooks', 'readonly', s => s.get(B.id)), R = B.rec.root; if (!b || b.deleted) return false;
     const gone = id => R['p' + id] && !R['p' + id][1], has = new Map();
     for (const id of new Set(at.values())) {
-      if (gone(id)) continue; const p = b.pageIds.includes(id) && await idbReq('pages', 'readonly', s => s.get(id)); if (!p) return false;
+      if (gone(id)) continue; const p = b.pageIds.includes(id) && await idbReq('pages', 'readonly', s => s.get(id)); if (!p || (p.upd || 0) < pstate(B, id).upd) return false; // (or only an older version of it got saved)
       has.set(id, new Set([...p.strokes.map(x => 's' + x.id), ...(p.texts || []).map(x => 't' + x.id), ...(p.images || []).filter(x => x.src).map(x => 'i' + x.id)]));
     }
     for (const s of await snapshot(A, 'copy')) {
