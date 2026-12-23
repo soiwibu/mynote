@@ -3030,7 +3030,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-22 s';
+const APP_BUILD = '2026-12-23 a';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -4322,6 +4322,7 @@ window.__mynoteAuth = (id, ok, a, b) => { const w = nativeWaits.get(id); if (!w)
 function nativeAuth(email, interactive) {
   return new Promise((res, rej) => {
     const id = uid(); nativeWaits.set(id, { res, rej });
+    if (email && !interactive) setTimeout(() => { if (nativeWaits.delete(id)) rej({ code:'offline' }); }, 45e3); // (no answer from the app: try again later)
     try { if (email) window.MyNoteAndroid.getToken(id, email, !!interactive); else window.MyNoteAndroid.addAccount(id); }
     catch (e) { nativeWaits.delete(id); rej({ code:'auth_failed', message:String(e && e.message || e) }); }
   });
@@ -4392,6 +4393,8 @@ async function gfetch(email, url, opts = {}, interactive) {
     return r;
   }
 }
+// a request that gets no answer (Wi-Fi changed, the computer slept) gives up after ms, so what waits for it can try again
+const giveUp = ms => AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined;
 const FILE_FIELDS = 'id,name,mimeType,modifiedTime,createdTime,size,properties,parents';
 const LIST_FIELDS = FILE_FIELDS + ',thumbnailLink'; // the Cloud tab also asks for Google's first-page picture of each PDF
 async function gList(email, q, extra = {}, interactive, cap = 1000, fields = FILE_FIELDS) {
@@ -4399,7 +4402,7 @@ async function gList(email, q, extra = {}, interactive, cap = 1000, fields = FIL
   do {
     const p = new URLSearchParams({ q, fields:'nextPageToken,files(' + fields + ')', pageSize:'200', supportsAllDrives:'true', includeItemsFromAllDrives:'true', corpora:'allDrives', ...extra });
     if (pageToken) p.set('pageToken', pageToken);
-    const j = await (await gfetch(email, GAPI + '/files?' + p, {}, interactive)).json();
+    const j = await (await gfetch(email, GAPI + '/files?' + p, { signal:giveUp(30e3) }, interactive)).json();
     out.push(...(j.files || [])); pageToken = j.nextPageToken || '';
   } while (pageToken && out.length < cap);
   return out;
@@ -6971,7 +6974,7 @@ function makeLive() {
   const priv = f => !!f && f.ownedByMe === true && f.shared === false;
   const findAll = (email, k, v) => gList(email, mineQ(`properties has { key='${k}' and value='${dq(v)}' }`), { corpora:'user', includeItemsFromAllDrives:'false' }, false, 1000, FF);
   const find = async (email, k, v) => (await findAll(email, k, v)).filter(priv);
-  const info = async (email, id) => { try { return await (await gfetch(email, GAPI + '/files/' + encodeURIComponent(id) + '?fields=trashed,' + FF)).json(); } catch (e) { if (e && e.status === 404) return null; throw e; } };
+  const info = async (email, id) => { try { return await (await gfetch(email, GAPI + '/files/' + encodeURIComponent(id) + '?fields=trashed,' + FF, { signal:giveUp(30e3) })).json(); } catch (e) { if (e && e.status === 404) return null; throw e; } };
   // the sync folder. Looked at again every 30 s: if it gets shared later, syncing stops until it is private again
   const folders_ = new Map();
   function syncFolder(email, again) {
@@ -6991,11 +6994,11 @@ function makeLive() {
   async function create(S, name, props, text) {
     const b = 'mynote' + uid(), meta = { name, mimeType:'application/json', parents:[await syncFolder(S.email)], properties:props };
     const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${text}\r\n--${b}--`;
-    try { const f = await (await gfetch(S.email, GUP + '?uploadType=multipart&fields=id,createdTime', { method:'POST', headers:{ 'Content-Type':'multipart/related; boundary=' + b }, body })).json(); setClock(f.createdTime); return f.id; }
+    try { const f = await (await gfetch(S.email, GUP + '?uploadType=multipart&fields=id,createdTime', { signal:giveUp(120e3), method:'POST', headers:{ 'Content-Type':'multipart/related; boundary=' + b }, body })).json(); setClock(f.createdTime); return f.id; }
     catch (e) { if (e && e.status === 404) folders_.delete(S.email); throw e; }
   }
-  const rewrite = async (email, id, text) => setClock((await (await gfetch(email, GUP + '/' + encodeURIComponent(id) + '?uploadType=media&fields=modifiedTime', { method:'PATCH', headers:{ 'Content-Type':'application/json' }, body:text })).json()).modifiedTime);
-  const media = async (S, id) => (await gfetch(S.email, GAPI + '/files/' + encodeURIComponent(id) + '?alt=media', { cache:'no-store' })).text();
+  const rewrite = async (email, id, text) => setClock((await (await gfetch(email, GUP + '/' + encodeURIComponent(id) + '?uploadType=media&fields=modifiedTime', { signal:giveUp(60e3), method:'PATCH', headers:{ 'Content-Type':'application/json' }, body:text })).json()).modifiedTime);
+  const media = async (S, id) => (await gfetch(S.email, GAPI + '/files/' + encodeURIComponent(id) + '?alt=media', { signal:giveUp(120e3), cache:'no-store' })).text();
   // Drive's time, asked once each time the app starts and again if this device's clock was moved while it runs: a device with a wrong clock must not
   // win or lose every time. It is the time Drive writes on one tiny file of this device.
   const clockOk = () => !!L.clk && Math.abs((now() - L.clk[0]) - (performance.now() - L.clk[1])) < 60e3;
@@ -7402,8 +7405,11 @@ function makeLive() {
     if (S.kickT) { if (due >= S.kickDue - 20) return; clearTimeout(S.kickT); }
     S.kickDue = due; S.kickT = setTimeout(() => { S.kickT = 0; push(S); }, Math.max(0, due - now()));
   }
+  // A phone or tablet stops when MyNote leaves the screen. On the Mac "hidden" only means another window covers it: it stays in the notebook, looking less often.
+  const covered = () => document.visibilityState === 'hidden', asleep = () => covered() && !isMacApp();
   function delay(S) {
     if (S.err) return Math.min(60e3, Math.max(1000, S.retryAt - now()));
+    if (covered() && !far(S).length) return 10e3;
     if (far(S).length) return 4000; // (quick() does the reading)
     if (peers(S).length) return now() - (S.linkAt || 0) < 15e3 ? 2000 : 8000;
     if (S.startAt && now() - S.startAt < 20e3) return 1000;
@@ -7411,7 +7417,7 @@ function makeLive() {
   }
   function loop(S) {
     clearTimeout(S.loopT); if (S.dead || L.S !== S) return;
-    if (document.visibilityState === 'hidden' || navigator.onLine === false) { setState(S, navigator.onLine === false ? 'offline' : S.status); return; } // (woken by visibilitychange / online)
+    if (asleep() || navigator.onLine === false) { setState(S, navigator.onLine === false ? 'offline' : S.status); return; } // (woken by visibilitychange / online)
     if (S.rec.joined && S.beatAt && now() - S.beatAt > 60e3) { S.headDirty = true; kick(S); }
     drawBtn(); pull(S).finally(() => { if (!S.dead && L.S === S) S.loopT = setTimeout(() => loop(S), delay(S)); });
   }
@@ -7528,7 +7534,7 @@ function makeLive() {
   setInterval(() => { if (!ed.nb) sweep(); }, 15e3); setTimeout(() => { if (!ed.nb) sweep(); }, 5000);
   document.addEventListener('visibilitychange', () => {
     const S = L.S;
-    if (document.visibilityState === 'hidden') { if (S) { if (ed.page && isOpen(S) && S.rec.joined && S.cold && !busyHand()) diffPage(S, ed.page); flush(S); pend(S.id, S.rec.out.length); clearTimeout(S.kickT); S.kickT = 0; push(S); } }
+    if (document.visibilityState === 'hidden') { if (S) { if (ed.page && isOpen(S) && S.rec.joined && S.cold && !busyHand()) diffPage(S, ed.page); flush(S); pend(S.id, S.rec.out.length); clearTimeout(S.kickT); S.kickT = 0; push(S); loopSoon(S); } }
     else if (S) { S.startAt = now(); S.foundAt = 0; loop(S); } else sweep();
   });
   window.addEventListener('online', () => { const S = L.S; if (S) { S.err = 0; S.foundAt = 0; loop(S); } });
