@@ -53,8 +53,13 @@ try {
 
   const grab = w => [w.x + w.w / 2, w.y + 10];
   let from = bounds(); m('drag', ...grab(from), from.x + from.w / 2 + 60, from.y + 10 + 45); await sleep(700);
-  let to = bounds(); // (sideways macOS may hold a window to the screen's edge, so only the way down is exact)
-  check('drag moves the window', Math.abs(to.y - from.y - 45) < 8 && to.x >= from.x && to.x <= from.x + 68 && to.w === from.w && to.h === from.h, JSON.stringify([from, to]));
+  let to = bounds(); check('drag moves the window', Math.abs(to.x - from.x - 60) < 8 && Math.abs(to.y - from.y - 45) < 8, JSON.stringify([from, to]));
+  // the same move again from other places, with the window's place after each step, to tell the screen's edge from the app
+  for (const [dx, dy] of [[60, 0], [160, 0], [60, 45], [-60, 0]]) {
+    const a = bounds(), [gx, gy] = grab(a), trace = m('drag', gx, gy, gx + dx, gy + dy).trim(); await sleep(700);
+    const c = bounds(); console.log(`drag ${dx},${dy}: moved ${c.x - a.x},${c.y - a.y} from ${a.x},${a.y}; steps ${trace}`);
+  }
+  to = bounds();
   m('double', ...grab(to)); await sleep(1500);
   let big = bounds(); check('double-click zooms', big.w * big.h > to.w * to.h && (await top()).tb === t.tb, JSON.stringify(big));
   m('double', ...grab(big)); await sleep(1500);
