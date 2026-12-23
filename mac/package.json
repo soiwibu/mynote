@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test \"test/*.test.js\"",
-    "dist": "electron-builder --mac --universal --publish never"
+    "dist": "electron-builder --mac --arm64 --publish never"
   },
   "devDependencies": {
     "electron": "45.8.2",

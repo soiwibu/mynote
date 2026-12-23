@@ -15,6 +15,7 @@ const HOME_URL = new URL(HOME);
 const LIGHT = '#F5F2EB', DARK = '#131210';
 const OFFLINE = 'data:text/html;charset=utf-8,' + encodeURIComponent(
   '<body style="font-family:-apple-system,sans-serif;background:#ECEEF2;color:#1A1D23;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center">'
+  + '<div style="position:fixed;top:0;left:0;right:0;height:env(titlebar-area-height,0px);-webkit-app-region:drag"></div>'
   + '<div><h2>Chưa có mạng</h2><p>Lần đầu mở MyNote cần có Internet. Sau đó app vẫn mở được khi không có mạng.</p>'
   + '<p><a href="' + HOME + '" style="display:inline-block;background:#2B54D9;color:#fff;padding:12px 22px;border-radius:12px;text-decoration:none;font-weight:bold">Thử lại</a></p></div>');
 
@@ -39,6 +40,9 @@ function createWindow(payload) {
   const win = new BrowserWindow({
     width: b ? b.width : 1280, height: b ? b.height : 860, ...(b ? { x: b.x + 28, y: b.y + 28 } : {}),
     minWidth: 380, minHeight: 480, title: 'MyNote', backgroundColor: dark ? DARK : LIGHT,
+    // no title bar: the page reaches the top edge, with only the three round buttons over it. The overlay option tells the page how
+    // tall the old bar was (CSS env(titlebar-area-height), nothing in full screen); the page leaves that much room, see --tb in web/index.html
+    titleBarStyle: 'hidden', titleBarOverlay: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: false },
   });
   const wc = win.webContents, id = win.id;
