@@ -39,6 +39,10 @@ jobs:
       # Installs from the .dmg the way a person does, opens the real app and checks that it loads, then tries the self-update swap.
       - name: Try the app
         run: node test/mac-smoke.mjs "dist/$MAC_NAME.dmg" "dist/$MAC_NAME.zip"
+      # Real mouse and keyboard on the window without a title bar, with this branch's web page. Only on pull requests: it is about looks.
+      - name: Try the window's top edge
+        if: github.event_name == 'pull_request'
+        run: node test/mac-titlebar.mjs
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -70,6 +74,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
       - name: Try the app
         run: node test/mac-smoke.mjs "dist/$MAC_NAME.dmg" "dist/$MAC_NAME.zip"
+      # Real mouse and keyboard on the window without a title bar, with this branch's web page. Only on pull requests: it is about looks.
+      - name: Try the window's top edge
+        if: github.event_name == 'pull_request'
+        run: node test/mac-titlebar.mjs
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

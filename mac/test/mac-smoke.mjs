@@ -5,32 +5,18 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { connect, sleep } from './cdp.mjs';
 
 const { install } = createRequire(import.meta.url)('../updater.js');
 const [dmg, zip] = process.argv.slice(2).map(p => path.resolve(p));
 const APP = '/Applications/MyNote.app', PORT = 9333;
 const sh = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8' });
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function page() {
-  for (let i = 0; i < 60; i++) {
-    try { const p = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find(t => t.type === 'page'); if (p) return p; } catch {}
-    await sleep(500);
-  }
-  throw new Error('MyNote did not open');
-}
 async function tryApp(shot) {
   const proc = spawn(path.join(APP, 'Contents/MacOS/MyNote'), [`--remote-debugging-port=${PORT}`], { stdio: 'inherit' });
   try {
-    const ws = new WebSocket((await page()).webSocketDebuggerUrl);
-    await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
-    let n = 0; const waits = new Map();
-    ws.onmessage = m => { const d = JSON.parse(m.data); if (waits.has(d.id)) { waits.get(d.id)(d.result); waits.delete(d.id); } };
-    const send = (method, params = {}) => new Promise(r => { waits.set(++n, r); ws.send(JSON.stringify({ id: n, method, params })); });
-    const js = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
-    let ready = false;
-    for (let i = 0; i < 60 && !ready; i++) { ready = await js('!!(window.__boot && window.__boot.done && window.MyNoteAndroid)'); if (!ready) await sleep(500); }
-    assert.ok(ready, 'the page did not start');
+    const { send, js, ready, close } = await connect(PORT);
+    await ready();
     const info = await js('({ url: location.href, platform: MyNoteAndroid.platform, app: MyNoteAndroid.appVersion(), device: window.MyNoteDeviceName, bars: MyNoteAndroid.setBars(false) })');
     console.log(info);
     assert.equal(info.url, 'https://soiwibu.github.io/mynote/');
@@ -39,7 +25,7 @@ async function tryApp(shot) {
     assert.ok(JSON.parse(info.app).code > 0 && info.device);
     await sleep(1500);
     fs.writeFileSync(shot, Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
-    ws.close();
+    close();
   } finally {
     const gone = new Promise(r => proc.once('exit', r));
     proc.kill(); await Promise.race([gone, sleep(5000)]); proc.kill('SIGKILL');
