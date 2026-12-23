@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   dmg:
-    runs-on: macos-15-intel # builds for both kinds of Mac; GitHub's Apple silicon Macs are often all busy, so only the check below waits for one
+    runs-on: macos-15-intel # only packs the app (made for Apple silicon, so it can't run here); GitHub's Apple silicon Macs are often all busy, so only the check below waits for one
     timeout-minutes: 40
     outputs:
       name: ${{ steps.stamp.outputs.name }}
@@ -36,22 +36,14 @@ jobs:
         run: npm run dist
         env:
           CSC_FOR_PULL_REQUEST: 'true' # sign pull request builds too (ad hoc, no certificate or secret involved), so they are tested as they ship
-      # Installs from the .dmg the way a person does, opens the real app and checks that it loads, then tries the self-update swap.
-      - name: Try the app
-        run: node test/mac-smoke.mjs "dist/$MAC_NAME.dmg" "dist/$MAC_NAME.zip"
-      # Real mouse and keyboard on the window without a title bar, with this branch's web page. Only on pull requests: it is about looks.
-      - name: Try the window's top edge
-        if: github.event_name == 'pull_request'
-        run: node test/mac-titlebar.mjs
-      - if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: MyNote-Mac-test
           path: |
-            mac/dist/smoke*.png
             mac/dist/${{ env.MAC_NAME }}.dmg
             mac/dist/${{ env.MAC_NAME }}.zip
-  # The same check on an Apple silicon Mac, with the very files that will be released.
+  # Installs from the .dmg the way a person does, opens the real app, checks that it loads and tries the self-update swap,
+  # with the very files that will be released.
   apple-silicon:
     needs: dmg
     runs-on: macos-latest
@@ -69,6 +61,15 @@ jobs:
         with:
           persist-credentials: false
       - run: gh run download "$GITHUB_RUN_ID" --name MyNote-Mac-test --dir dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+      # the first public version ran on both kinds of Mac; it must still be able to turn itself into this one
+      - name: Update from the first version
+        if: github.event_name == 'pull_request'
+        run: |
+          gh release download mac-v5 --pattern '*.dmg' --dir old
+          node test/mac-smoke.mjs old/*.dmg "dist/$MAC_NAME.zip"
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

@@ -32,6 +32,7 @@ async function tryApp(shot) {
   }
 }
 
+fs.rmSync(APP, { recursive: true, force: true });
 const mount = fs.mkdtempSync(path.join(os.tmpdir(), 'dmg-'));
 sh('hdiutil', 'attach', dmg, '-nobrowse', '-readonly', '-mountpoint', mount);
 console.log('in the dmg:', fs.readdirSync(mount).filter(f => !f.startsWith('.')));

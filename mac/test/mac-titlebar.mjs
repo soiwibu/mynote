@@ -47,6 +47,10 @@ try {
   await js(`document.querySelector('#libView').scrollTop = 0; document.querySelector('.nb[data-nb] .nb-open').click()`); await sleep(1500);
   shot('light-notebook');
 
+  // smaller first: on a small screen the window starts out as big as it can be, with nothing left to zoom
+  m('drag', b.x + b.w - 2, b.y + b.h - 2, b.x + b.w - 202, b.y + b.h - 102); await sleep(1000);
+  let small = bounds(), ts = await top(); check('resizing', small.w < b.w - 100 && ts.w === small.w && ts.h === small.h && ts.tb === t.tb, JSON.stringify([small, ts]));
+
   const grab = w => [w.x + w.w / 2, w.y + 10];
   let from = bounds(); m('drag', ...grab(from), from.x + from.w / 2 + 60, from.y + 10 + 45); await sleep(700);
   let to = bounds(); check('drag moves the window', Math.abs(to.x - from.x - 60) < 8 && Math.abs(to.y - from.y - 45) < 8, JSON.stringify([from, to]));
@@ -54,8 +58,6 @@ try {
   let big = bounds(); check('double-click zooms', big.w * big.h > to.w * to.h && (await top()).tb === t.tb, JSON.stringify(big));
   m('double', ...grab(big)); await sleep(1500);
   let back = bounds(); check('double-click again goes back', back.w === to.w && back.h === to.h, JSON.stringify(back));
-  m('drag', back.x + back.w - 2, back.y + back.h - 2, back.x + back.w - 202, back.y + back.h - 102); await sleep(1000);
-  let small = bounds(), ts = await top(); check('resizing', small.w < back.w - 100 && ts.w === small.w && ts.h === small.h && ts.tb === t.tb, JSON.stringify([small, ts]));
 
   m('fullscreen'); await sleep(3500);
   let f = await top(); check('full screen drops the room', f.tb === 0 && f.lib === 0 && f.ed === 8 && f.h > small.h, JSON.stringify(f)); shot('fullscreen');
