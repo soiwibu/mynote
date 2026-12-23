@@ -65,14 +65,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
       # the first public version ran on both kinds of Mac; it must still be able to turn itself into this one
-      - name: Update from the first version
+      - name: Get the first version
         if: github.event_name == 'pull_request'
-        run: |
-          gh release download mac-v5 --pattern '*.dmg' --dir old
-          node test/mac-smoke.mjs old/*.dmg "dist/$MAC_NAME.zip"
+        run: gh release download mac-v5 --pattern '*.dmg' --dir old
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+      - name: Update from the first version
+        if: github.event_name == 'pull_request'
+        run: node test/mac-smoke.mjs old/*.dmg "dist/$MAC_NAME.zip"
       - name: Try the app
         run: node test/mac-smoke.mjs "dist/$MAC_NAME.dmg" "dist/$MAC_NAME.zip"
       # Real mouse and keyboard on the window without a title bar, with this branch's web page. Only on pull requests: it is about looks.
@@ -101,4 +102,4 @@ jobs:
       - run: >
           gh release create "mac-v$GITHUB_RUN_NUMBER" out/*.dmg out/*.zip
           --target "$GITHUB_SHA" --latest=false --title "MyNote cho Mac $GITHUB_RUN_NUMBER"
-          --notes "Tải tệp .dmg bên dưới, mở ra rồi kéo MyNote vào Applications. Tệp .zip là để app tự cập nhật."
+          --notes "Chỉ cho Mac chip Apple (M1 trở lên). Tải tệp .dmg bên dưới, mở ra rồi kéo MyNote vào Applications. Tệp .zip là để app tự cập nhật."
