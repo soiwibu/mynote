@@ -46,7 +46,7 @@ jobs:
   # with the very files that will be released.
   apple-silicon:
     needs: dmg
-    runs-on: macos-latest
+    runs-on: macos-15 # (Apple silicon; macos-latest had no free machine for hours)
     timeout-minutes: 15
     permissions:
       contents: read
