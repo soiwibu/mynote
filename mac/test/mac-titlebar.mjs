@@ -52,20 +52,9 @@ try {
   let small = bounds(), ts = await top(); check('resizing', small.w < b.w - 100 && ts.w === small.w && ts.h === small.h && ts.tb === t.tb, JSON.stringify([small, ts]));
 
   const grab = w => [w.x + w.w / 2, w.y + 10];
-  const drag = (dx, dy, app = 'MyNote') => {
-    const a = JSON.parse(m('bounds', app)), [x, y] = grab(a), steps = m('drag', x, y, x + dx, y + dy, app).trim(); execFileSync('sleep', ['0.7']);
-    const c = JSON.parse(m('bounds', app)); console.log(`drag ${app} ${dx},${dy} from ${a.x},${a.y} size ${a.w}x${a.h}: moved ${c.x - a.x},${c.y - a.y}; steps ${steps}`); return [a, c];
-  };
-  // against the screen's edge: the same move with Apple's own TextEdit in the same place, for comparison only
-  const corner = bounds(); drag(60, 45);
-  try {
-    execFileSync('osascript', ['-e', `tell application "TextEdit"\nactivate\nmake new document\nset bounds of front window to {${corner.x}, ${corner.y}, ${corner.x + corner.w}, ${corner.y + corner.h}}\nend tell`], { timeout: 30000 });
-    await sleep(1500); drag(60, 45, 'TextEdit');
-  } catch (e) { console.log('no comparison with TextEdit:', e.message); }
-  try { execFileSync('osascript', ['-e', 'tell application "TextEdit" to quit saving no'], { timeout: 30000 }); } catch {}
-  execFileSync('osascript', ['-e', 'tell application "MyNote" to activate']); await sleep(1000);
-  // away from the edges it has to follow the mouse exactly
-  drag(100, 0); const [from, to] = drag(60, 45);
+  const drag = async (dx, dy) => { const a = bounds(), [x, y] = grab(a); m('drag', x, y, x + dx, y + dy); await sleep(700); return [a, bounds()]; };
+  // away from the screen's edges first: a window whose side is on the edge was seen to stay on it for a drag this short
+  await drag(100, 0); const [from, to] = await drag(60, 45);
   check('drag moves the window', from.x > 50 && Math.abs(to.x - from.x - 60) < 8 && Math.abs(to.y - from.y - 45) < 8, JSON.stringify([from, to]));
   m('double', ...grab(to)); await sleep(1500);
   let big = bounds(); check('double-click zooms', big.w * big.h > to.w * to.h && (await top()).tb === t.tb, JSON.stringify(big));
