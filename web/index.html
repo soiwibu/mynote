@@ -4486,9 +4486,19 @@ async function calm() {
   if (document.visibilityState === 'hidden') { await new Promise(r => setTimeout(r, 0)); return; }
   do await new Promise(r => setTimeout(r, userActive() ? 400 : 16)); while (userActive() && document.visibilityState !== 'hidden');
 }
-async function backupNotebook(nb, interactive) {
+// one backup at a time per notebook: the cloud button and the automatic run wait for each other, so a notebook
+// never gets two PDFs on Drive; the later run then updates the same file with whatever was written meanwhile
+const backupChain = new Map();
+function backupNotebook(nb, interactive) {
+  const p = (backupChain.get(nb.id) || Promise.resolve()).catch(() => {}).then(() => backupNotebookNow(nb, interactive));
+  backupChain.set(nb.id, p); p.catch(() => {}).finally(() => { if (backupChain.get(nb.id) === p) backupChain.delete(nb.id); });
+  return p;
+}
+async function backupNotebookNow(nb, interactive) {
   const d = nb.drive; if (!d || !d.email || !d.folder) throw { code:'no_location' };
   if (!interactive) await calm();
+  // the moment the pages are read: anything written after it is newer than this backup and gets sent next time
+  const t0 = now(); { const cur = await store.getNotebook(nb.id); if (cur && !cur.deleted) nb = { ...cur, drive:d }; }
   const pages = [];
   for (const p of await store.getPages(nb.pageIds)) if (p) pages.push({ id:p.id, ...pageToCloud(p) });
   const pdfs = await pdfsForBackup(pages);
@@ -4499,7 +4509,7 @@ async function backupNotebook(nb, interactive) {
   let f = null;
   if (st.pdfId) { try { f = await gUpload(d.email, { id:st.pdfId, name, mime:'application/pdf', body:blob, props }, interactive); } catch (e) { if (e.status !== 404) throw e; } }
   if (!f) f = await gUpload(d.email, { name, mime:'application/pdf', parent:d.folder, props, body:blob }, interactive);
-  Object.assign(st, { pdfId:f.id, lastBackup:now(), err:'', fmt:'pdf3' }); delete st.lastId; delete st.lastDay; saveDstate();
+  Object.assign(st, { pdfId:f.id, lastBackup:t0, err:'', fmt:'pdf3' }); delete st.lastId; delete st.lastDay; saveDstate();
   pruneBackups(nb, f.id).catch(e => console.warn('prune', e));
   return f;
 }
