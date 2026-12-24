@@ -110,6 +110,7 @@ svg{display:block}
 .icon-btn:hover{background:var(--surface-2)}
 .icon-btn[disabled]{opacity:.35;pointer-events:none}
 .icon-btn.sm{width:30px;height:30px}
+.up-btn.busy svg{animation:upGo 1s ease-in-out infinite}@keyframes upGo{50%{transform:translateY(-3px);opacity:.45}}
 .live-btn{position:relative}.live-btn i{position:absolute;right:5px;top:5px;width:9px;height:9px;border-radius:50%;background:var(--muted);border:1.5px solid var(--surface)}
 .live-btn[data-s="ok"] i,.live-btn[data-s="send"] i{background:#2E9E62}.live-btn[data-s="link"] i{background:var(--accent)}.live-btn[data-s="login"] i,.live-btn[data-s="err"] i{background:var(--danger)}
 .live-btn b{display:none;font-size:12.5px;font-weight:600;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -822,6 +823,7 @@ input,textarea,[contenteditable="true"],[contenteditable="plaintext-only"],[cont
         <button class="pager-num" id="pageNum" type="button" aria-label="Xem tất cả trang">1/1</button>
         <button class="icon-btn" id="nextBtn" type="button" aria-label="Trang sau"></button>
       </div>
+      <button class="icon-btn up-btn" id="upBtn" type="button" hidden aria-label="Lưu PDF lên Drive ngay" title="Lưu PDF lên Drive ngay"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18.5H6.2a4.2 4.2 0 01-.6-8.36A6 6 0 0117.3 8.6 4.8 4.8 0 0117.5 18.5H17"/><path d="M12 20v-8M8.8 15L12 11.8 15.2 15"/></svg></button>
       <button class="icon-btn live-btn" id="liveBtn" type="button" hidden aria-label="Đồng bộ giữa các máy"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="9.5" rx="1.5"/><path d="M1.5 18h10"/><rect x="14.5" y="10" width="7" height="10.5" rx="1.5" fill="var(--surface)"/></svg><i></i><b translate="no"></b></button>
       <button class="icon-btn" id="moreBtn" type="button" aria-label="Thêm tuỳ chọn"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
     </div>
@@ -1693,7 +1695,7 @@ async function openNotebookNow(id) {
   stopAnim(); clearSheets();
   ed.nb = nb; ed.history.clear(); tabOpen(nb.id);
   $('#libView').hidden = true; $('#edView').hidden = false; applyFloat(); dropStageRect(); tbApply(nb.id);
-  $('#edTitle').textContent = nb.title;
+  $('#edTitle').textContent = nb.title; $('#upBtn').hidden = !driveReady();
   await goPage(Math.min(nb.lastIdx || 0, nb.pageIds.length - 1), true);
   setTool(ed.tool); syncHzBtn();
   if (live) live.attach().catch(e => console.warn('live', e));
@@ -3047,7 +3049,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-23 f';
+const APP_BUILD = '2026-12-24 a';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -6541,7 +6543,19 @@ async function savePdfToDevice(nb) {
   finally { pdfBusy = false; }
 }
 
-setInterval(runAutoBackups, 10 * 60e3);
+setInterval(runAutoBackups, 5 * 60e3);
+// the cloud button in the notebook's top bar: save this notebook's PDF to its Drive folder now (no place yet: pick one first)
+$('#upBtn').onclick = async () => {
+  const b = $('#upBtn'), nb0 = ed.nb; if (!nb0 || b.classList.contains('busy')) return;
+  if (!nb0.drive || !nb0.drive.folder) { openNbDriveSheet(nb0); return; }
+  b.classList.add('busy'); toast('Đang gửi lên Drive…');
+  try {
+    await flushSave(); const fresh = (await store.getNotebook(nb0.id)) || nb0;
+    await getToken(fresh.drive.email, true); await backupNotebook(fresh, true);
+    toast('Đã lưu “' + pdfName(fresh) + '” lên Drive lúc ' + new Date().toLocaleTimeString(LANG === 'en' ? 'en-US' : 'vi-VN') + '.');
+  } catch (e) { toast(gErrText(e)); }
+  b.classList.remove('busy');
+};
 window.addEventListener('online', () => runAutoBackups());
 
 $('#newBtn').onclick = () => openCreate();
