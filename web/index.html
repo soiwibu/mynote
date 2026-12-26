@@ -879,6 +879,8 @@ const pgH = pg => (pg && pg.h) || PAGE_H;
 const curH = () => pgH(ed.page);
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, attrs = {}, kids = []) => { const n = document.createElement(tag); for (const k in attrs) { if (k === 'class') n.className = attrs[k]; else if (k === 'text') n.textContent = attrs[k]; else if (k === 'style') n.style.cssText = attrs[k]; else if (k.startsWith('on')) n.addEventListener(k.slice(2), attrs[k]); else n.setAttribute(k, attrs[k]); } for (const c of [].concat(kids)) if (c != null) n.append(c); return n; };
+// of the buttons in a row, marks only `on` as the chosen one
+const pressOnly = (row, on) => { for (const b of row.children) b.setAttribute('aria-pressed', String(b === on)); };
 /* ---------------- Language (Vietnamese / English) and menu icons ----------------
    The app is written in Vietnamese. In English mode a watcher translates every piece of UI text as it appears
    (exact phrases first, then numbered patterns, then known phrase fragments). Typed notes are never touched. */
@@ -1460,7 +1462,7 @@ function folderSheet(existing, then) {
     const input = el('input', { class:'input', id:'fdName', type:'text', maxlength:'60', placeholder:'Ví dụ: Học kỳ 1', value:pick.name, autocomplete:'off' });
     s.append(el('div', { class:'field' }, [ el('label', { for:'fdName', text:'Tên thư mục' }), input ]));
     const row = el('div', { class:'color-row', role:'radiogroup', 'aria-label':'Màu thư mục' });
-    for (const k in COVERS) row.append(el('button', { class:'color-opt', type:'button', style:'background:' + COVERS[k].bg, 'aria-label':COVERS[k].name, 'aria-pressed':String(k === pick.color), onclick:e => { pick.color = k; [...row.children].forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } }));
+    for (const k in COVERS) row.append(el('button', { class:'color-opt', type:'button', style:'background:' + COVERS[k].bg, 'aria-label':COVERS[k].name, 'aria-pressed':String(k === pick.color), onclick:e => { pick.color = k; pressOnly(row, e.currentTarget); } }));
     s.append(el('div', { class:'field' }, [ el('span', { class:'lbl', text:'Màu' }), row ]));
     const dpick = !existing && typeof driveAccountField === 'function' ? driveAccountField('Lưu thư mục này lên Google Drive') : null;
     if (dpick) s.append(dpick.field);
@@ -1596,9 +1598,9 @@ function openCreate(existing) {
     const input = el('input', { class:'input', id:'nbName', type:'text', maxlength:'60', placeholder:'Ví dụ: Ghi chú Toán', value:pick.title, autocomplete:'off' });
     s.append(el('div', { class:'field' }, [ el('label', { for:'nbName', text:'Tên sổ' }), input ]));
     const covRow = el('div', { class:'pick-row', role:'radiogroup', 'aria-label':'Bìa sổ' });
-    const noneOpt = el('button', { class:'cover-opt none', type:'button', 'aria-label':'Không bìa (chỉ thấy trang 1)', 'aria-pressed':String(pick.cover === 'none'), onclick:e => { pick.cover = 'none'; [...covRow.children].forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } }, el('span', { text:'Không bìa' }));
+    const noneOpt = el('button', { class:'cover-opt none', type:'button', 'aria-label':'Không bìa (chỉ thấy trang 1)', 'aria-pressed':String(pick.cover === 'none'), onclick:e => { pick.cover = 'none'; pressOnly(covRow, e.currentTarget); } }, el('span', { text:'Không bìa' }));
     covRow.append(noneOpt);
-    for (const k in COVERS) covRow.append(el('button', { class:'cover-opt', type:'button', style:coverStyle(k), 'aria-label':COVERS[k].name, 'aria-pressed':String(k === pick.cover), onclick:e => { pick.cover = k; [...covRow.children].forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } }));
+    for (const k in COVERS) covRow.append(el('button', { class:'cover-opt', type:'button', style:coverStyle(k), 'aria-label':COVERS[k].name, 'aria-pressed':String(k === pick.cover), onclick:e => { pick.cover = k; pressOnly(covRow, e.currentTarget); } }));
     s.append(el('div', { class:'field' }, [ el('span', { class:'lbl', text:'Bìa' }), covRow ]));
     const paperRow = el('div', { class:'pick-row' });
     const pcRow = el('div', { class:'pick-row' });
@@ -2599,6 +2601,7 @@ function codeEl(t) {
       const W = L.w * s, H = L.h * s, k = Math.min(ed.s * (window.devicePixelRatio || 1), 2600 / Math.max(W, H)), cw = Math.max(1, Math.round(W * k)), ch = Math.max(1, Math.round(H * k)), r = api.r = [x, y, x + W, y + H];
       const hid = live === undefined ? null : ed.hidden, hits = (b, q) => !b || !(b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]), list = pg.strokes.filter(q => hits(q.bb, r) && !(hid && hid.has(q)));
       let mv = []; if (g) { const q = [(r[0] - g.ex) / g.k, (r[1] - g.ey) / g.k, (r[2] - g.ex) / g.k, (r[3] - g.ey) / g.k]; mv = pg.strokes.filter(o => sel.strokes.has(o) && hits(o.bb, q)); }
+      const same = !!g && !g.box && !mv.length; if (same && api.same) return; api.same = same; // (a selection dragged elsewhere on the page: this box already shows the right ink)
       if (live && hits(live.bb, r)) list.push(live); api.on = !!live && list.includes(live);
       for (const cv of only ? [only.t === 'hl' ? hl : pen] : [hl, pen]) {
         const mine = q => (q.t === 'hl') === (cv === hl), A = list.filter(mine), B = mv.filter(mine);
@@ -3054,7 +3057,7 @@ function cancelErase() {
 function fingerPans() { return ed.tool === 'hand' || !ed.fingerDraw; }
 /* palm rejection: while the stylus is touching or hovering (it keeps sending events), fingers are ignored.
    No reliance on a "pen left" event: fingers work again ~0.2s after the last pen signal (at once when the pen reports leaving). */
-const APP_BUILD = '2026-12-25 a';
+const APP_BUILD = '2026-12-26 a';
 const pen = { last:-1e9, held:new Set() };
 function penBlocksTouch() { return performance.now() - pen.last < 200; }
 function revertPalmMove() {
@@ -4001,7 +4004,7 @@ function openOptions(anchor) {
   if (t === 'eraser') {
     const seg = el('div', { class:'seg', role:'group', 'aria-label':'Kiểu tẩy' });
     const modes = { stroke:'Tẩy cả nét', part:'Tẩy từng phần' };
-    for (const m in modes) seg.append(el('button', { type:'button', text:modes[m], 'aria-pressed':String(st.mode === m), onclick:ev => { st.mode = m; savePrefs(); [...seg.children].forEach(b => b.setAttribute('aria-pressed', String(b === ev.currentTarget))); hint.textContent = m === 'part' ? 'Chỉ xoá phần nét mà tẩy đi qua.' : 'Chạm vào nét nào là xoá nguyên nét đó.'; } }));
+    for (const m in modes) seg.append(el('button', { type:'button', text:modes[m], 'aria-pressed':String(st.mode === m), onclick:ev => { st.mode = m; savePrefs(); pressOnly(seg, ev.currentTarget); hint.textContent = m === 'part' ? 'Chỉ xoá phần nét mà tẩy đi qua.' : 'Chạm vào nét nào là xoá nguyên nét đó.'; } }));
     const hint = el('div', { style:'font-size:12.5px;color:var(--muted)', text: st.mode === 'part' ? 'Chỉ xoá phần nét mà tẩy đi qua.' : 'Chạm vào nét nào là xoá nguyên nét đó.' });
     const sw = el('span', { class:'switch', 'data-on':st.hlOnly ? '1' : '0' });
     const hlRow = el('button', { class:'chk', type:'button', onclick:() => { st.hlOnly = !st.hlOnly; sw.dataset.on = st.hlOnly ? '1' : '0'; savePrefs(); } }, [ el('span', { text:'Chỉ tẩy bút dạ quang' }), sw ]);
@@ -4114,13 +4117,13 @@ let loadedWebSig = null;
 setTimeout(async () => { try { const m = 'caches' in window && await caches.match(pageUrl()); if (!m) return; const t = await m.text(); (window.requestIdleCallback || (f => setTimeout(f, 0)))(() => { loadedWebSig = sigOf(t); }, { timeout:4000 }); } catch (e) {} }, 6000); // (the hash runs when the app is idle, not in the middle of writing)
 async function checkWebUpdate() {
   const r = await fetch(pageUrl(), { cache:'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status);
-  const t = await r.text(), b = (t.match(/const APP_BUILD\s=\s'([^']+)'/) || [])[1];
+  const t = await r.text(), b = buildOf(t);
   return (b && b !== APP_BUILD) || (loadedWebSig && sigOf(t) !== loadedWebSig) ? (b || 'mới') : null;
 }
 // the Mac and iPhone apps use the same bridge as the Android app; only the name differs on screen
-const isMacApp = () => !!(window.MyNoteAndroid && MyNoteAndroid.platform === 'mac');
-const isIosApp = () => !!(window.MyNoteAndroid && MyNoteAndroid.platform === 'ios');
-const shellText = s => isMacApp() ? tr(s).replace('Android', 'Mac') : isIosApp() ? tr(s).replace('Android', 'iPhone') : s;
+const shellIs = p => !!window.MyNoteAndroid && MyNoteAndroid.platform === p;
+const isMacApp = () => shellIs('mac'), isIosApp = () => shellIs('ios');
+const shellText = s => isMacApp() || isIosApp() ? tr(s).replace('Android', isMacApp() ? 'Mac' : 'iPhone') : s;
 function appVersionInfo() {
   const A = window.MyNoteAndroid; if (!A) return null;
   if (!A.appVersion) return { old:true };
@@ -5554,13 +5557,13 @@ async function viewOffice(body, f, kind, email, say, prog, alive) {
   let quickDone = false;
   const tabs = el('div', { class:'seg fv-tabs fv-mode', role:'group' });
   const showQuick = async note => {
-    orig.hidden = true; quick.hidden = false; [...tabs.children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === 1)));
+    orig.hidden = true; quick.hidden = false; pressOnly(tabs, tabs.children[1]);
     if (quickDone) return; quickDone = true;
     try { say('Đang tải từ Google Drive…'); const bytes = await offBytes(email, f, 'raw', () => gDownloadBytes(email, f, prog)); if (!alive()) return; say(''); await local(quick, bytes, say, alive); if (typeof note === 'string' && alive()) say(note); }
     catch (e) { quickDone = false; if (alive() && !(e && e.name === 'AbortError')) say(e && e.code ? gErrText(e) : 'Không mở được tệp này. Có thể nó bị hỏng hoặc là định dạng app chưa đọc được.', true); }
   };
   if (local) {
-    tabs.append(el('button', { type:'button', 'aria-pressed':'true', text:'Giống bản gốc', onclick:() => { quick.hidden = true; orig.hidden = false; [...tabs.children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === 0))); } }),
+    tabs.append(el('button', { type:'button', 'aria-pressed':'true', text:'Giống bản gốc', onclick:() => { quick.hidden = true; orig.hidden = false; pressOnly(tabs, tabs.children[0]); } }),
       el('button', { type:'button', 'aria-pressed':'false', text:kind === 'xlsx' ? 'Dạng bảng' : 'Chỉ chữ', onclick:showQuick }));
     body.append(tabs);
   }
@@ -5738,7 +5741,7 @@ async function viewXlsx(body, bytes, say, alive) {
   if (!sheets.length) throw { code:'bad_file' };
   const tabs = el('div', { class:'seg fv-tabs', role:'tablist' }), area = el('div');
   const show = i => {
-    [...tabs.children].forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)));
+    pressOnly(tabs, tabs.children[i]);
     const rows = []; const d = xmlDoc(z[sheets[i].path]);
     for (const r of tags(d, 'row')) {
       if (rows.length >= ROW_MAX + 1) break;
@@ -6641,10 +6644,10 @@ function openSummarize(nb, cur) {
     const scopes = { page:'Trang này', all:'Cả sổ (' + n + ' trang)', range:'Chọn trang' };
     if (cur == null) delete scopes.page;
     const segS = el('div', { class:'seg' });
-    for (const k in scopes) segS.append(el('button', { type:'button', text:scopes[k], 'aria-pressed':String(scope === k), onclick:ev => { scope = k; [...segS.children].forEach(b => b.setAttribute('aria-pressed', String(b === ev.currentTarget))); range.style.display = k === 'range' ? 'flex' : 'none'; } }));
+    for (const k in scopes) segS.append(el('button', { type:'button', text:scopes[k], 'aria-pressed':String(scope === k), onclick:ev => { scope = k; pressOnly(segS, ev.currentTarget); range.style.display = k === 'range' ? 'flex' : 'none'; } }));
     const hint = el('p', { style:'font-size:13px', text:AI_STYLES[style].hint });
     const segT = el('div', { class:'seg' });
-    for (const k in AI_STYLES) segT.append(el('button', { type:'button', text:AI_STYLES[k].name, 'aria-pressed':String(style === k), onclick:ev => { style = k; hint.textContent = AI_STYLES[k].hint; [...segT.children].forEach(b => b.setAttribute('aria-pressed', String(b === ev.currentTarget))); } }));
+    for (const k in AI_STYLES) segT.append(el('button', { type:'button', text:AI_STYLES[k].name, 'aria-pressed':String(style === k), onclick:ev => { style = k; hint.textContent = AI_STYLES[k].hint; pressOnly(segT, ev.currentTarget); } }));
     s.append(el('h2', { text:'Gửi cho Claude tóm tắt' }),
       el('p', { text:isMacApp() ? 'MyNote gói các trang thành một tệp PDF trong mục Tải về rồi mở app Claude. Ông kéo tệp vào ô chat, nhấn ⌘V để dán lời nhờ đã chép sẵn là xong.' : isIosApp() ? 'MyNote gói các trang thành một tệp PDF rồi mở bảng chia sẻ, ông chọn Claude. Lời nhờ tóm tắt đã được chép sẵn: ông giữ tay vào ô chat và chọn Dán là xong.' : 'MyNote gói các trang thành một tệp PDF rồi mở app Claude. Lời nhờ tóm tắt đã được chép sẵn: nếu ô chat còn trống, ông giữ tay vào ô chat và chọn Dán là xong.' }),
       el('div', { class:'field' }, [ el('span', { class:'lbl', text:'Gửi phần nào' }), segS, range ]),
